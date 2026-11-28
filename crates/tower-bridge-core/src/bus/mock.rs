@@ -931,6 +931,187 @@ impl SimDevice for SimMpl3115a2 {
     }
 }
 
+/// HDC2080 (Humidity Tag R2): registers behind an auto-incrementing pointer.
+/// A measurement completes at once; DRDY clears when the status or the data
+/// registers are read, as on the chip.
+pub struct SimHdc2080 {
+    env: SharedEnv,
+    pointer: u8,
+    drdy: bool,
+    data: [u8; 4],
+    answer_drdy: bool,
+}
+
+impl SimHdc2080 {
+    pub fn new(env: SharedEnv) -> Self {
+        Self {
+            env,
+            pointer: 0,
+            drdy: false,
+            data: [0; 4],
+            answer_drdy: true,
+        }
+    }
+
+    /// A chip that never reports a finished measurement, to test the error.
+    pub fn without_data_ready(mut self) -> Self {
+        self.answer_drdy = false;
+        self
+    }
+}
+
+impl SimDevice for SimHdc2080 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let (&ptr, rest) = data.split_first().ok_or(BusError::DataNack)?;
+        self.pointer = ptr;
+        match (ptr, rest.first()) {
+            // SOFT_RES clears the registers.
+            (0x0E, Some(v)) if v & 0x80 != 0 => {
+                self.data = [0; 4];
+                self.drdy = false;
+            }
+            // MEAS_TRIG (the datasheet's equation 2 with VDD at 3.3 V).
+            (0x0F, Some(v)) if v & 0x01 != 0 => {
+                let t = env_value(&self.env, |v| v.temperature, 22.0);
+                let rh = env_value(&self.env, |v| v.humidity, 45.0);
+                let t_raw = (((t + 40.62) / 165.0) * 65536.0)
+                    .round()
+                    .clamp(0.0, 65535.0) as u16;
+                let rh_raw = ((rh / 100.0) * 65536.0).round().clamp(0.0, 65535.0) as u16;
+                // 14 bit: the two lowest bits stay zero.
+                let t_b = (t_raw & !0x3).to_le_bytes();
+                let rh_b = (rh_raw & !0x3).to_le_bytes();
+                self.data = [t_b[0], t_b[1], rh_b[0], rh_b[1]];
+                self.drdy = self.answer_drdy;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let drdy = self.drdy;
+        for (i, b) in buf.iter_mut().enumerate() {
+            let reg = self.pointer.wrapping_add(i as u8);
+            *b = match reg {
+                0x00..=0x03 => self.data[usize::from(reg)],
+                0x04 => u8::from(drdy) << 7,
+                0xFC => 0x49,
+                0xFD => 0x54,
+                0xFE => 0xD0,
+                0xFF => 0x07,
+                _ => 0,
+            };
+            if reg <= 0x04 {
+                self.drdy = false;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// HTS221 (Humidity Tag R1): a register address with bit 7 set makes a
+/// read step on to the next register, one without reads the same one again.
+/// Calibration points: 20 % at -3000 and 80 % at 9000 counts, 10 °C at 300
+/// and 40 °C at 1500 counts.
+pub struct SimHts221 {
+    env: SharedEnv,
+    pointer: u8,
+    auto_increment: bool,
+    ctrl1: u8,
+    status: u8,
+    answer_ready: bool,
+    calibration: [u8; 16],
+}
+
+impl SimHts221 {
+    /// Registers 0x30 to 0x3F.
+    const CALIBRATION: [u8; 16] = [
+        0x28, 0xA0, 0x50, 0x40, 0x00, 0x04, 0x48, 0xF4, 0x00, 0x00, 0x28, 0x23, 0x2C, 0x01, 0xDC,
+        0x05,
+    ];
+
+    pub fn new(env: SharedEnv) -> Self {
+        Self {
+            env,
+            pointer: 0,
+            auto_increment: false,
+            ctrl1: 0,
+            status: 0,
+            answer_ready: true,
+            calibration: Self::CALIBRATION,
+        }
+    }
+
+    /// A chip that never reports a finished measurement, to test the error.
+    pub fn without_data_ready(mut self) -> Self {
+        self.answer_ready = false;
+        self
+    }
+
+    /// A chip whose two humidity calibration points coincide, which the
+    /// driver must refuse.
+    pub fn with_flat_calibration(mut self) -> Self {
+        self.calibration[10] = self.calibration[6];
+        self.calibration[11] = self.calibration[7];
+        self
+    }
+
+    fn output(&self, reg: u8) -> u8 {
+        let rh = env_value(&self.env, |v| v.humidity, 45.0);
+        let t = env_value(&self.env, |v| v.temperature, 22.0);
+        let h_raw = (-3000.0 + (rh - 20.0) * 200.0)
+            .round()
+            .clamp(-32768.0, 32767.0) as i16;
+        let t_raw = (300.0 + (t - 10.0) * 40.0).round().clamp(-32768.0, 32767.0) as i16;
+        let h = h_raw.to_le_bytes();
+        let t = t_raw.to_le_bytes();
+        [h[0], h[1], t[0], t[1]][usize::from(reg - 0x28)]
+    }
+}
+
+impl SimDevice for SimHts221 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let (&reg, rest) = data.split_first().ok_or(BusError::DataNack)?;
+        self.auto_increment = reg & 0x80 != 0;
+        self.pointer = reg & 0x7F;
+        match (self.pointer, rest.first()) {
+            (0x20, Some(&v)) => self.ctrl1 = v,
+            // ONE_SHOT works only while the chip is powered up.
+            (0x21, Some(v)) if v & 0x01 != 0 && self.ctrl1 & 0x80 != 0 && self.answer_ready => {
+                self.status = 0x03
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let mut read_output = false;
+        for (i, b) in buf.iter_mut().enumerate() {
+            let reg = if self.auto_increment {
+                self.pointer.wrapping_add(i as u8)
+            } else {
+                self.pointer
+            };
+            *b = match reg {
+                0x0F => 0xBC,
+                0x27 => self.status,
+                0x28..=0x2B => {
+                    read_output = true;
+                    self.output(reg)
+                }
+                0x30..=0x3F => self.calibration[usize::from(reg - 0x30)],
+                _ => 0,
+            };
+        }
+        if read_output {
+            self.status = 0;
+        }
+        Ok(())
+    }
+}
+
 /// Two devices at one address on one channel (a Lux Meter Tag next to a
 /// Climate Module, both at 0x44): both take every write, and a read gets
 /// their answers ANDed bit by bit, as the open-drain bus does.

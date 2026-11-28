@@ -177,6 +177,20 @@ impl ModuleKind {
             _ => None,
         }
     }
+
+    /// The revision of a Humidity Tag, told by the chip it carries (the
+    /// `sensor` of its sources): HTS221 R1, HDC2080 R2, SHT20 R3, SHT30 R4.
+    /// `None` for anything else; a Climate Module has its revision in
+    /// [`revision`](Self::revision).
+    pub fn tag_revision(self, sensor: &str) -> Option<&'static str> {
+        match (self, sensor) {
+            (ModuleKind::HumidityTag, "HTS221") => Some("R1"),
+            (ModuleKind::HumidityTag, "HDC2080") => Some("R2"),
+            (ModuleKind::HumidityTag, "SHT20") => Some("R3"),
+            (ModuleKind::HumidityTag, "SHT30") => Some("R4"),
+            _ => None,
+        }
+    }
 }
 
 /// Which transport is used to reach the I2C bus.
@@ -446,6 +460,19 @@ mod tests {
             id: "x-00".into(),
             primary: true,
         }
+    }
+
+    #[test]
+    fn humidity_tags_are_named_by_their_revision() {
+        let tag = ModuleKind::HumidityTag;
+        assert_eq!(tag.tag_revision("HTS221"), Some("R1"));
+        assert_eq!(tag.tag_revision("HDC2080"), Some("R2"));
+        assert_eq!(tag.tag_revision("SHT20"), Some("R3"));
+        assert_eq!(tag.tag_revision("SHT30"), Some("R4"));
+        assert_eq!(tag.tag_revision("X"), None);
+        // A Climate Module carries its revision in its name.
+        assert_eq!(ModuleKind::ClimateModuleR2.tag_revision("SHT30"), None);
+        assert_eq!(ModuleKind::LuxMeterTag.tag_revision("OPT3001"), None);
     }
 
     #[test]

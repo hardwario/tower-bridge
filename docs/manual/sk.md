@@ -9,7 +9,7 @@ Potrebujete:
 - **TOWER Bridge Module** pripojený k počítaču cez USB.
 - **TOWER Climate Module** (revízia R1 alebo R2) pre teplotu, relatívnu vlhkosť, osvetlenie a atmosférický tlak.
 - Voliteľne senzorové tagy TOWER, samostatne alebo vedľa Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (revízia R1 až R4)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
@@ -108,7 +108,7 @@ TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvor�
 
 ### TOWER Bridge Module {#bridge}
 
-Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module). **Identifikovať** blikne LED na Bridge Module. **Hľadať znova** znova vyhľadá moduly. Keď je pripojený viac ako jeden Bridge Module, karta na to upozorní: aplikácia číta len jeden z nich, ten, ktorého LED blikne po **Identifikovať**. Ostatné odpojte, inak sa môžu zmiešať hodnoty z rôznych zostáv. Karta je na nástenke vždy posledná.
+Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module); pri Humidity Tagu ukazuje revíziu R1 až R4. **Identifikovať** blikne LED na Bridge Module. **Hľadať znova** znova vyhľadá moduly. Keď je pripojený viac ako jeden Bridge Module, karta na to upozorní: aplikácia číta len jeden z nich, ten, ktorého LED blikne po **Identifikovať**. Ostatné odpojte, inak sa môžu zmiešať hodnoty z rôznych zostáv. Karta je na nástenke vždy posledná.
 
 ## Dáta {#data}
 

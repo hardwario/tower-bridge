@@ -56,6 +56,16 @@ impl BusError {
     }
 }
 
+/// `Ok(Some(_))` when the part answered, `Ok(None)` when it did not;
+/// transport failures propagate.
+pub(crate) fn answered<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
+    match r {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if e.is_fatal() => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 /// Minimal I2C master interface used by the sensor drivers.
 ///
 /// Addresses are 7-bit (not shifted).

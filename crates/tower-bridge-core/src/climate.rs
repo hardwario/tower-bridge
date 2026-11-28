@@ -6,6 +6,8 @@
 //!   Tag R4 at 0x44, or 0x45)
 //! - SHT20 @0x40: humidity, and temperature on its own (Climate Module R1,
 //!   Humidity Tag R3)
+//! - HDC2080 @0x40 or 0x41: temperature and humidity (Humidity Tag R2)
+//! - HTS221 @0x5F: temperature and humidity (Humidity Tag R1)
 //! - TMP112 @0x48: temperature (Climate Module R1, Temperature Tag; the tag
 //!   can also sit at 0x49)
 //! - OPT3001 @0x44: illuminance (Climate Module, Lux Meter Tag; the tag can
@@ -24,9 +26,10 @@
 //! The first module of a channel that measures a metric is the channel's
 //! primary source of it, whose values go into the channel's reading; a
 //! Climate Module comes first, then the tags in the order SHT30, TMP112,
-//! SHT20. Every other module measuring the same metric on the channel (a
-//! Humidity Tag next to a Climate Module) reports in a reading of its own,
-//! named by its part and address (see [`crate::model::sensor_id`]).
+//! SHT20, HDC2080, HTS221. Every other module measuring the same metric on
+//! the channel (a Humidity Tag next to a Climate Module) reports in a reading
+//! of its own, named by its part and address (see
+//! [`crate::model::sensor_id`]).
 //!
 //! A measurement cycle triggers every conversion on a channel first and then
 //! collects the results as they become ready, so one channel takes about one
@@ -45,13 +48,13 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 
-use crate::bus::{BusError, Clock, I2cBus};
+use crate::bus::{BusError, Clock, I2cBus, answered};
 use crate::co2::{self, Co2Module};
 use crate::model::{
     BusWarning, BusWarningKind, Metric, ModuleKind, SensorSource, Values, sensor_id,
 };
 use crate::sensors::sgpc3::{self, Sgpc3};
-use crate::sensors::{SensorError, mpl3115a2, opt3001, sht20, sht30, tmp112};
+use crate::sensors::{SensorError, hdc2080, hts221, mpl3115a2, opt3001, sht20, sht30, tmp112};
 
 /// A CO2 value is reported for this long after its measurement (the LP8
 /// measures at most every 16 s).
@@ -105,6 +108,8 @@ pub enum ClimateR1 {
 pub enum SensorKind {
     Sht30,
     Sht20,
+    Hdc2080,
+    Hts221,
     Tmp112,
     Opt3001,
     Mpl3115a2,
@@ -115,6 +120,8 @@ impl SensorKind {
         match self {
             SensorKind::Sht30 => "SHT30",
             SensorKind::Sht20 => "SHT20",
+            SensorKind::Hdc2080 => "HDC2080",
+            SensorKind::Hts221 => "HTS221",
             SensorKind::Tmp112 => "TMP112",
             SensorKind::Opt3001 => "OPT3001",
             SensorKind::Mpl3115a2 => "MPL3115A2",
@@ -126,6 +133,8 @@ impl SensorKind {
         match self {
             SensorKind::Sht30 => sht30::ADDR,
             SensorKind::Sht20 => sht20::ADDR,
+            SensorKind::Hdc2080 => hdc2080::ADDR,
+            SensorKind::Hts221 => hts221::ADDR,
             SensorKind::Tmp112 => tmp112::ADDR,
             SensorKind::Opt3001 => opt3001::ADDR,
             SensorKind::Mpl3115a2 => mpl3115a2::ADDR,
@@ -138,6 +147,8 @@ impl SensorKind {
         match self {
             SensorKind::Sht30 => &[sht30::ADDR, sht30::TAG_ADDR],
             SensorKind::Sht20 => &[sht20::ADDR],
+            SensorKind::Hdc2080 => &[hdc2080::ADDR, hdc2080::ALT_ADDR],
+            SensorKind::Hts221 => &[hts221::ADDR],
             SensorKind::Tmp112 => &[tmp112::ADDR, tmp112::ALT_ADDR],
             SensorKind::Opt3001 => &[opt3001::ADDR, opt3001::ALT_ADDR],
             SensorKind::Mpl3115a2 => &[mpl3115a2::ADDR],
@@ -147,7 +158,9 @@ impl SensorKind {
     /// The tag that carries the part on its own.
     fn tag(self) -> ModuleKind {
         match self {
-            SensorKind::Sht30 | SensorKind::Sht20 => ModuleKind::HumidityTag,
+            SensorKind::Sht30 | SensorKind::Sht20 | SensorKind::Hdc2080 | SensorKind::Hts221 => {
+                ModuleKind::HumidityTag
+            }
             SensorKind::Tmp112 => ModuleKind::TemperatureTag,
             SensorKind::Opt3001 => ModuleKind::LuxMeterTag,
             SensorKind::Mpl3115a2 => ModuleKind::BarometerTag,
@@ -157,7 +170,9 @@ impl SensorKind {
     /// What the part measures on its own (on a tag).
     fn metrics(self) -> &'static [Metric] {
         match self {
-            SensorKind::Sht30 | SensorKind::Sht20 => &[Metric::Temperature, Metric::Humidity],
+            SensorKind::Sht30 | SensorKind::Sht20 | SensorKind::Hdc2080 | SensorKind::Hts221 => {
+                &[Metric::Temperature, Metric::Humidity]
+            }
             SensorKind::Tmp112 => &[Metric::Temperature],
             SensorKind::Opt3001 => &[Metric::Illuminance],
             SensorKind::Mpl3115a2 => &[Metric::Pressure],
@@ -167,11 +182,15 @@ impl SensorKind {
 
 /// The order in which tags become a channel's primary source: the SHT30
 /// before the TMP112 before the SHT20 (as the Climate Modules measure
-/// temperature), then the light sensor and the barometer.
-const TAG_ORDER: [SensorKind; 5] = [
+/// temperature), then the HDC2080 and the HTS221 (the other Humidity Tags,
+/// primary only where nothing before them measures the quantity), the
+/// light sensor and the barometer.
+const TAG_ORDER: [SensorKind; 7] = [
     SensorKind::Sht30,
     SensorKind::Tmp112,
     SensorKind::Sht20,
+    SensorKind::Hdc2080,
+    SensorKind::Hts221,
     SensorKind::Opt3001,
     SensorKind::Mpl3115a2,
 ];
@@ -389,16 +408,6 @@ pub fn select_channel(bus: &mut dyn I2cBus, channel: u8) -> Result<(), BusError>
     bus.write(SWITCH_ADDR, &[1u8 << channel])
 }
 
-/// `Ok(Some(_))` when the part answered, `Ok(None)` when it did not;
-/// transport failures propagate.
-fn answered<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
-    match r {
-        Ok(v) => Ok(Some(v)),
-        Err(e) if e.is_fatal() => Err(e),
-        Err(_) => Ok(None),
-    }
-}
-
 /// The parts found on one switch channel.
 #[derive(Clone, Debug)]
 pub struct ChannelSensors {
@@ -408,6 +417,9 @@ pub struct ChannelSensors {
     parts: Vec<Part>,
     co2: Option<Co2Module>,
     voc: Option<Sgpc3>,
+    /// The HTS221's calibration, read when it is set up (it has a single
+    /// address, so a channel has at most one).
+    hts221: Option<hts221::Calibration>,
     /// How the parts at the Climate Module R1 addresses are named.
     r1: ClimateR1,
     /// All four parts of a Climate Module R1 were seen together (see
@@ -434,6 +446,7 @@ impl ChannelSensors {
             parts: Vec::new(),
             co2: None,
             voc: None,
+            hts221: None,
             r1,
             r1_seen: false,
             watched: Vec::new(),
@@ -494,21 +507,31 @@ impl ChannelSensors {
                 found = true;
             }
         }
-        // An HDC2080 at the same address would take the SHT20's commands as
-        // register pointers and read back nonsense (-46.85 °C from zeros).
-        if !self.holds(sht20::ADDR)
-            && !crate::sensors::identify::is_hdc2080(bus, sht20::ADDR)?
-            && answered(sht20::soft_reset(bus))?.is_some()
-        {
-            clock.sleep(sht20::RESET_TIME);
-            self.add(SensorKind::Sht20, Slot::Ready, sht20::ADDR);
-            found = true;
+        // 0x40 holds an SHT20 or an HDC2080, 0x41 an HDC2080. The HDC2080
+        // first, by its ID: it would acknowledge the SHT20's soft reset as a
+        // register pointer and read back nonsense (-46.85 °C from zeros).
+        for addr in [hdc2080::ADDR, hdc2080::ALT_ADDR] {
+            if self.holds(addr) {
+                continue;
+            }
+            if answered(hdc2080::manufacturer_id(bus, addr))? == Some(hdc2080::MANUFACTURER_ID) {
+                self.add(SensorKind::Hdc2080, Slot::Uninit, addr);
+                found = true;
+            } else if addr == sht20::ADDR && answered(sht20::soft_reset(bus))?.is_some() {
+                clock.sleep(sht20::RESET_TIME);
+                self.add(SensorKind::Sht20, Slot::Ready, sht20::ADDR);
+                found = true;
+            }
         }
         for addr in [tmp112::ADDR, tmp112::ALT_ADDR] {
             if !self.holds(addr) && answered(tmp112::probe(bus, addr))?.is_some() {
                 self.add(SensorKind::Tmp112, Slot::Ready, addr);
                 found = true;
             }
+        }
+        if !self.holds(hts221::ADDR) && answered(hts221::who_am_i(bus))? == Some(hts221::WHO_AM_I) {
+            self.add(SensorKind::Hts221, Slot::Uninit, hts221::ADDR);
+            found = true;
         }
         if !self.holds(mpl3115a2::ADDR)
             && answered(mpl3115a2::who_am_i(bus))? == Some(mpl3115a2::WHO_AM_I)
@@ -915,6 +938,10 @@ impl ChannelSensors {
             let r = match part.kind {
                 SensorKind::Sht30 => sht30::soft_reset(bus, part.addr).map(|()| sht30::RESET_TIME),
                 SensorKind::Sht20 => sht20::soft_reset(bus).map(|()| sht20::RESET_TIME),
+                SensorKind::Hdc2080 => {
+                    hdc2080::soft_reset(bus, part.addr).map(|()| hdc2080::RESET_TIME)
+                }
+                SensorKind::Hts221 => hts221::power_on(bus).map(|()| hts221::BOOT_TIME),
                 SensorKind::Tmp112 => Ok(Duration::ZERO),
                 SensorKind::Opt3001 => opt3001::init(bus, part.addr).map(|()| Duration::ZERO),
                 // Below: its reset takes a second.
@@ -922,6 +949,17 @@ impl ChannelSensors {
             };
             if let Some(wait) = self.check(errors, i, r.map_err(SensorError::from))? {
                 clock.sleep(wait);
+                if part.kind == SensorKind::Hts221 {
+                    // The conversion needs the chip's calibration. One that
+                    // is invalid (all zero, say) fails like any other
+                    // set-up, and is tried again once the part is probed
+                    // again after the third failure.
+                    let r = hts221::calibration(bus);
+                    match self.check(errors, i, r)? {
+                        Some(c) => self.hts221 = Some(c),
+                        None => continue,
+                    }
+                }
                 self.parts[i].slot = Slot::Ready;
             }
         }
@@ -958,6 +996,8 @@ impl ChannelSensors {
                 // first when it measures it, humidity right after.
                 SensorKind::Sht20 if sht20_temperature => sht20::trigger_temperature(bus),
                 SensorKind::Sht20 => sht20::trigger_humidity(bus),
+                SensorKind::Hdc2080 => hdc2080::trigger(bus, part.addr),
+                SensorKind::Hts221 => hts221::trigger(bus),
                 SensorKind::Opt3001 => opt3001::trigger(bus, part.addr),
                 SensorKind::Mpl3115a2 => mpl3115a2::trigger(bus),
             };
@@ -1008,6 +1048,37 @@ impl ChannelSensors {
             }
         }
 
+        // The HDC2080 converts in under 2 ms; the flag is read before the
+        // data, since reading the data clears it too.
+        for i in self.ready(SensorKind::Hdc2080) {
+            let addr = self.parts[i].addr;
+            let r = poll_ready(clock, || hdc2080::is_ready(bus, addr), 3, SHT20_RETRY)
+                .and_then(|()| hdc2080::fetch(bus, addr));
+            if let Some((t, rh)) = self.check(errors, i, r)? {
+                self.measured(i);
+                results[i].temperature = Some(t);
+                results[i].humidity = Some(rh.clamp(0.0, 100.0));
+            }
+        }
+        for i in self.ready(SensorKind::Hts221) {
+            let r = match self.hts221 {
+                Some(c) => poll_ready(
+                    clock,
+                    || hts221::is_ready(bus),
+                    READY_POLL_COUNT,
+                    READY_POLL,
+                )
+                .and_then(|()| hts221::fetch_raw(bus))
+                .map(|(h, t)| (c.temperature(t), c.humidity(h))),
+                // Set up again, which reads it.
+                None => Err(SensorError::NotReady),
+            };
+            if let Some((t, rh)) = self.check(errors, i, r)? {
+                self.measured(i);
+                results[i].temperature = Some(t);
+                results[i].humidity = Some(rh.clamp(0.0, 100.0));
+            }
+        }
         // Barometer (waiting for the slow sensors goes to the idle hook).
         let barometers = self.ready(SensorKind::Mpl3115a2);
         if !barometers.is_empty() {
@@ -1135,6 +1206,9 @@ impl ChannelSensors {
         values.voc = self.voc.as_ref().and_then(|v| v.value(now, VOC_MAX_AGE));
 
         self.parts.retain(|p| p.present());
+        if !self.parts.iter().any(|p| p.kind == SensorKind::Hts221) {
+            self.hts221 = None;
+        }
         self.tidy_watched(now);
         self.note_r1();
         report.values = values;
@@ -1432,8 +1506,8 @@ mod tests {
 
     use super::*;
     use crate::bus::mock::{
-        MockBus, MockClock, SharedEnv, SimMpl3115a2, SimOpt3001, SimSht20, SimSht30, SimTmp112,
-        Transaction,
+        MockBus, MockClock, SharedEnv, SimHdc2080, SimHts221, SimMpl3115a2, SimOpt3001, SimSht20,
+        SimSht30, SimTmp112, Transaction,
     };
     use crate::model::ClimateRevision;
 
@@ -1791,38 +1865,330 @@ mod tests {
         Ok(())
     }
 
-    /// An HDC2080 (an older Humidity Tag): registers behind a pointer,
-    /// zeros apart from its manufacturer ID.
-    struct SimHdc2080 {
-        pointer: u8,
-    }
-
-    impl crate::bus::mock::SimDevice for SimHdc2080 {
-        fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
-            self.pointer = *data.first().ok_or(BusError::DataNack)?;
-            Ok(())
-        }
-
-        fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
-            for (i, b) in buf.iter_mut().enumerate() {
-                *b = match self.pointer.wrapping_add(i as u8) {
-                    0xFC => 0x49,
-                    0xFD => 0x54,
-                    _ => 0,
-                };
-            }
-            Ok(())
-        }
-    }
-
     #[test]
-    fn an_hdc2080_is_not_taken_for_an_sht20() -> Result<(), BusError> {
+    fn a_humidity_tag_r2_with_an_hdc2080_is_measured() -> Result<(), BusError> {
         let mut bus = MockBus::new();
-        bus.attach(0, 0x40, Box::new(SimHdc2080 { pointer: 0 }));
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
         let clock = MockClock::new();
         let mut sensors = Sensors::new(ChannelMode::Channel0);
         sensors.detect(&mut bus, &clock)?;
-        assert!(sensors.is_empty(), "{:?}", sensors.sources());
+        let sources = sensors.sources();
+        assert_eq!(sources.len(), 2, "{sources:?}");
+        assert!(
+            sources.iter().all(|s| s.module == ModuleKind::HumidityTag
+                && s.sensor == "HDC2080"
+                && s.address == 0x40
+                && s.primary),
+            "taken for an SHT20, or not found: {sources:?}"
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 7.5, 0.02);
+        assert_close(report.values.humidity, 66.0, 0.02);
+        Ok(())
+    }
+
+    #[test]
+    fn an_hdc2080_at_0x41_next_to_a_humidity_tag_r3() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimSht20::new(tag(5.5, 80.0))));
+        bus.attach(0, 0x41, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(
+            temperatures(&sensors),
+            vec![
+                (ModuleKind::HumidityTag, "sht20-40".into(), true),
+                (ModuleKind::HumidityTag, "hdc2080-41".into(), false),
+            ]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 5.5, 0.05);
+        assert_close(report.values.humidity, 80.0, 0.1);
+        assert_eq!(report.extra.len(), 1, "{:?}", report.extra);
+        assert_eq!(report.extra[0].0, "hdc2080-41");
+        assert_close(report.extra[0].1.temperature, 7.5, 0.02);
+        assert_close(report.extra[0].1.humidity, 66.0, 0.02);
+        Ok(())
+    }
+
+    #[test]
+    fn a_humidity_tag_r1_with_an_hts221_is_measured() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(1, 0x5F, Box::new(SimHts221::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &clock)?;
+        let sources = sensors.sources();
+        assert_eq!(sources.len(), 2, "{sources:?}");
+        assert!(
+            sources.iter().all(|s| s.module == ModuleKind::HumidityTag
+                && s.sensor == "HTS221"
+                && s.address == 0x5F
+                && s.id == "hts221-5f"
+                && s.channel == 1
+                && s.primary),
+            "{sources:?}"
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 7.5, 0.05);
+        assert_close(report.values.humidity, 66.0, 0.1);
+        Ok(())
+    }
+
+    #[test]
+    fn an_hts221_next_to_a_climate_module_r2() -> Result<(), BusError> {
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        bus.attach(0, 0x5F, Box::new(SimHts221::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(
+            temperatures(&sensors),
+            vec![
+                (ModuleKind::ClimateModuleR2, "sht30-45".into(), true),
+                (ModuleKind::HumidityTag, "hts221-5f".into(), false),
+            ]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 23.5, 0.01);
+        assert_eq!(report.extra.len(), 1, "{:?}", report.extra);
+        assert_eq!(report.extra[0].0, "hts221-5f");
+        assert_close(report.extra[0].1.temperature, 7.5, 0.05);
+        assert_close(report.extra[0].1.humidity, 66.0, 0.1);
+        Ok(())
+    }
+
+    #[test]
+    fn an_hdc2080_without_data_ready_is_set_up_again() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(
+            0,
+            0x40,
+            Box::new(SimHdc2080::new(tag(7.5, 66.0)).without_data_ready()),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert_eq!(
+            report.errors,
+            vec![(SensorKind::Hdc2080, SensorError::NotReady)]
+        );
+        assert_eq!(report.values.temperature, None);
+        bus.log.clear();
+        sensors.measure(&mut bus, &clock)?;
+        assert!(
+            bus.log
+                .contains(&Transaction::Write(0x40, vec![0x0E, 0x80])),
+            "{:?}",
+            bus.log
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_hts221_without_data_ready_is_set_up_again() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(
+            0,
+            0x5F,
+            Box::new(SimHts221::new(tag(7.5, 66.0)).without_data_ready()),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert_eq!(
+            report.errors,
+            vec![(SensorKind::Hts221, SensorError::NotReady)]
+        );
+        assert_eq!(report.values.temperature, None);
+        assert_eq!(report.values.humidity, None);
+        bus.log.clear();
+        sensors.measure(&mut bus, &clock)?;
+        // Powered up again, and the calibration read again.
+        assert!(
+            bus.log
+                .contains(&Transaction::Write(0x5F, vec![0x20, 0x84])),
+            "{:?}",
+            bus.log
+        );
+        assert!(
+            bus.log
+                .contains(&Transaction::WriteRead(0x5F, vec![0xB0], 16)),
+            "{:?}",
+            bus.log
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_hts221_with_a_flat_calibration_is_given_up() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(
+            0,
+            0x5F,
+            Box::new(SimHts221::new(tag(7.5, 66.0)).with_flat_calibration()),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(sensors.sources().len(), 2);
+        for _ in 0..3 {
+            let report = single(sensors.measure(&mut bus, &clock)?);
+            assert!(
+                matches!(
+                    report.errors.as_slice(),
+                    [(SensorKind::Hts221, SensorError::Invalid(_))]
+                ),
+                "{:?}",
+                report.errors
+            );
+            assert_eq!(report.values.temperature, None);
+        }
+        // Three failed set-ups in a row: taken as unplugged.
+        assert!(sensors.sources().is_empty(), "{:?}", sensors.sources());
+        Ok(())
+    }
+
+    #[test]
+    fn an_hdc2080_swapped_in_for_an_sht20_is_found_again() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimSht20::new(tag(5.5, 80.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        // A Humidity Tag R3 swapped for an R2 between two cycles: the
+        // HDC2080 takes the SHT20's commands for register pointers and
+        // answers with zeros, which pass the SHT20's checksum.
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
+        for _ in 0..PART_GIVE_UP {
+            let report = single(sensors.measure(&mut bus, &clock)?);
+            assert!(
+                matches!(
+                    report.errors.as_slice(),
+                    [(SensorKind::Sht20, SensorError::Invalid(_))]
+                ),
+                "{:?}",
+                report.errors
+            );
+            // Not -46.85 °C from the zeros.
+            assert_eq!(report.values.temperature, None);
+            assert_eq!(report.values.humidity, None);
+        }
+        assert!(sensors.sources().is_empty(), "{:?}", sensors.sources());
+        // The next probe finds the chip that is there now.
+        assert!(sensors.detect(&mut bus, &clock)?);
+        assert_eq!(
+            temperatures(&sensors),
+            vec![(ModuleKind::HumidityTag, "hdc2080-40".into(), true)]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 7.5, 0.02);
+        assert_close(report.values.humidity, 66.0, 0.02);
+        Ok(())
+    }
+
+    #[test]
+    fn an_hts221_plugged_in_again_is_set_up_again() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x5F, Box::new(SimHts221::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        // Unplugged and back between two cycles: the chip is powered down
+        // again and starts no measurement, so nothing gets ready.
+        bus.attach(0, 0x5F, Box::new(SimHts221::new(tag(9.5, 55.0))));
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert_eq!(
+            report.errors,
+            vec![(SensorKind::Hts221, SensorError::NotReady)]
+        );
+        assert_eq!(report.values.temperature, None);
+        assert_eq!(report.values.humidity, None);
+        // Powered up, and its calibration read again, in the next cycle.
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 9.5, 0.05);
+        assert_close(report.values.humidity, 55.0, 0.1);
+        Ok(())
+    }
+
+    #[test]
+    fn an_hdc2080_plugged_in_again_goes_on() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        // Unplugged and back between two cycles: its registers are at their
+        // defaults, and the trigger carries the whole configuration.
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(9.5, 55.0))));
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 9.5, 0.02);
+        assert_close(report.values.humidity, 55.0, 0.02);
+        Ok(())
+    }
+
+    #[test]
+    fn two_humidity_tags_r2_at_both_addresses() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
+        bus.attach(0, 0x41, Box::new(SimHdc2080::new(tag(9.5, 55.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(
+            temperatures(&sensors),
+            vec![
+                (ModuleKind::HumidityTag, "hdc2080-40".into(), true),
+                (ModuleKind::HumidityTag, "hdc2080-41".into(), false),
+            ]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 7.5, 0.02);
+        assert_close(report.values.humidity, 66.0, 0.02);
+        assert_eq!(report.extra.len(), 1, "{:?}", report.extra);
+        assert_eq!(report.extra[0].0, "hdc2080-41");
+        assert_close(report.extra[0].1.temperature, 9.5, 0.02);
+        assert_close(report.extra[0].1.humidity, 55.0, 0.02);
+        Ok(())
+    }
+
+    #[test]
+    fn a_temperature_tag_comes_before_a_humidity_tag_r2() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x48, Box::new(SimTmp112::new(tag(21.0, 30.0))));
+        bus.attach(0, 0x40, Box::new(SimHdc2080::new(tag(7.5, 66.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(
+            temperatures(&sensors),
+            vec![
+                (ModuleKind::TemperatureTag, "tmp112-48".into(), true),
+                (ModuleKind::HumidityTag, "hdc2080-40".into(), false),
+            ]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        // The channel's temperature is the TMP112's, its humidity the HDC2080's.
+        assert_close(report.values.temperature, 21.0, 0.07);
+        assert_close(report.values.humidity, 66.0, 0.02);
         Ok(())
     }
 

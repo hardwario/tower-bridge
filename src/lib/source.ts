@@ -84,7 +84,7 @@ export function metricSource(device: DeviceState, metric: Metric, key: LineKey):
   const s = sourceOf(device, metric, key);
   if (!s) return null;
   return {
-    module: productName(s.module),
+    module: productName(s.module, s.sensor),
     backend: device.device.backend,
     channel: s.channel,
     address: s.address,
@@ -104,14 +104,19 @@ export function modulesByChannel(sources: SensorSource[]): { channel: number; na
   return out;
 }
 
-/** A module by its full product name; the revision apart, to be set smaller. */
+/**
+ * A module by its full product name; the revision apart, to be set smaller,
+ * and the short name for tight places (the sidebar), which has no revision
+ * for a tag.
+ */
 export interface ModuleLine {
   channel: number;
   product: string;
   revision: string | null;
+  short: string;
 }
 
-const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
+const PRODUCTS: Record<ModuleKind, Pick<ModuleLine, "product" | "revision">> = {
   climate_module_r1: { product: "TOWER Climate Module", revision: "R1" },
   climate_module_r2: { product: "TOWER Climate Module", revision: "R2" },
   humidity_tag: { product: "TOWER Humidity Tag", revision: null },
@@ -122,11 +127,31 @@ const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
   voc_lp_tag: { product: "TOWER VOC-LP Tag", revision: null },
 };
 
-/** The full product name with its revision, e.g. "TOWER Climate Module R1". */
-export function productName(kind: ModuleKind): string {
-  const p = PRODUCTS[kind];
-  return p ? (p.revision ? `${p.product} ${p.revision}` : p.product) : kind;
+/** A Humidity Tag's revision by the chip it carries (as `ModuleKind::tag_revision` in the backend). */
+const HUMIDITY_TAG_REVISIONS = new Map([
+  ["HTS221", "R1"],
+  ["HDC2080", "R2"],
+  ["SHT20", "R3"],
+  ["SHT30", "R4"],
+]);
+
+/** The revision of a Humidity Tag, told by its chip; none for any other module (a Climate Module has its own). */
+export function tagRevision(kind: ModuleKind, sensor: string): string | null {
+  return kind === "humidity_tag" ? (HUMIDITY_TAG_REVISIONS.get(sensor) ?? null) : null;
 }
+
+/**
+ * The full product name with its revision, e.g. "TOWER Climate Module R1";
+ * for a Humidity Tag, from the chip (`sensor`) it carries: "TOWER Humidity Tag R3".
+ */
+export function productName(kind: ModuleKind, sensor?: string): string {
+  const p = PRODUCTS[kind];
+  if (!p) return kind;
+  const revision = p.revision ?? (sensor ? tagRevision(kind, sensor) : null);
+  return revision ? `${p.product} ${revision}` : p.product;
+}
+
+const withoutBrand = (product: string) => product.replace(/^(TOWER|HARDWARIO) /, "");
 
 /** Product names of the modules that are not sensor sources. */
 export const RELAY_PRODUCT = "TOWER Relay Module";
@@ -135,8 +160,9 @@ export const GPS_PRODUCT = "TOWER GPS Module";
 
 /**
  * Every module once, by channel and A to Z within a channel (the user,
- * 2026-10-18). The Relay Module, NFC Tag and GPS Module measure nothing, so
- * they are not among the sources and come as arguments.
+ * 2026-10-18); Humidity Tags of different revisions on a channel are listed
+ * apart. The Relay Module, NFC Tag and GPS Module measure nothing, so they are
+ * not among the sources and come as arguments.
  */
 export function moduleLines(
   sources: SensorSource[],
@@ -146,13 +172,49 @@ export function moduleLines(
 ): ModuleLine[] {
   const out: ModuleLine[] = [];
   for (const s of sources) {
-    const line = { channel: s.channel, ...(PRODUCTS[s.module] ?? { product: s.module, revision: null }) };
-    if (!out.some((l) => l.channel === line.channel && l.product === line.product)) out.push(line);
+    const p = PRODUCTS[s.module] ?? { product: s.module, revision: null };
+    const line: ModuleLine = {
+      channel: s.channel,
+      product: p.product,
+      revision: p.revision ?? tagRevision(s.module, s.sensor),
+      short: MODULE_NAMES[s.module] ?? s.module,
+    };
+    if (!out.some((l) => l.channel === line.channel && l.product === line.product && l.revision === line.revision)) {
+      out.push(line);
+    }
   }
-  if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
-  if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
-  if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
-  return out.sort((a, b) => a.channel - b.channel || a.product.localeCompare(b.product));
+  const apart = (channel: number, product: string): ModuleLine => ({
+    channel,
+    product,
+    revision: null,
+    short: withoutBrand(product),
+  });
+  if (relay) out.push(apart(relay.channel, RELAY_PRODUCT));
+  if (nfc) out.push(apart(nfc.channel, NFC_PRODUCT));
+  if (gps) out.push(apart(gps.channel, GPS_PRODUCT));
+  return out.sort(
+    (a, b) =>
+      a.channel - b.channel || a.product.localeCompare(b.product) || (a.revision ?? "").localeCompare(b.revision ?? ""),
+  );
+}
+
+/** A module in the sidebar. */
+export interface SidebarModule {
+  key: string;
+  channel: number;
+  name: string;
+}
+
+/**
+ * The sidebar's modules: short names, A to Z, then by channel (the user,
+ * 2026-10-18). Humidity Tags of different revisions on a channel are one
+ * entry here.
+ */
+export function sidebarModules(lines: ModuleLine[], locale: string): SidebarModule[] {
+  return lines
+    .map((m) => ({ key: `${m.channel}:${m.short}`, channel: m.channel, name: m.short }))
+    .filter((m, i, all) => all.findIndex((x) => x.key === m.key) === i)
+    .sort((a, b) => a.name.localeCompare(b.name, locale) || a.channel - b.channel);
 }
 
 /** "Climate Module R1 (channel 0), Humidity Tag, Lux Meter Tag (channel 1)" */

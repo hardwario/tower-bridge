@@ -67,6 +67,27 @@ CASES.push([
   ],
 ]);
 CASES.push(["lang=pl&gap=2", [["tab", "data"]]]);
+// A Humidity Tag of another revision on channel 1: R2 (HDC2080) and R1 (HTS221).
+// The hover steps fail unless the Bridge Module card names the revision.
+CASES.push(["lang=en&humidity=hdc2080", [["hover", ".module-list span:has-text('TOWER Humidity Tag R2')"]]]);
+CASES.push([
+  "lang=cs&theme=dark&humidity=hts221",
+  [
+    ["hover", ".module-list span:has-text('TOWER Humidity Tag R1')"],
+    ["tab", "data"],
+  ],
+]);
+// Two Humidity Tags of different revisions on channel 1 (R3 and R2): two
+// lines on the card, with keys of their own, and one entry in the sidebar.
+CASES.push([
+  "lang=en&humidity2=1",
+  [
+    ["hover", ".module-list span:has-text('TOWER Humidity Tag R2')"],
+    ["hover", ".module-list span:has-text('TOWER Humidity Tag R3')"],
+    ["hover", "article.metric .u-over"],
+    ["tab", "data"],
+  ],
+]);
 // GitHub issue #2: a Humidity Tag and a Temperature Tag next to the Climate
 // Module on channel 0, each with lines of their own.
 for (const theme of ["light", "dark"]) {

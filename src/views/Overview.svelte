@@ -228,7 +228,7 @@
         <dt>{t().overview.modules}</dt>
         <!-- One module per line, after its channel: "I²C channel 0: TOWER Climate Module R1". -->
         <dd class="module-list">
-          {#each modules as m (`${m.channel}:${m.product}`)}
+          {#each modules as m (`${m.channel}:${m.product}:${m.revision}`)}
             <span class="muted">{fill(t().overview.i2cChannel, { n: m.channel })}:</span>
             <span>{m.product}{#if m.revision}{" "}<span class="revision">{m.revision}</span>{/if}</span>
           {:else}

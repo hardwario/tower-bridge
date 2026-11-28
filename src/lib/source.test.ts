@@ -9,9 +9,12 @@ import {
   metricSource,
   moduleLines,
   modulesByChannel,
+  productName,
   relaySource,
   rememberSources,
+  sidebarModules,
   sourceText,
+  tagRevision,
 } from "./source";
 import type { DeviceState, History } from "./types";
 
@@ -58,7 +61,7 @@ describe("data source", () => {
     );
     i18n.set("cs");
     expect(s && sourceText(metricSource(ready, "temperature", "1")!)).toBe(
-      "TOWER Humidity Tag · I²C (čip FT260) → kanál 1 → adresa 0x40 (čip SHT20)",
+      "TOWER Humidity Tag R3 · I²C (čip FT260) → kanál 1 → adresa 0x40 (čip SHT20)",
     );
   });
 
@@ -212,6 +215,63 @@ describe("data source", () => {
     expect(moduleLines([tag(0), tag(1)], null).map((l) => l.channel)).toEqual([0, 1]);
   });
 
+  it("names a Humidity Tag by its revision, told by its chip", () => {
+    expect(tagRevision("humidity_tag", "HTS221")).toBe("R1");
+    expect(tagRevision("humidity_tag", "HDC2080")).toBe("R2");
+    expect(tagRevision("humidity_tag", "SHT20")).toBe("R3");
+    expect(tagRevision("humidity_tag", "SHT30")).toBe("R4");
+    expect(tagRevision("humidity_tag", "constructor")).toBeNull();
+    // Only a Humidity Tag has one; a Climate Module carries its own.
+    expect(tagRevision("climate_module_r2", "SHT30")).toBeNull();
+    expect(productName("humidity_tag", "HTS221")).toBe("TOWER Humidity Tag R1");
+    expect(productName("humidity_tag")).toBe("TOWER Humidity Tag");
+    expect(productName("climate_module_r2", "SHT30")).toBe("TOWER Climate Module R2");
+  });
+
+  it("lists two Humidity Tags of different revisions on a channel as two modules", () => {
+    const tag = (sensor: string, address: number) => ({
+      metric: "humidity" as const,
+      channel: 0,
+      module: "humidity_tag" as const,
+      sensor,
+      address,
+      id: `${sensor.toLowerCase()}-${address.toString(16)}`,
+      primary: true,
+    });
+    const lines = moduleLines([tag("SHT20", 0x40), tag("HDC2080", 0x41), tag("SHT20", 0x40)], null);
+    expect(lines.map((l) => [l.product, l.revision])).toEqual([
+      ["TOWER Humidity Tag", "R2"],
+      ["TOWER Humidity Tag", "R3"],
+    ]);
+    // The short name, for the sidebar, keeps no revision.
+    expect(lines.map((l) => l.short)).toEqual(["Humidity Tag", "Humidity Tag"]);
+    const relay = { channel: 1, address: 0x3b, state: null, pulse_until: null };
+    const others = moduleLines(ready.status === "ready" ? ready.sources : [], relay);
+    expect(others.map((l) => l.short)).toEqual(["Climate Module R1", "Humidity Tag", "Lux Meter Tag", "Relay Module"]);
+    expect(others[1]).toMatchObject({ product: "TOWER Humidity Tag", revision: "R3" });
+  });
+
+  it("lists a module once per channel in the sidebar, and gives the card unique keys", () => {
+    const tag = (sensor: string, address: number) => ({
+      metric: "humidity" as const,
+      channel: 0,
+      module: "humidity_tag" as const,
+      sensor,
+      address,
+      id: `${sensor.toLowerCase()}-${address.toString(16)}`,
+      primary: true,
+    });
+    const relay = { channel: 1, address: 0x3b, state: null, pulse_until: null };
+    const lines = moduleLines([tag("SHT20", 0x40), tag("HDC2080", 0x41)], relay);
+    // The keys of the Bridge Module card's list (Overview.svelte).
+    const keys = lines.map((l) => `${l.channel}:${l.product}:${l.revision}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(sidebarModules(lines, "en")).toEqual([
+      { key: "0:Humidity Tag", channel: 0, name: "Humidity Tag" },
+      { key: "1:Relay Module", channel: 1, name: "Relay Module" },
+    ]);
+  });
+
   it("gives a further sensor on a channel a line of its own (GitHub issue #2)", () => {
     i18n.set("en");
     const src = (
@@ -277,18 +337,21 @@ describe("data source", () => {
     const relay = (channel: number) => ({ channel, address: 0x3b, state: null, pulse_until: null });
     const humidity = { ...sources[1], metric: "humidity" as const };
     expect(moduleLines([...sources, humidity], relay(0))).toEqual([
-      { channel: 0, product: "TOWER Climate Module", revision: "R1" },
-      { channel: 0, product: "TOWER Relay Module", revision: null },
-      { channel: 1, product: "TOWER Humidity Tag", revision: null },
-      { channel: 1, product: "TOWER Lux Meter Tag", revision: null },
+      { channel: 0, product: "TOWER Climate Module", revision: "R1", short: "Climate Module R1" },
+      { channel: 0, product: "TOWER Relay Module", revision: null, short: "Relay Module" },
+      { channel: 1, product: "TOWER Humidity Tag", revision: "R3", short: "Humidity Tag" },
+      { channel: 1, product: "TOWER Lux Meter Tag", revision: null, short: "Lux Meter Tag" },
     ]);
     // Alone on its channel, or with no sensors at all.
     expect(moduleLines(sources.slice(1), relay(0))[0]).toEqual({
       channel: 0,
       product: "TOWER Relay Module",
       revision: null,
+      short: "Relay Module",
     });
-    expect(moduleLines([], relay(1))).toEqual([{ channel: 1, product: "TOWER Relay Module", revision: null }]);
+    expect(moduleLines([], relay(1))).toEqual([
+      { channel: 1, product: "TOWER Relay Module", revision: null, short: "Relay Module" },
+    ]);
     expect(moduleLines(sources, null)).toHaveLength(3);
   });
 

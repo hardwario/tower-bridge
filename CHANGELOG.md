@@ -22,6 +22,13 @@ Every sensor gets its own series (GitHub issue #2).
 - A Humidity Tag R4 (SHT30 at 0x44) is found; a second Lux Meter Tag (0x45)
   or Temperature Tag (0x49) next to one at the default address is measured
   too.
+- Humidity Tag R1 (HTS221 at 0x5F) and R2 (HDC2080 at 0x40 or 0x41) measure
+  temperature and humidity, so a Humidity Tag of every revision (R1 to R4)
+  works. The R1 reports a temperature too, which twr-sdk does not. The TOWER
+  Bridge Module card, the ⓘ data source and `tower-bridge-cli status` (and
+  the log of `run`) name the tag's revision ("TOWER Humidity Tag R2"); the
+  short names stay "Humidity Tag". Their sensor ids are `hdc2080-40`,
+  `hdc2080-41` and `hts221-5f`. Not yet tried on hardware.
 - A part whose data suggest a second device at its address (a Lux Meter Tag
   or Barometer Tag on the same channel as a Climate Module) is reported on
   the Dashboard, in `tower-bridge-cli status`, in the log and in the API,

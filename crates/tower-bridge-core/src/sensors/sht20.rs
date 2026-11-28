@@ -45,6 +45,14 @@ pub fn fetch_humidity(bus: &mut dyn I2cBus) -> Result<f64, SensorError> {
 
 /// Validate CRC and measurement type, return the raw value with status bits cleared.
 pub fn decode(b: &[u8; 3], expect_humidity: bool) -> Result<u16, SensorError> {
+    // Three zero bytes pass the checksum (it starts at zero), but no SHT20
+    // sends them: they would be -46.85 °C, below its range. They come from
+    // another chip at the address that takes the commands for register
+    // pointers (an HDC2080, after a Humidity Tag R3 was swapped for an R2).
+    // Refused, the part is given up and the next probe finds what is there.
+    if *b == [0; 3] {
+        return Err(SensorError::Invalid("all-zero frame".into()));
+    }
     if crc8(&b[0..2], 0x00) != b[2] {
         return Err(SensorError::Crc);
     }
@@ -79,6 +87,20 @@ mod tests {
     fn rejects_wrong_type() {
         let b = [0x63, 0x50, crc8(&[0x63, 0x50], 0)];
         assert!(matches!(decode(&b, true), Err(SensorError::Invalid(_))));
+    }
+
+    #[test]
+    fn rejects_an_all_zero_frame() {
+        // The checksum of two zero bytes is zero, so only this check stops it.
+        assert_eq!(crc8(&[0, 0], 0), 0);
+        assert!(matches!(
+            decode(&[0, 0, 0], false),
+            Err(SensorError::Invalid(_))
+        ));
+        assert!(matches!(
+            decode(&[0, 0, 0], true),
+            Err(SensorError::Invalid(_))
+        ));
     }
 
     #[test]

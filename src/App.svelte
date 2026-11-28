@@ -11,7 +11,7 @@
   import { theme } from "./lib/theme.svelte";
   import StatusPill from "./lib/components/StatusPill.svelte";
   import { live } from "./lib/live.svelte";
-  import { moduleLines, sourcesOf } from "./lib/source";
+  import { moduleLines, sidebarModules, sourcesOf } from "./lib/source";
   import Alerts from "./views/Alerts.svelte";
   import Data from "./views/Data.svelte";
   import Manual from "./views/Manual.svelte";
@@ -57,13 +57,7 @@
 
   /** Every module, one per line, without the brand (too long here), A to Z (the user, 2026-10-18). */
   const devices = $derived(
-    moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps)
-      .map((m) => ({
-        key: `${m.channel}:${m.product}`,
-        channel: m.channel,
-        name: m.product.replace(/^(TOWER|HARDWARIO) /, "") + (m.revision ? ` ${m.revision}` : ""),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, i18n.locale) || a.channel - b.channel),
+    sidebarModules(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps), i18n.locale),
   );
 </script>
 

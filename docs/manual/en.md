@@ -9,7 +9,7 @@ You need:
 - **TOWER Bridge Module** connected to the computer over USB.
 - **TOWER Climate Module** (revision R1 or R2) for temperature, relative humidity, illuminance and barometric pressure.
 - Optionally TOWER sensor tags, alone or next to the Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (revision R1 to R4)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
@@ -108,7 +108,7 @@ The TOWER NFC Tag holds a web address. A phone that touches it opens the address
 
 ### TOWER Bridge Module {#bridge}
 
-Shows the modules found on each I²C channel (the Relay Module included). **Identify** blinks the LED on the Bridge Module. **Rescan** looks for modules again. With more than one Bridge Module plugged in, the card warns you: the app reads only one of them, the one whose LED blinks on **Identify**. Unplug the others, or readings from different setups can end up mixed. The card is always the last one on the Dashboard.
+Shows the modules found on each I²C channel (the Relay Module included); a Humidity Tag shows its revision, R1 to R4. **Identify** blinks the LED on the Bridge Module. **Rescan** looks for modules again. With more than one Bridge Module plugged in, the card warns you: the app reads only one of them, the one whose LED blinks on **Identify**. Unplug the others, or readings from different setups can end up mixed. The card is always the last one on the Dashboard.
 
 ## Data {#data}
 

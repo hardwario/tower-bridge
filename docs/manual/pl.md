@@ -9,7 +9,7 @@ Potrzebujesz:
 - **TOWER Bridge Module** podłączonego do komputera przez USB.
 - **TOWER Climate Module** (rewizja R1 lub R2) do pomiaru temperatury, wilgotności względnej, natężenia oświetlenia i ciśnienia atmosferycznego.
 - Opcjonalnie tagi czujników TOWER, same lub obok Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (rewizja R1 do R4)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
@@ -108,7 +108,7 @@ TOWER NFC Tag przechowuje adres internetowy. Telefon, który go dotknie, otwiera
 
 ### TOWER Bridge Module {#bridge}
 
-Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module). **Identyfikuj** miga diodą na Bridge Module. **Wyszukaj ponownie** ponownie szuka modułów. Gdy podłączono więcej niż jeden Bridge Module, karta ostrzega: aplikacja odczytuje tylko jeden z nich, ten, którego dioda miga po **Identyfikuj**. Odłącz pozostałe, w przeciwnym razie odczyty z różnych zestawów mogą się wymieszać. Ta karta jest zawsze ostatnia na pulpicie.
+Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module); przy Humidity Tag pokazuje rewizję R1 do R4. **Identyfikuj** miga diodą na Bridge Module. **Wyszukaj ponownie** ponownie szuka modułów. Gdy podłączono więcej niż jeden Bridge Module, karta ostrzega: aplikacja odczytuje tylko jeden z nich, ten, którego dioda miga po **Identyfikuj**. Odłącz pozostałe, w przeciwnym razie odczyty z różnych zestawów mogą się wymieszać. Ta karta jest zawsze ostatnia na pulpicie.
 
 ## Dane {#data}
 

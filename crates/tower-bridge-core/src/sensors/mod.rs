@@ -1,10 +1,12 @@
-//! Drivers for the sensors on the TOWER Climate Module.
+//! Drivers for the sensors on the TOWER Climate Module and the sensor tags.
 //!
 //! Each driver exposes the individual bus steps (trigger, ready check, fetch)
 //! so that [`crate::climate`] can run all conversions concurrently, plus pure
 //! decode functions that are unit tested against datasheet vectors.
 
 pub mod crc;
+pub mod hdc2080;
+pub mod hts221;
 pub mod identify;
 pub mod lp8;
 pub mod mpl3115a2;

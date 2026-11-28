@@ -72,12 +72,13 @@ publishes one level down, on a topic named by its part and I²C address:
 
 The topics without a sensor stay as they were: one value per quantity and
 channel, from the sensor the channel had before (a Climate Module first,
-then the SHT30, TMP112 and SHT20). The sensor level names the part and
-address, not the module, so it stays the same when the app names the module
-differently (a Climate Module R1 or separate tags, see
+then the SHT30, TMP112, SHT20, HDC2080 and HTS221). The sensor level names
+the part and address, not the module, so it stays the same when the app names
+the module differently (a Climate Module R1 or separate tags, see
 [hardware.md](hardware.md#naming-the-modules)). Sensor ids are the part in
 lower case and the address in hex: `sht30-45`, `sht30-44` (Humidity Tag R4),
-`sht20-40`, `tmp112-48`, `tmp112-49`, `opt3001-44`, `opt3001-45`,
+`sht20-40`, `hdc2080-40`, `hdc2080-41` (Humidity Tag R2), `hts221-5f`
+(Humidity Tag R1), `tmp112-48`, `tmp112-49`, `opt3001-44`, `opt3001-45`,
 `mpl3115a2-60`, `lp8-4d` (CO2 Module), `sgpc3-58` (VOC-LP Tag).
 
 Useful subscriptions: `tower/temperature/+` gets every channel's

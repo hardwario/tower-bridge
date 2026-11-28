@@ -9,6 +9,8 @@
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
+//                   &humidity=sht20|sht30|hdc2080|hts221 (the chip of the Humidity Tag on channel 1, so its revision: R3, R4, R2, R1; SHT20 by default)
+//                   &humidity2=1 (a second Humidity Tag on channel 1, an R2 with an HDC2080 at 0x41, with series of its own)
 //                   &collision=1 (a second device at the Climate Module's light sensor address, 0x44)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
@@ -40,11 +42,21 @@ const mqttParam = params.get("mqtt");
 const DAY = 86_400_000;
 /** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
+/** ?humidity=: the chip of the Humidity Tag on channel 1, with its address; the revision follows from the chip. */
+const HUMIDITY_TAGS = {
+  sht20: { sensor: "SHT20", address: 0x40 },
+  sht30: { sensor: "SHT30", address: 0x44 },
+  hdc2080: { sensor: "HDC2080", address: 0x40 },
+  hts221: { sensor: "HTS221", address: 0x5f },
+};
+const HUMIDITY_TAG = HUMIDITY_TAGS[params.get("humidity") as keyof typeof HUMIDITY_TAGS] ?? HUMIDITY_TAGS.sht20;
+/** ?humidity2=1: a second Humidity Tag on channel 1, an R2 (HDC2080 at 0x41), next to the first. */
+const SECOND_TAG = params.get("humidity2") === "1" && CHANNELS.includes(1);
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
 const AIR = params.get("co2") === "1";
 /** ?sensors=1: a Humidity Tag (SHT20) and a Temperature Tag (TMP112) next to the Climate Module. */
 const BESIDE = params.get("sensors") === "1";
-/** The series: each channel's own, and the further sensors on channel 0. */
+/** The series: each channel's own, and the further sensors. */
 const LINES: { channel: number; sensor: string | null }[] = [
   ...CHANNELS.map((channel) => ({ channel, sensor: null })),
   ...(BESIDE
@@ -53,6 +65,7 @@ const LINES: { channel: number; sensor: string | null }[] = [
         { channel: 0, sensor: "tmp112-48" },
       ]
     : []),
+  ...(SECOND_TAG ? [{ channel: 1, sensor: "hdc2080-41" }] : []),
 ].sort((a, b) => a.channel - b.channel || (a.sensor ?? "").localeCompare(b.sensor ?? ""));
 
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
@@ -66,7 +79,7 @@ function values(ts: number, channel = 0, sensor: string | null = null): Mocked {
     const v = values(ts, channel);
     return {
       temperature: v.temperature + (sensor === "tmp112-48" ? 1.9 : 1.4),
-      humidity: sensor === "sht20-40" ? Math.max(0, v.humidity - 4.5) : (null as unknown as number),
+      humidity: sensor === "tmp112-48" ? (null as unknown as number) : Math.max(0, v.humidity - 4.5),
       illuminance: null as unknown as number,
       pressure: null as unknown as number,
       co2: null,
@@ -191,15 +204,13 @@ const BASE: Part[] = [
           metric: "temperature",
           channel: 1,
           module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
+          ...HUMIDITY_TAG,
         },
         {
           metric: "humidity",
           channel: 1,
           module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
+          ...HUMIDITY_TAG,
         },
         {
           metric: "illuminance",
@@ -229,6 +240,11 @@ const SOURCES: SensorSource[] = [
           ["humidity", "humidity_tag", "SHT20", 0x40],
         ] as const
       ).map(([metric, module, sensor, address]) => part({ metric, channel: 0, module, sensor, address }, false))
+    : []),
+  ...(SECOND_TAG
+    ? (["temperature", "humidity"] as const).map((metric) =>
+        part({ metric, channel: 1, module: "humidity_tag", sensor: "HDC2080", address: 0x41 }, false),
+      )
     : []),
 ];
 

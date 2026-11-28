@@ -77,7 +77,9 @@ limit this to one channel):
 |---|---|---|
 | OPT3001 | `0x44`, `0x45` (Lux Meter Tag) | device ID register `0x7F` reads `0x3001` |
 | SHT30 | `0x45`, `0x44` (Humidity Tag R4), where no OPT3001 answered | soft reset `30 A2` acknowledged |
-| SHT20 | `0x40` | soft reset `FE` acknowledged (not an HDC2080, whose register `0xFC` reads `0x4954`) |
+| HDC2080 | `0x40`, `0x41` (Humidity Tag R2) | manufacturer ID register `0xFC` reads `0x5449` (bytes `49 54`); at `0x40` before the SHT20's soft reset, which an HDC2080 also acknowledges |
+| SHT20 | `0x40` | soft reset `FE` acknowledged, where no HDC2080 answered |
+| HTS221 | `0x5F` (Humidity Tag R1) | WHO_AM_I register `0x0F` reads `0xBC` |
 | TMP112 | `0x48`, `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
 
@@ -89,9 +91,20 @@ next to a Climate Module R2, or a Lux Meter Tag at `0x45` next to one at
 The SHT humidity sensors are probed with command writes: a read probe would not
 work, since the SHT3x NACKs reads when no measurement is pending.
 
-Humidity Tag revisions (twr-sdk `twr_tag_humidity.c`): R1 HTS221 `0x5F` and
-R2 HDC2080 `0x40`/`0x41` are not supported; R3 SHT20 `0x40` and R4 SHT30
-`0x44` (or `0x45`) are.
+A reading of three zero bytes from the SHT20's address is refused, although
+its checksum fits (the SHT20's CRC starts at zero): no SHT20 sends it, and it
+would read -46.85 °C. An HDC2080 answers that way when it is taken for an
+SHT20, which happens when a Humidity Tag R3 is swapped for an R2 between two
+measurements. After three such readings the part is given up, and the probe
+finds the HDC2080 within a minute.
+
+All four Humidity Tag revisions (twr-sdk `twr_tag_humidity.c`) are supported
+and told by their chip: R1 HTS221 `0x5F`, R2 HDC2080 `0x40` (or `0x41`), R3
+SHT20 `0x40` and R4 SHT30 `0x44` (or `0x45`). The Bridge Module card, the ⓘ
+data source and `tower-bridge-cli status` name the revision ("TOWER Humidity
+Tag R2"); the short names (legend, tray, sidebar) stay "Humidity Tag". twr-sdk
+reports no temperature for the R1 although the HTS221 measures it; the app
+does.
 
 Checked on real hardware: the Humidity Tag (SHT20), Lux Meter Tag (OPT3001)
 and Barometer Tag (MPL3115A2) on channel 1 next to a Climate Module R1 on
@@ -111,7 +124,7 @@ quantity has one part:
 |---|---|---|
 | SHT30 at `0x45` with OPT3001 at `0x44` or MPL3115A2 | Climate Module R2 | SHT30 |
 | SHT20 at `0x40`, TMP112 at `0x48`, OPT3001 at `0x44` and MPL3115A2, all four (see below) | Climate Module R1 | TMP112 |
-| any other SHT20 or SHT30 | Humidity Tag | its own sensor |
+| any other SHT20, SHT30, HDC2080 or HTS221 | Humidity Tag (R3, R4, R2, R1) | its own sensor |
 | any other TMP112 | Temperature Tag | TMP112 |
 | any other OPT3001 | Lux Meter Tag | |
 | any other MPL3115A2 | Barometer Tag | |
@@ -133,11 +146,11 @@ by module, so a different name keeps the history.
 ### The channel's sensor and further sensors
 
 The first module of a channel that measures a quantity is the channel's
-**primary** source of it: a Climate Module first, then the tags with an
-SHT30, a TMP112, an SHT20 (as the Climate Modules measure temperature),
-then the others, each by address. Its values make the channel's reading, as
-they did before every sensor was measured: the history, the MQTT topic
-`tower/<metric>/<channel>`, the Prometheus series and the alerts of the
+**primary** source of it: a Climate Module first, then the tags with an SHT30,
+a TMP112, an SHT20 (as the Climate Modules measure temperature), an HDC2080 or
+an HTS221, then the others, each by address. Its values make the channel's
+reading, as they did before every sensor was measured: the history, the MQTT
+topic `tower/<metric>/<channel>`, the Prometheus series and the alerts of the
 channel go on unchanged.
 
 Every other module measuring the same quantity on the channel is a
@@ -170,8 +183,15 @@ channel:
 | Climate Module (R1, R2) and Lux Meter Tag | `0x44` (OPT3001) |
 | Climate Module (R1, R2) and Barometer Tag | `0x60` (MPL3115A2) |
 | Climate Module R1 and Humidity Tag R3 | `0x40` (SHT20) |
+| Humidity Tag R2 at `0x40` and a Climate Module R1 or a Humidity Tag R3 | `0x40` |
 | Climate Module R1 and Temperature Tag | `0x48` (TMP112) |
 | Climate Module R2 and a Humidity Tag R4 or Lux Meter Tag set to `0x45` | `0x45` |
+
+A Humidity Tag R2 at `0x41`, or on the other channel, does not collide.
+
+Two Humidity Tags R1 on one channel always collide (the HTS221 has the
+single address `0x5F`), and so do two Humidity Tags R2 set to the same
+address.
 
 Such a pair is found as one part (`toolbox i2c-identify` lists one chip),
 and its values stay plausible while both sensors measure about the same: a
@@ -182,6 +202,12 @@ banner, Bridge Module card, `tower-bridge-cli status`, the log, the API's
 `warnings`) when a part's data point to a second device:
 
 - SHT20 and SHT30: two checksum errors close together.
+- HDC2080 and HTS221: no check. They send no checksum, and the lowest-bit
+  check below is tuned for other parts, so a pair of them at one address
+  goes unreported. An HDC2080 next to an SHT20 at `0x40` (a Humidity Tag R2
+  next to a Climate Module R1 or a Humidity Tag R3) has not been tried on
+  real hardware: the app finds one of the two, and the other is missing or
+  its values are garbled.
 - OPT3001, MPL3115A2 and TMP112 (no checksum): the three lowest bits of the
   raw reading are all zero too often. A lone sensor's lowest bits are noise,
   all three zero in one reading of eight; two sensors read ANDed have each
@@ -230,8 +256,8 @@ their readings share the cycle's timestamp.
 
 | Time | Action |
 |---|---|
-| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
-| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`); after a temperature, trigger `F5` and read humidity about 30 ms later |
+| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); HDC2080 `0F 01`; HTS221 `21 01`; OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
+| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`); after a temperature, trigger `F5` and read humidity about 30 ms later. HDC2080: read the status register `04` until DRDY (bit 7) is set, then 4 bytes from `00` (reading the data clears DRDY, so the status goes first). HTS221: read STATUS `27` until it is `03` (both ready), then 4 bytes from `A8` (bit 7 steps the register address on) |
 | +550 ms | MPL3115A2: wait for STATUS bit `0x04`, read 5 bytes from `0x01` |
 | +880 ms | OPT3001: wait until mode = shutdown and conversion-ready, read reg 0 |
 
@@ -241,6 +267,8 @@ their readings share the cycle's timestamp.
 |---|---|
 | SHT30 | T = −45 + 175·raw/65535 °C; RH = 100·raw/65535 % |
 | SHT20 | raw &= ~3; T = −46.85 + 175.72·raw/65536; RH = −6 + 125·raw/65536 |
+| HDC2080 | 14 bit, converted in under 2 ms; little endian; T = 165·raw/65536 − (40.5 + 0.08·(3.3 − 1.8)) = 165·raw/65536 − 40.62 °C (datasheet SNAS678C, equation 2, for the 3.3 V of the bus; twr-sdk still uses −40); RH = 100·raw/65536 % |
+| HTS221 | one-shot; linear between the two calibration points of each quantity stored in the chip (registers `0x30` to `0x3F`, read once when it is set up): T = T0 + (raw − T0_OUT)·(T1 − T0)/(T1_OUT − T0_OUT), RH likewise |
 | TMP112 | (i16 >> 4) · 0.0625 °C |
 | OPT3001 | 0.01 · 2^(r >> 12) · (r & 0xFFF) lx |
 | MPL3115A2 | (be24 >> 4) / 4 Pa |

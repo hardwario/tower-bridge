@@ -95,7 +95,7 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         .stdout(predicate::str::contains("TOWER Climate Module R2"))
         .stdout(predicate::str::contains("Temperature"))
         // GitHub issue #2: the tags next to the Climate Module are measured.
-        .stdout(predicate::str::contains("TOWER Humidity Tag"))
+        .stdout(predicate::str::contains("TOWER Humidity Tag R3"))
         .stdout(predicate::str::contains("SHT20 0x40 (sht20-40)"));
     let json = cli(&d)
         .args(["--simulate", "--json", "status"])

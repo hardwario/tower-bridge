@@ -128,14 +128,24 @@ pub fn product(kind: ModuleKind) -> String {
     format!("TOWER {}", kind.name())
 }
 
+/// The full product name as a source shows it: a Humidity Tag with its
+/// revision, told by its chip ("TOWER Humidity Tag R3").
+pub fn product_of(source: &SensorSource) -> String {
+    match source.module.tag_revision(&source.sensor) {
+        Some(revision) => format!("{} {revision}", product(source.module)),
+        None => product(source.module),
+    }
+}
+
 /// The modules on `channel`, A to Z.
 pub fn modules_on(sources: &[SensorSource], channel: u8) -> Vec<String> {
-    let mut names: Vec<String> = tower_bridge_core::model::modules(sources)
-        .into_iter()
-        .filter(|(c, _)| *c == channel)
-        .map(|(_, m)| product(m))
+    let mut names: Vec<String> = sources
+        .iter()
+        .filter(|s| s.channel == channel)
+        .map(product_of)
         .collect();
     names.sort();
+    names.dedup();
     names
 }
 
@@ -294,6 +304,37 @@ mod tests {
         assert_eq!(value(Metric::Illuminance, Some(312.4), c), "312 lx");
         assert_eq!(value(Metric::Co2, None, c), "-");
         assert_eq!(product(ModuleKind::BarometerTag), "TOWER Barometer Tag");
+    }
+
+    fn source(module: ModuleKind, sensor: &str, address: u8) -> SensorSource {
+        SensorSource {
+            metric: Metric::Humidity,
+            channel: 0,
+            module,
+            sensor: sensor.into(),
+            address,
+            id: format!("{}-{address:02x}", sensor.to_lowercase()),
+            primary: true,
+        }
+    }
+
+    #[test]
+    fn humidity_tags_show_their_revision() {
+        let sources = [
+            source(ModuleKind::HumidityTag, "SHT20", 0x40),
+            source(ModuleKind::HumidityTag, "HDC2080", 0x41),
+            source(ModuleKind::HumidityTag, "SHT20", 0x40),
+            source(ModuleKind::BarometerTag, "MPL3115A2", 0x60),
+        ];
+        assert_eq!(
+            modules_on(&sources, 0),
+            [
+                "TOWER Barometer Tag",
+                "TOWER Humidity Tag R2",
+                "TOWER Humidity Tag R3"
+            ]
+        );
+        assert!(modules_on(&sources, 1).is_empty());
     }
 
     #[test]

@@ -3,7 +3,8 @@
 //! humidity sensors (an idle SHT3x does not even acknowledge a plain read).
 //! Nothing here changes what a chip does.
 
-use crate::bus::{BusError, I2cBus};
+use super::{hdc2080, hts221, sht20};
+use crate::bus::{BusError, I2cBus, answered};
 
 /// A chip recognised at an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,13 +20,6 @@ fn id16(bus: &mut dyn I2cBus, addr: u8, reg: u8) -> Result<Option<u16>, BusError
         Err(e) if e.is_fatal() => Err(e),
         Err(_) => Ok(None),
     }
-}
-
-/// Whether an HDC2080 (an older Humidity Tag) answers at `addr`: its
-/// manufacturer ID 0x5449 ("TI"), little endian at 0xFC. It also
-/// acknowledges the SHT20's soft reset, as a register pointer.
-pub(crate) fn is_hdc2080(bus: &mut dyn I2cBus, addr: u8) -> Result<bool, BusError> {
-    Ok(id16(bus, addr, 0xFC)? == Some(0x4954))
 }
 
 fn id8(bus: &mut dyn I2cBus, addr: u8, reg: u8) -> Result<Option<u8>, BusError> {
@@ -50,10 +44,12 @@ fn acks(bus: &mut dyn I2cBus, addr: u8, command: &[u8]) -> Result<bool, BusError
 pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
     let mut found = Vec::new();
     let mut add = |address, part| found.push(Found { address, part });
-    for address in [0x40, 0x41] {
-        if is_hdc2080(bus, address)? {
+    for address in [hdc2080::ADDR, hdc2080::ALT_ADDR] {
+        // The HDC2080 acknowledges the SHT20's soft reset too, as a register
+        // pointer, so its ID goes first.
+        if answered(hdc2080::manufacturer_id(bus, address))? == Some(hdc2080::MANUFACTURER_ID) {
             add(address, "HDC2080");
-        } else if address == 0x40 && acks(bus, address, &[0xFE])? {
+        } else if address == sht20::ADDR && acks(bus, address, &[sht20::CMD_SOFT_RESET])? {
             add(address, "SHT20");
         }
     }
@@ -70,8 +66,8 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
             add(address, "TMP112");
         }
     }
-    if id8(bus, 0x5F, 0x0F)? == Some(0xBC) {
-        add(0x5F, "HTS221");
+    if answered(hts221::who_am_i(bus))? == Some(hts221::WHO_AM_I) {
+        add(hts221::ADDR, "HTS221");
     }
     if id8(bus, 0x60, 0x0C)? == Some(0xC4) {
         add(0x60, "MPL3115A2");
@@ -112,4 +108,37 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
     }
     found.sort_by_key(|f| f.address);
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::bus::mock::{MockBus, SharedEnv, SimHdc2080, SimHts221, SimSht20};
+    use crate::model::Values;
+
+    fn found(bus: &mut MockBus, channel: u8) -> Result<Vec<(u8, &'static str)>, BusError> {
+        crate::climate::select_channel(bus, channel)?;
+        Ok(scan(bus)?
+            .into_iter()
+            .map(|f| (f.address, f.part))
+            .collect())
+    }
+
+    #[test]
+    fn the_humidity_tags_are_told_apart_by_their_chips() -> Result<(), BusError> {
+        let env: SharedEnv = Arc::new(Mutex::new(Values::default()));
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimSht20::new(env.clone())));
+        bus.attach(0, 0x41, Box::new(SimHdc2080::new(env.clone())));
+        bus.attach(0, 0x5F, Box::new(SimHts221::new(env.clone())));
+        bus.attach(1, 0x40, Box::new(SimHdc2080::new(env)));
+        assert_eq!(
+            found(&mut bus, 0)?,
+            vec![(0x40, "SHT20"), (0x41, "HDC2080"), (0x5F, "HTS221")]
+        );
+        assert_eq!(found(&mut bus, 1)?, vec![(0x40, "HDC2080")]);
+        Ok(())
+    }
 }
