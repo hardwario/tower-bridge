@@ -9,6 +9,7 @@ use tower_bridge_core::model::{
 };
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{InputStatus, Pull, Revision, SensorModuleInfo};
 use tower_bridge_service::MqttState;
 use tower_bridge_service::settings::TemperatureUnit;
 
@@ -85,6 +86,7 @@ fn snapshot() -> Snapshot {
             formatted: true,
         }),
         gps: None,
+        io: None,
         active_alerts: Vec::new(),
         mqtt: Some(MqttState::Connected {
             address: "broker:1883".into(),
@@ -134,6 +136,109 @@ fn shows_values_devices_and_keys() {
         ] {
             assert!(screen.contains(text), "{w}x{h} lacks {text:?}:\n{screen}");
         }
+    }
+}
+
+/// An R1.1 with VDD on, a 4.7 kΩ pull-up on A, 56 Ω on B and input C high.
+fn sensor_module() -> SensorModuleInfo {
+    SensorModuleInfo {
+        channel: 0,
+        address: 0x3E,
+        revision: Revision::R1_1,
+        vdd: Some(true),
+        a: Pull::PullUp4k7,
+        b: Pull::PullUp56r,
+        c: Some(true),
+        c_status: InputStatus::Ok,
+    }
+}
+
+#[test]
+fn the_devices_row_shows_the_sensor_module() {
+    let mut app = App::new("this terminal".into(), TemperatureUnit::Celsius);
+    let show = |app: &mut App, io: Option<SensorModuleInfo>| {
+        let mut snap = snapshot();
+        snap.io = io;
+        app.set_snapshot(snap);
+    };
+    // Without a Sensor Module there is no I/O box, and the other three keep
+    // the row, so that at 80 columns the NFC box still shows its URL.
+    show(&mut app, None);
+    for (w, h) in [(80, 24), (120, 40)] {
+        let screen = render(&app, w, h);
+        assert!(!screen.contains("I/O"), "{w}x{h} has a box:\n{screen}");
+        assert!(screen.contains("hardwario.com"), "{w}x{h}:\n{screen}");
+        assert_eq!(
+            screen.matches("Not connected").count(),
+            1,
+            "{w}x{h}: only the GPS:\n{screen}"
+        );
+    }
+    // With one the box shows the outputs and input C in the short name's
+    // dashboard style, next to the boxes that were there before.
+    show(&mut app, Some(sensor_module()));
+    for (w, h) in [(80, 24), (120, 40)] {
+        let screen = render(&app, w, h);
+        for text in [
+            "I/O",
+            "VDD on",
+            "C high",
+            "A 4.7 kΩ",
+            "B 56 Ω",
+            "Relay",
+            "● TRUE",
+            "NFC",
+            "GPS",
+        ] {
+            assert!(screen.contains(text), "{w}x{h} lacks {text:?}:\n{screen}");
+        }
+        assert_eq!(screen.matches("Not connected").count(), 1, "only the GPS");
+    }
+    // What the input says when it has no level, and what an R1.0 lacks.
+    let with = |change: fn(&mut SensorModuleInfo)| {
+        let mut m = sensor_module();
+        change(&mut m);
+        m
+    };
+    for (io, expect) in [
+        (with(|m| m.c = Some(false)), "C low"),
+        (with(|m| m.c = None), "C unknown"),
+        (
+            with(|m| {
+                m.c = None;
+                m.c_status = InputStatus::Disabled;
+            }),
+            "C off",
+        ),
+        (
+            with(|m| {
+                m.vdd = None;
+                m.c = None;
+                m.revision = Revision::R1_0;
+                m.c_status = InputStatus::NotAvailable;
+            }),
+            "VDD n/a",
+        ),
+    ] {
+        show(&mut app, Some(io));
+        let screen = render(&app, 100, 30);
+        assert!(screen.contains(expect), "lacks {expect:?}:\n{screen}");
+    }
+    // A bridge that gives no GPIO access: "C no GPIO" in the box, so the
+    // longest line, "VDD off  C no GPIO", fills its 18 columns instead of
+    // being cut ("unsupported" would be). The other commands keep the word.
+    let mut m = sensor_module();
+    m.vdd = Some(false);
+    m.c = None;
+    m.c_status = InputStatus::Unsupported;
+    show(&mut app, Some(m));
+    for (w, h) in [(80, 24), (120, 40)] {
+        let screen = render(&app, w, h);
+        assert!(
+            screen.contains("│VDD off  C no GPIO│"),
+            "{w}x{h}:\n{screen}"
+        );
+        assert!(!screen.contains("unsupported"), "{w}x{h}:\n{screen}");
     }
 }
 

@@ -4,9 +4,14 @@ import { METRICS, type Metric } from "./types";
  * Panels on the overview, in the order the user arranged them. The TOWER
  * Bridge Module card is not one of them: it always comes last.
  */
-export type PanelId = Metric | "relay" | "nfc" | "gps";
+export type PanelId = Metric | "relay" | "io" | "nfc" | "gps";
 
-const DEFAULT_ORDER: PanelId[] = ["relay", ...METRICS, "gps", "nfc"];
+/**
+ * The Sensor Module's card comes right after the relay's, its neighbour in
+ * function. It has no storage key of its own: `mergeOrder` places it in
+ * orders saved without it.
+ */
+const DEFAULT_ORDER: PanelId[] = ["relay", "io", ...METRICS, "gps", "nfc"];
 /** v2: the relay moved to the top; earlier saved orders start over once. */
 const KEY_V2 = "tower-bridge.overview.layout.v2";
 /** v3: the NFC card comes after the GPS card (the user, 2026-10-18). */

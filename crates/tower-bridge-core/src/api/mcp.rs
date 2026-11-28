@@ -11,10 +11,11 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use super::{ApiBackend, ApiError, ApiInfo, format_time, metric_from_str, parse_time};
+use super::{ApiBackend, ApiError, ApiInfo, format_time, io_change, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{DeviceErrorKind, DeviceState, Metric, SensorSource};
 use crate::relay::{RelayInfo, pulse_from_ms};
+use crate::sensor_module::SensorModuleInfo;
 
 pub const MODERN_VERSIONS: &[&str] = &["2026-07-28"];
 pub const LEGACY_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -38,7 +39,8 @@ come per channel with the module that measured them. When a channel has more tha
 (a Humidity Tag next to a Climate Module), each further sensor comes as a reading of its own, named by \
 'sensor' (its part and I2C address, e.g. sht20-40) and 'source' (its module). Use get_current_readings for the present state, \
 get_history for trends and statistics over a time range, get_alerts for configured limits and recent \
-alerts, and get_device_status for the modules found, the Relay Module and the GPS position.";
+alerts, and get_device_status for the modules found, the Relay Module, the Sensor Module's inputs and \
+outputs and the GPS position.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RpcError {
@@ -179,7 +181,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "description": "Connection state of the TOWER Bridge Module, the modules and sensors found on \
         each I2C channel, the measurement interval, the Relay Module state (true, false, or null when \
         unknown), the GPS position (fix, latitude, longitude, altitude, satellites) when a GPS Module \
-        is connected, and the URL on the TOWER NFC Tag when one is connected.",
+        is connected, the URL on the TOWER NFC Tag when one is connected, and the TOWER Sensor Module's \
+        outputs (VDD, pull-ups of A and B) and input C ('io', null when none is connected).",
             "inputSchema": empty_schema(),
             "annotations": read_only,
         }),
@@ -241,6 +244,27 @@ or extends a running pulse. Returns once the relay has switched over.",
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+        }));
+        tools.push(json!({
+            "name": "set_io",
+            "title": "Set the Sensor Module outputs",
+            "description": "Switch the outputs of the TOWER Sensor Module: the supply of terminal VDD ('vdd', \
+true or false; Sensor Module R1.1 only) and the pull-up resistor of terminal A and of terminal B ('a', 'b': \
+\"off\", \"4k7\" for 4.7 kΩ or \"56r\" for 56 Ω; one at a time per terminal). Outputs left out stay as they \
+are. Returns the state afterwards, with input C when it is read (a read-only input, see get_device_status). \
+Through the TOWER Bridge Module the analog inputs, 1-Wire and reading terminals A and B are not available. \
+Fails when no Sensor Module is connected.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "vdd": { "type": "boolean", "description": "Supply on terminal VDD (R1.1 only)." },
+                    "a": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up on terminal A." },
+                    "b": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up on terminal B." }
+                },
+                "minProperties": 1,
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
         }));
         tools.push(json!({
             "name": "identify_device",
@@ -369,6 +393,19 @@ fn relay_json(r: &RelayInfo) -> Value {
         v["returns_to"] = json!(r.state.map(|s| !s));
     }
     v
+}
+
+fn io_json(io: &SensorModuleInfo) -> Value {
+    json!({
+        "i2c_channel": io.channel,
+        "i2c_address": format!("0x{:02X}", io.address),
+        "revision": io.revision.label(),
+        "vdd": io.vdd,
+        "a": io.a.as_str(),
+        "b": io.b.as_str(),
+        "c": io.c,
+        "c_status": io.c_status,
+    })
 }
 
 /// The modules measuring the values of `channel`'s reading, e.g. `Humidity
@@ -538,7 +575,7 @@ impl McpServer {
             "get_history" => self.history(&args),
             "get_alerts" => self.alerts(),
             "get_device_status" => Ok(self.device_status()),
-            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay"
+            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay" | "set_io"
                 if !allow_control =>
             {
                 Err(
@@ -548,6 +585,7 @@ impl McpServer {
             }
             "set_relay" => self.set_relay(&args),
             "pulse_relay" => self.pulse_relay(&args),
+            "set_io" => self.set_io(&args),
             "set_alert_threshold" => self.set_alert_threshold(&args),
             "identify_device" => self
                 .backend
@@ -874,6 +912,7 @@ impl McpServer {
             }
         }
         out["relay"] = self.backend.relay().map_or(Value::Null, |r| relay_json(&r));
+        out["io"] = self.backend.io().map_or(Value::Null, |io| io_json(&io));
         out["gps"] = self.backend.gps().map_or(Value::Null, |g| json!(g));
         out["nfc"] = self.backend.nfc().map_or(Value::Null, |n| {
             json!({ "url": n.url, "i2c_channel": n.channel, "i2c_address": format!("0x{:02X}", n.address) })
@@ -905,6 +944,12 @@ impl McpServer {
         };
         let r = self.backend.pulse_relay(state, duration).map_err(api_err)?;
         Ok(relay_json(&r))
+    }
+
+    fn set_io(&self, args: &Value) -> Result<Value, String> {
+        let change = io_change(args)?;
+        let io = self.backend.set_io(change).map_err(api_err)?;
+        Ok(io_json(&io))
     }
 
     fn set_alert_threshold(&self, args: &Value) -> Result<Value, String> {
@@ -1182,6 +1227,128 @@ mod tests {
         assert!(names(true).contains(&"identify_device".to_string()));
         assert!(names(true).contains(&"pulse_relay".to_string()));
         assert!(!names(false).contains(&"set_relay".to_string()));
+        assert!(names(true).contains(&"set_io".to_string()));
+        assert!(!names(false).contains(&"set_io".to_string()));
+        assert_eq!(names(false).len(), 4, "the reading tools");
+        assert_eq!(names(true).len(), 9);
+    }
+
+    #[test]
+    fn io_tools() {
+        use crate::sensor_module::{IoChange, Pull, Revision};
+
+        let tool = |s: &McpServer, name: &str, args: Value| {
+            let r = s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+                "params":{"name": name, "arguments": args}}));
+            result(&r).clone()
+        };
+        let (s, backend) = server(false);
+        let status = tool(&s, "get_device_status", json!({}));
+        assert_eq!(
+            status["structuredContent"]["io"],
+            json!({"i2c_channel": 0, "i2c_address": "0x3E", "revision": "R1.1",
+                "vdd": false, "a": "off", "b": "56r", "c": null, "c_status": "disabled"})
+        );
+        // Without "Allow changes" the tool is refused, not run.
+        let r = tool(&s, "set_io", json!({"a": "4k7"}));
+        assert_eq!(r["isError"], true);
+        assert!(
+            r["content"][0]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("Changes are disabled")),
+            "{r}"
+        );
+        assert_eq!(backend.io_set.lock().ok().and_then(|c| *c), None);
+
+        let (s, backend) = server(true);
+        let r = tool(&s, "set_io", json!({"a": "4k7"}));
+        assert_eq!(r["isError"], false, "{r}");
+        let io = &r["structuredContent"];
+        assert_eq!(
+            (io["a"].clone(), io["b"].clone()),
+            (json!("4k7"), json!("56r"))
+        );
+        assert_eq!(io["i2c_address"], "0x3E");
+        assert_eq!(
+            backend.io_set.lock().ok().and_then(|c| *c),
+            Some(IoChange {
+                a: Some(Pull::PullUp4k7),
+                ..IoChange::default()
+            })
+        );
+        let r = tool(&s, "set_io", json!({"vdd": true, "b": "off"}));
+        assert_eq!(r["isError"], false, "{r}");
+        assert_eq!(r["structuredContent"]["vdd"], true);
+        assert_eq!(r["structuredContent"]["a"], "4k7", "kept");
+        assert_eq!(r["structuredContent"]["b"], "off");
+        let status = tool(&s, "get_device_status", json!({}));
+        assert_eq!(status["structuredContent"]["io"]["vdd"], true);
+
+        // Nothing to change, or something that is no output or no value.
+        *backend.io_set.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        for args in [
+            json!({}),
+            json!({"vdd": null}),
+            json!({"c": true}),
+            json!({"a": "4k7", "c": true}),
+            json!({"a": "5k"}),
+            json!({"a": true}),
+            json!({"vdd": "on"}),
+        ] {
+            let r = tool(&s, "set_io", args.clone());
+            assert_eq!(r["isError"], true, "{args}");
+        }
+        assert_eq!(backend.io_set.lock().ok().and_then(|c| *c), None);
+
+        // R1.0 cannot switch VDD; the message says why.
+        if let Ok(mut m) = backend.io.lock()
+            && let Some(m) = m.as_mut()
+        {
+            m.revision = Revision::R1_0;
+            m.vdd = None;
+        }
+        let r = tool(&s, "set_io", json!({"vdd": true}));
+        assert_eq!(r["isError"], true);
+        assert!(
+            r["content"][0]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("R1.0")),
+            "{r}"
+        );
+        let status = tool(&s, "get_device_status", json!({}));
+        assert_eq!(status["structuredContent"]["io"]["vdd"], Value::Null);
+        assert_eq!(status["structuredContent"]["io"]["revision"], "R1.0");
+
+        // No Sensor Module: `null`, and the tool fails.
+        if let Ok(mut m) = backend.io.lock() {
+            *m = None;
+        }
+        let status = tool(&s, "get_device_status", json!({}));
+        assert_eq!(status["structuredContent"]["io"], Value::Null);
+        assert_eq!(tool(&s, "set_io", json!({"a": "off"}))["isError"], true);
+    }
+
+    #[test]
+    fn the_io_tool_says_what_the_bridge_cannot_do() {
+        let tools = tool_definitions(true);
+        let Some(tool) = tools.iter().find(|t| t["name"] == "set_io") else {
+            panic!("set_io is not listed");
+        };
+        let text = tool["description"].as_str().unwrap_or_default();
+        assert!(text.contains("analog"), "{text}");
+        assert!(text.contains("1-Wire"), "{text}");
+        assert_eq!(tool["inputSchema"]["minProperties"], 1);
+        assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        assert_eq!(
+            tool["inputSchema"]["properties"]["a"]["enum"],
+            json!(["off", "4k7", "56r"])
+        );
+        assert_eq!(tool["inputSchema"]["properties"]["vdd"]["type"], "boolean");
+        assert!(
+            tool["inputSchema"]["properties"].get("c").is_none(),
+            "input C is read only"
+        );
+        assert_eq!(tool["annotations"]["readOnlyHint"], false);
     }
 
     #[test]

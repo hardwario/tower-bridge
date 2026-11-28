@@ -32,7 +32,7 @@ kernels no longer create a `/dev/hidraw*` node for it.
 TOWER Bridge handles both cases:
 
 1. If a hidraw node exists, the bridge is driven directly over USB HID (LED
-   control included).
+   control and the Sensor Module's input C included).
 2. Otherwise it uses the kernel I2C adapter. This needs the `i2c-dev` module:
 
    ```sh
@@ -45,6 +45,25 @@ To always use direct HID access instead, blacklist the kernel driver:
 ```sh
 echo "blacklist hid_ft260" | sudo tee /etc/modprobe.d/blacklist-hid-ft260.conf
 ```
+
+### Input C of the TOWER Sensor Module
+
+Input C of a TOWER Sensor Module (terminal 4, once R20 is removed and R21
+fitted) is a GPIO of the FT260, which the app reads over USB HID. The
+kernel driver has no GPIO support and creates no hidraw node, so with the
+i2c-dev backend input C is not available: its status is `unsupported`, and the
+card, `tower-bridge-cli io` and the API say so. The Sensor Module's outputs
+(VDD and the pull-ups of terminals A and B) work over I²C either way.
+
+To use input C, take the kernel driver out of the way:
+
+1. Unload it now, so you need not restart: `sudo modprobe -r hid_ft260`.
+2. Blacklist it, as above, so it is not loaded again.
+3. Reconnect the Bridge Module.
+4. Make sure the udev rule from *Permissions* is installed: it gives your user
+   the `/dev/hidraw*` node the app then drives the bridge through.
+5. Turn on *Read input C* on the Inputs and outputs card, or run
+   `tower-bridge-cli config set io.read_input_c true`.
 
 ## AppImage
 

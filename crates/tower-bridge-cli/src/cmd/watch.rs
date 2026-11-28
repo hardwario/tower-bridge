@@ -1,6 +1,6 @@
 //! `watch`: readings as they come, as text lines or NDJSON, with the
-//! changes of the bridge, the relay, the NFC Tag, the GPS position and the
-//! alerts.
+//! changes of the bridge, the relay, the Sensor Module, the NFC Tag, the GPS
+//! position and the alerts.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -14,6 +14,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_service::Mode;
 use tower_bridge_service::settings::TemperatureUnit;
 
@@ -140,6 +141,10 @@ impl Printer {
         )
     }
 
+    fn io(&self, io: Option<&SensorModuleInfo>) -> Result<()> {
+        self.meta("io", json!({ "io": io }), &io_text(io))
+    }
+
     fn nfc(&self, n: Option<&NfcInfo>) -> Result<()> {
         self.meta(
             "nfc",
@@ -177,6 +182,16 @@ impl Printer {
     }
 }
 
+/// The `watch` line for the Sensor Module. It goes to stderr, where every
+/// line is plain (`Style` is for stdout), so it never carries colour codes.
+fn io_text(io: Option<&SensorModuleInfo>) -> String {
+    let plain = output::Style { color: false };
+    format!(
+        "Sensor Module: {}",
+        io.map_or("not connected".into(), |io| output::io_state(plain, io))
+    )
+}
+
 /// Print the reports of the service running here until stopped.
 fn follow(p: &mut Printer, rx: &Receiver<Event>, stop: &Receiver<()>) -> Result<()> {
     // Searching comes first; the next state says whether there is a bridge.
@@ -202,6 +217,7 @@ fn follow(p: &mut Printer, rx: &Receiver<Event>, stop: &Receiver<()>) -> Result<
                         p.device(&d)?;
                     }
                     Event::Relay(r) => p.relay(r.as_ref())?,
+                    Event::Io(io) => p.io(io.as_ref())?,
                     Event::Nfc(n) => p.nfc(n.as_ref())?,
                     Event::Gps(g) => p.gps(g.as_ref())?,
                     Event::Alert(a) => p.alert(&a)?,
@@ -237,6 +253,7 @@ fn poll(access: &Access, p: &mut Printer, stop: &Receiver<()>) -> Result<()> {
     let mut last: Snapshot = access.snapshot()?;
     p.device(&last.device)?;
     p.relay(last.relay.as_ref())?;
+    p.io(last.io.as_ref())?;
     p.nfc(last.nfc.as_ref())?;
     p.gps(last.gps.as_ref())?;
     for r in &last.latest {
@@ -252,6 +269,9 @@ fn poll(access: &Access, p: &mut Printer, stop: &Receiver<()>) -> Result<()> {
                 }
                 if now.relay != last.relay {
                     p.relay(now.relay.as_ref())?;
+                }
+                if now.io != last.io {
+                    p.io(now.io.as_ref())?;
                 }
                 if now.nfc != last.nfc {
                     p.nfc(now.nfc.as_ref())?;
@@ -290,5 +310,32 @@ fn poll(access: &Access, p: &mut Printer, stop: &Receiver<()>) -> Result<()> {
                 last = now;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tower_bridge_core::sensor_module::{InputStatus, Pull, Revision};
+
+    use super::*;
+
+    #[test]
+    fn the_io_line_on_stderr_has_no_colour_codes() {
+        // Input C without a level is the part `io_state` dims in colour.
+        let io = SensorModuleInfo {
+            channel: 0,
+            address: 0x3E,
+            revision: Revision::R1_1,
+            vdd: Some(false),
+            a: Pull::Off,
+            b: Pull::PullUp56r,
+            c: None,
+            c_status: InputStatus::Disabled,
+        };
+        assert_eq!(
+            io_text(Some(&io)),
+            "Sensor Module: VDD off  A off  B 56 Ω  C off"
+        );
+        assert_eq!(io_text(None), "Sensor Module: not connected");
     }
 }

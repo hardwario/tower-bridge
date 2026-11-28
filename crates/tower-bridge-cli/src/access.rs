@@ -19,6 +19,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::{self, History, HistoryQuery};
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
@@ -57,6 +58,7 @@ pub enum Event {
     Relay(Option<RelayInfo>),
     Nfc(Option<NfcInfo>),
     Gps(Option<GpsInfo>),
+    Io(Option<SensorModuleInfo>),
     Alert(AlertEvent),
     Mqtt(MqttState),
     /// Something shown may have changed (also every few seconds).
@@ -85,6 +87,9 @@ impl Observer for Forward {
     fn gps(&self, _: &ServiceState, g: Option<&GpsInfo>) {
         let _ = self.0.send(Event::Gps(g.cloned()));
     }
+    fn io(&self, _: &ServiceState, io: Option<&SensorModuleInfo>) {
+        let _ = self.0.send(Event::Io(io.cloned()));
+    }
     fn alert(&self, _: &ServiceState, ev: &AlertEvent) {
         let _ = self.0.send(Event::Alert(ev.clone()));
     }
@@ -101,6 +106,7 @@ pub struct Snapshot {
     pub relay: Option<RelayInfo>,
     pub nfc: Option<NfcInfo>,
     pub gps: Option<GpsInfo>,
+    pub io: Option<SensorModuleInfo>,
     pub active_alerts: Vec<ActiveAlert>,
     /// `None` when not known (a short session publishes nothing).
     pub mqtt: Option<MqttState>,
@@ -175,6 +181,7 @@ impl Access {
                     relay: *s.relay.read(),
                     nfc: s.nfc.read().clone(),
                     gps: s.gps.read().clone(),
+                    io: s.io.read().clone(),
                     active_alerts: s.alerts.read().clone(),
                     mqtt: (s.mode == Mode::Full).then(|| s.mqtt.read().clone()),
                     sample_interval_ms: settings.sample_interval_ms,
@@ -191,6 +198,7 @@ impl Access {
                     relay: status.relay,
                     nfc: status.nfc,
                     gps: r.gps()?,
+                    io: status.io,
                     active_alerts: status.active_alerts,
                     mqtt: status.mqtt,
                     sample_interval_ms: status.sample_interval_ms,
@@ -289,6 +297,14 @@ impl Access {
         }
     }
 
+    /// Change the Sensor Module's outputs; what `change` leaves out stays.
+    pub fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo> {
+        match self {
+            Access::Local(s) => s.set_io(change).map_err(acq),
+            Access::Remote(r) => r.set_io(change),
+        }
+    }
+
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo> {
         match self {
             Access::Local(s) => s.write_nfc_url(url.to_string()).map_err(acq),
@@ -334,8 +350,25 @@ fn acq(e: AcqError) -> anyhow::Error {
             crate::failure(exit::NOT_FOUND, "no TOWER Relay Module is connected", None)
         }
         AcqError::NoNfc => crate::failure(exit::NOT_FOUND, "no TOWER NFC Tag is connected", None),
+        AcqError::NoSensorModule => no_sensor_module(),
+        AcqError::NoVddSwitch => no_vdd_switch(),
         AcqError::Nfc(m) | AcqError::Bus(m) => anyhow::anyhow!(m),
     }
+}
+
+/// No Sensor Module, as the bridge says it and as `io` finds out from a
+/// snapshot, so both read the same.
+pub fn no_sensor_module() -> anyhow::Error {
+    crate::failure(exit::NOT_FOUND, "no TOWER Sensor Module is connected", None)
+}
+
+/// VDD on a Sensor Module R1.0, which has no switch for it.
+pub fn no_vdd_switch() -> anyhow::Error {
+    crate::failure(
+        exit::ERROR,
+        "the TOWER Sensor Module R1.0 cannot switch VDD",
+        Some("Sensor Module R1.0 has no VDD switch"),
+    )
 }
 
 /// The exit code and message for a bridge that cannot be used.

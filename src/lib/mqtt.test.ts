@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mqttTopics, sanitizePrefix } from "./mqtt";
-import type { SensorSource } from "./types";
+import type { SensorModuleInfo, SensorSource } from "./types";
 
 const src = (metric: SensorSource["metric"], channel: number): SensorSource => ({
   metric,
@@ -53,6 +53,61 @@ describe("MQTT topics", () => {
       "tower/humidity/0/sht20-40",
       "tower/humidity/0/sht30-45",
       "tower/status",
+    ]);
+  });
+
+  it("lists the Sensor Module's outputs, and its input C while it is read", () => {
+    const io = (over: Partial<SensorModuleInfo> = {}): SensorModuleInfo => ({
+      channel: 1,
+      address: 0x3e,
+      revision: "r1_1",
+      vdd: false,
+      a: "off",
+      b: "56r",
+      c: null,
+      c_status: "disabled",
+      ...over,
+    });
+    const relay = { channel: 0, address: 0x3b, state: null, pulse_until: null };
+    const names = (list: [string, string][]) => list.map(([t]) => t);
+    // R1.1 with input C off (the default): the outputs only, after the relay.
+    const outputs = mqttTopics("tower", [src("temperature", 0)], relay, null, io());
+    expect(names(outputs)).toEqual([
+      "tower/temperature/0",
+      "tower/relay/0",
+      "tower/io/1/vdd",
+      "tower/io/1/a",
+      "tower/io/1/b",
+      "tower/status",
+    ]);
+    expect(outputs.slice(3, 5).map(([, v]) => v)).toEqual(["off | 4k7 | 56r", "off | 4k7 | 56r"]);
+    expect(outputs[2][1]).toBe("true | false");
+    // Input C is published (and listed) only once it reads a level.
+    const withC = mqttTopics("tower", [], null, null, io({ c: true, c_status: "ok" }));
+    expect(names(withC)).toEqual(["tower/io/1/vdd", "tower/io/1/a", "tower/io/1/b", "tower/io/1/c", "tower/status"]);
+    expect(withC[3][1]).toBe("true | false");
+    for (const c_status of ["unsupported", "disabled"] as const)
+      expect(names(mqttTopics("tower", [], null, null, io({ c_status })))).not.toContain("tower/io/1/c");
+    // R1.0 has no VDD switch and no terminal C.
+    const r10 = io({ revision: "r1_0", vdd: null, c_status: "not_available" });
+    expect(names(mqttTopics("tower", [], null, null, r10))).toEqual(["tower/io/1/a", "tower/io/1/b", "tower/status"]);
+    // A custom prefix is cleaned like the others; the GPS topics come after the Sensor Module's.
+    const gps = {
+      channel: 0,
+      fix: false,
+      satellites: 0,
+      latitude: null,
+      longitude: null,
+      altitude: null,
+      accuracy: null,
+      time: null,
+    };
+    expect(names(mqttTopics(" home/ x", [], null, gps, io())).slice(0, 5)).toEqual([
+      "home/x/io/1/vdd",
+      "home/x/io/1/a",
+      "home/x/io/1/b",
+      "home/x/gps/0/latitude",
+      "home/x/gps/0/longitude",
     ]);
   });
 

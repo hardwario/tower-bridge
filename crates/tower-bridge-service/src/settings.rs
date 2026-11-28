@@ -96,7 +96,8 @@ pub struct MqttSettings {
     pub client_id: String,
     /// Topics are `<prefix>/temperature/<channel>`, …
     pub topic_prefix: String,
-    /// Accept Relay Module commands on `<prefix>/relay/<channel>/set` and `/pulse`.
+    /// Accept Relay Module commands on `<prefix>/relay/<channel>/set` and `/pulse`,
+    /// and Sensor Module commands on `<prefix>/io/<channel>/<vdd|a|b>/set`.
     pub allow_control: bool,
 }
 
@@ -324,6 +325,16 @@ impl Default for RelaySettings {
     }
 }
 
+/// TOWER Sensor Module options.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct IoSettings {
+    /// Read input C (the FT260's GPIOE). Off by default: on a module as it
+    /// comes, terminal C is not wired and the pin floats, so every reading
+    /// would be noise.
+    pub read_input_c: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
 pub struct ApiSettings {
@@ -396,6 +407,7 @@ pub struct Settings {
     pub mqtt: MqttSettings,
     pub api: ApiSettings,
     pub relay: RelaySettings,
+    pub io: IoSettings,
     pub charts: ChartStyles,
 }
 
@@ -422,6 +434,7 @@ impl Default for Settings {
             mqtt: MqttSettings::default(),
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
+            io: IoSettings::default(),
             charts: ChartStyles::default(),
         }
     }
@@ -1187,6 +1200,54 @@ mod tests {
         assert_eq!(v["mqtt"]["future_mqtt"]["x"], 1);
         assert_eq!(v["mqtt"]["host"], "b");
         assert_eq!(Settings::load(&path).0.mqtt.host, "b");
+        Ok(())
+    }
+
+    #[test]
+    fn input_c_is_off_by_default_and_a_version_6_file_without_io_loads() -> std::io::Result<()> {
+        assert!(!Settings::default().io.read_input_c);
+        // Only a key was added, so the version stays: a file of the version
+        // before the Sensor Module has no `io` group and still loads, with
+        // the rest of it intact.
+        let (s, dir) = load_json("noio", r#"{"version": 6, "theme": "dark"}"#)?;
+        assert_eq!(s.theme, ThemePref::Dark);
+        assert!(!s.io.read_input_c);
+        assert_eq!(s.version, SETTINGS_VERSION);
+        assert_eq!(SETTINGS_VERSION, 6, "no upgrade step for a new key");
+        // Saved back, the group appears with the default.
+        let path = dir.join("settings.json");
+        s.save(&path)?;
+        let text = std::fs::read_to_string(&path)?;
+        let v: serde_json::Value = serde_json::from_str(&text).map_err(std::io::Error::other)?;
+        assert_eq!(v["io"]["read_input_c"], false, "{text}");
+        // An empty group and an explicit choice.
+        std::fs::write(&path, r#"{"version": 6, "io": {}}"#)?;
+        assert!(!Settings::load(&path).0.io.read_input_c);
+        std::fs::write(&path, r#"{"version": 6, "io": {"read_input_c": true}}"#)?;
+        let (s, _) = Settings::load(&path);
+        assert!(s.io.read_input_c);
+        assert!(s.validated().io.read_input_c, "validation keeps the choice");
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_keeps_the_io_settings_of_a_newer_build() -> std::io::Result<()> {
+        let (s, dir) = load_json(
+            "newerio",
+            r#"{"version": 6, "io": {"read_input_c": true, "future_io": {"x": 1}}}"#,
+        )?;
+        assert!(s.io.read_input_c);
+        let path = dir.join("settings.json");
+        let mut changed = s.clone();
+        changed.io.read_input_c = false;
+        changed.save(&path)?;
+        let text = std::fs::read_to_string(&path)?;
+        let v: serde_json::Value = serde_json::from_str(&text).map_err(std::io::Error::other)?;
+        assert_eq!(v["io"]["future_io"]["x"], 1, "{text}");
+        assert_eq!(v["io"]["read_input_c"], false, "{text}");
+        assert!(!Settings::load(&path).0.io.read_input_c);
+        let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
 

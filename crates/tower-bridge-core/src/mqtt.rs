@@ -16,6 +16,11 @@
 //! tower/relay/0          true | false | null (unknown); Relay Module, when present
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
+//! tower/io/0/vdd         true | false: supply on terminal VDD (Sensor Module
+//!                        R1.1, which alone can switch it)
+//! tower/io/0/a           off | 4k7 | 56r: pull-up on terminal A; also b
+//! tower/io/0/c           true | false: input C, logic 1 is true; only while
+//!                        reading it is turned on and works
 //! tower/status           online | offline (also the client's last will)
 //! ```
 //!
@@ -28,16 +33,23 @@
 //! [`crate::model::SensorSource::primary`]). `tower/humidity/0/+` follows
 //! every humidity sensor on channel 0.
 //!
-//! Commands for the Relay Module are accepted on (messages with the retain
-//! flag are ignored, so a stored command never fires later):
+//! Commands for the Relay Module and the Sensor Module's outputs are accepted
+//! on (messages with the retain flag are ignored, so a stored command never
+//! fires later):
 //!
 //! ```text
 //! tower/relay/0/set      true | false
 //! tower/relay/0/pulse    empty, a duration in ms, true | false, or
 //!                        {"state": false, "duration_ms": 2000}
+//! tower/io/0/vdd/set     true | false (R1.1)
+//! tower/io/0/a/set       off | 4k7 | 56r, in any case; also b
 //! ```
+//!
+//! Input C cannot be set; its topic has no `/set`. The outputs keep their
+//! state when the app stops (they are not a pulse), and so do their retained
+//! topics on the broker, as the relay's do.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +59,7 @@ use tracing::{info, warn};
 use crate::gps::GpsInfo;
 use crate::model::{Metric, Reading, SensorSource};
 use crate::relay::{RelayInfo, parse_state, pulse_from_ms};
+use crate::sensor_module::{InputStatus, IoChange, Pull, SensorModuleInfo};
 
 pub const DEFAULT_PREFIX: &str = "tower";
 
@@ -58,7 +71,8 @@ pub enum MqttError {
     Spawn(#[from] std::io::Error),
 }
 
-/// A command received over MQTT, for the relay on `channel`.
+/// A command received over MQTT, for the relay or the Sensor Module on
+/// `channel`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MqttCommand {
     SetRelay {
@@ -71,32 +85,52 @@ pub enum MqttCommand {
         state: Option<bool>,
         duration: Option<Duration>,
     },
+    /// Outputs of the Sensor Module; what `change` leaves out stays.
+    SetIo {
+        channel: u8,
+        change: IoChange,
+    },
 }
 
 impl MqttCommand {
     pub fn channel(&self) -> u8 {
         match self {
-            MqttCommand::SetRelay { channel, .. } | MqttCommand::PulseRelay { channel, .. } => {
-                *channel
-            }
+            MqttCommand::SetRelay { channel, .. }
+            | MqttCommand::PulseRelay { channel, .. }
+            | MqttCommand::SetIo { channel, .. } => *channel,
         }
     }
 }
 
-/// Parse a message on `<prefix>/relay/<channel>/set` or
-/// `<prefix>/relay/<channel>/pulse`. `None` for other topics.
+/// Parse a message on `<prefix>/relay/<channel>/set`,
+/// `<prefix>/relay/<channel>/pulse` or
+/// `<prefix>/io/<channel>/<vdd|a|b>/set`. `None` for other topics.
 pub fn parse_command(
     prefix: &str,
     topic: &str,
     payload: &[u8],
 ) -> Option<Result<MqttCommand, String>> {
-    let rest = topic.strip_prefix(prefix)?.strip_prefix("/relay/")?;
-    let (channel, action) = rest.split_once('/')?;
+    let rest = topic.strip_prefix(prefix)?;
     let text = String::from_utf8_lossy(payload);
     let text = text.trim();
+    match rest.strip_prefix("/relay/") {
+        Some(rest) => parse_relay_command(rest, text),
+        None => parse_io_command(rest.strip_prefix("/io/")?, text),
+    }
+}
+
+fn parse_channel(channel: &str) -> Result<u8, String> {
+    channel
+        .parse()
+        .map_err(|_| format!("{channel:?} is not an I2C channel number"))
+}
+
+fn parse_relay_command(rest: &str, text: &str) -> Option<Result<MqttCommand, String>> {
+    let (channel, action) = rest.split_once('/')?;
     let word = text.trim_matches('"');
-    let Ok(channel) = channel.parse::<u8>() else {
-        return Some(Err(format!("{channel:?} is not an I2C channel number")));
+    let channel = match parse_channel(channel) {
+        Ok(channel) => channel,
+        Err(e) => return Some(Err(e)),
     };
     Some(match action {
         "set" => parse_state(word)
@@ -105,6 +139,41 @@ pub fn parse_command(
         "pulse" => parse_pulse(channel, text),
         _ => return None,
     })
+}
+
+/// `rest` is what follows `<prefix>/io/`: `<channel>/<terminal>/set`.
+fn parse_io_command(rest: &str, text: &str) -> Option<Result<MqttCommand, String>> {
+    let (channel, rest) = rest.split_once('/')?;
+    let (terminal, action) = rest.split_once('/')?;
+    if action != "set" {
+        return None;
+    }
+    let word = text.trim_matches('"');
+    let channel = match parse_channel(channel) {
+        Ok(channel) => channel,
+        Err(e) => return Some(Err(e)),
+    };
+    let pull =
+        || Pull::parse(word).ok_or_else(|| format!("expected off, 4k7 or 56r, got {text:?}"));
+    let change = match terminal {
+        "vdd" => parse_state(word)
+            .map(|on| IoChange {
+                vdd: Some(on),
+                ..IoChange::default()
+            })
+            .ok_or_else(|| format!("expected true or false, got {text:?}")),
+        "a" => pull().map(|pull| IoChange {
+            a: Some(pull),
+            ..IoChange::default()
+        }),
+        "b" => pull().map(|pull| IoChange {
+            b: Some(pull),
+            ..IoChange::default()
+        }),
+        "c" => Err("terminal C is an input, it cannot be set".to_string()),
+        other => Err(format!("unknown terminal {other:?}; use vdd, a or b")),
+    };
+    Some(change.map(|change| MqttCommand::SetIo { channel, change }))
 }
 
 fn parse_pulse(channel: u8, text: &str) -> Result<MqttCommand, String> {
@@ -162,8 +231,13 @@ fn parse_pulse(channel: u8, text: &str) -> Result<MqttCommand, String> {
     pulse(state, ms)
 }
 
-fn command_filter(prefix: &str) -> String {
-    format!("{prefix}/relay/+/+")
+/// The relay's commands and the Sensor Module's, each with a filter of its
+/// own.
+fn command_filters(prefix: &str) -> [String; 2] {
+    [
+        format!("{prefix}/relay/+/+"),
+        format!("{prefix}/io/+/+/set"),
+    ]
 }
 
 /// What carries the app's messages (a seam for tests).
@@ -219,8 +293,9 @@ pub struct ClientConfig {
     pub tls: bool,
     pub credentials: Option<(String, String)>,
     pub client_id: String,
-    /// Subscribe to the relay command topics: only while relay control over
-    /// MQTT is allowed, so others on the broker cannot fill the log.
+    /// Subscribe to the command topics of the relay and the Sensor Module:
+    /// only while control over MQTT is allowed, so others on the broker
+    /// cannot fill the log.
     pub commands: bool,
 }
 
@@ -344,10 +419,10 @@ pub fn connect(
                         // A clean session forgets subscriptions: subscribe on
                         // every connect.
                         if subscribe {
-                            let _ = thread_client.try_subscribe(
-                                command_filter(&thread_prefix),
-                                rumqttc::QoS::AtMostOnce,
-                            );
+                            for filter in command_filters(&thread_prefix) {
+                                let _ =
+                                    thread_client.try_subscribe(filter, rumqttc::QoS::AtMostOnce);
+                            }
                         }
                         info!("connected to the MQTT broker at {address}");
                         let _ = events.send(LinkEvent::Connected);
@@ -397,6 +472,9 @@ pub struct Publisher {
     relay_channel: Option<u8>,
     /// Topics holding a retained value, to clear them when they go stale.
     published: HashSet<String>,
+    /// The Sensor Module's topics and payloads as last published, so only
+    /// changes go out and the topics of a module that left can be cleared.
+    io: BTreeMap<String, String>,
 }
 
 impl Publisher {
@@ -406,6 +484,7 @@ impl Publisher {
             prefix,
             relay_channel: None,
             published: HashSet::new(),
+            io: BTreeMap::new(),
         }
     }
 
@@ -427,6 +506,8 @@ impl Publisher {
 
     /// Clear every retained value this publisher left on the broker.
     pub fn clear_all(&mut self) -> Result<(), MqttError> {
+        // Nothing is left on the broker for `publish_io` to skip.
+        self.io.clear();
         let all: Vec<String> = self.published.iter().cloned().collect();
         for topic in all {
             self.publish(topic, String::new())?;
@@ -496,6 +577,38 @@ impl Publisher {
             }
             None => Ok(()),
         }
+    }
+
+    /// The Sensor Module's outputs and input C as retained values under
+    /// `<prefix>/io/<channel>/` (see [`io_topics`]). Only what changed since
+    /// the last call goes out, unless `force` (after a reconnect, when the
+    /// broker may have lost them). Topics that are no longer wanted are
+    /// cleared: all of them when the module is gone (`None`) or has moved to
+    /// another channel, `c` when input C is off or has no settled value.
+    pub fn publish_io(
+        &mut self,
+        io: Option<&SensorModuleInfo>,
+        force: bool,
+    ) -> Result<(), MqttError> {
+        let wanted = io.map_or_else(Vec::new, |io| io_topics(&self.prefix, io));
+        let stale: Vec<String> = self
+            .io
+            .keys()
+            .filter(|topic| !wanted.iter().any(|(w, _)| w == *topic))
+            .cloned()
+            .collect();
+        for topic in stale {
+            self.publish(topic.clone(), String::new())?;
+            self.io.remove(&topic);
+        }
+        for (topic, payload) in wanted {
+            // Remembered only once sent: a refused message is tried again.
+            if force || self.io.get(&topic) != Some(&payload) {
+                self.publish(topic.clone(), payload.clone())?;
+                self.io.insert(topic, payload);
+            }
+        }
+        Ok(())
     }
 
     /// The GPS position as retained plain numbers under
@@ -579,6 +692,26 @@ pub fn sanitize_prefix(prefix: &str) -> String {
     }
 }
 
+/// Topic/payload pairs for the Sensor Module, under
+/// `{prefix}/io/{channel}/`: `vdd` (`true` or `false`, not on R1.0, which
+/// cannot switch it), `a` and `b` (`off`, `4k7` or `56r`) and `c` (`true`
+/// for logic 1), which exists only while input C is read and has a value.
+pub fn io_topics(prefix: &str, io: &SensorModuleInfo) -> Vec<(String, String)> {
+    let stem = format!("{prefix}/io/{}", io.channel);
+    let mut out = Vec::new();
+    if let Some(vdd) = io.vdd {
+        out.push((format!("{stem}/vdd"), vdd.to_string()));
+    }
+    out.push((format!("{stem}/a"), io.a.as_str().to_string()));
+    out.push((format!("{stem}/b"), io.b.as_str().to_string()));
+    if io.c_status == InputStatus::Ok
+        && let Some(c) = io.c
+    {
+        out.push((format!("{stem}/c"), c.to_string()));
+    }
+    out
+}
+
 /// Topic/payload pairs for a reading of one channel or of a further sensor
 /// on it (missing values are skipped, since an empty retained payload would
 /// clear the topic). A channel's reading goes to `{prefix}/{metric}/{channel}`
@@ -652,6 +785,7 @@ mod tests {
 
     use super::*;
     use crate::model::Values;
+    use crate::sensor_module::{InputStatus, Revision};
 
     #[test]
     fn topic_layout() {
@@ -930,6 +1064,8 @@ mod tests {
         published: Vec<(String, String, bool)>,
         /// The client said goodbye (DISCONNECT).
         disconnected: bool,
+        /// Every topic filter of every SUBSCRIBE.
+        subscriptions: Vec<String>,
     }
 
     /// A one-client MQTT 3.1.1 broker for the tests: it answers CONNECT,
@@ -983,6 +1119,16 @@ mod tests {
                         }
                     }
                     0x80 => {
+                        // After the packet id: (filter, requested QoS) pairs.
+                        let mut at = 2;
+                        while at + 2 <= body.len() {
+                            let len = usize::from(u16::from_be_bytes([body[at], body[at + 1]]));
+                            let filter = String::from_utf8_lossy(&body[at + 2..at + 2 + len]);
+                            if let Ok(mut s) = record.lock() {
+                                s.subscriptions.push(filter.into_owned());
+                            }
+                            at += 2 + len + 1;
+                        }
                         write(&writer, vec![0x90, 3, body[0], body[1], 0]);
                         if !subscribed {
                             subscribed = true;
@@ -1083,18 +1229,67 @@ mod tests {
             events.recv_timeout(Duration::from_secs(5))?,
             LinkEvent::Connected
         );
+        // The relay and the Sensor Module's outputs each have a filter, in
+        // two requests (the test broker answers a SUBSCRIBE with one return
+        // code).
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline
+            && broker.seen.lock().map_err(|_| "lock")?.subscriptions.len() < 2
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            broker.seen.lock().map_err(|_| "lock")?.subscriptions,
+            vec!["ext/relay/+/+", "ext/io/+/+/set"]
+        );
         // As a broker replays stored messages to a new subscription.
         broker
             .send
             .send(("ext/relay/0/set".into(), "true".into(), true))?;
         broker
             .send
+            .send(("ext/io/0/a/set".into(), "4k7".into(), true))?;
+        broker
+            .send
+            .send(("ext/io/0/vdd/set".into(), "true".into(), true))?;
+        broker
+            .send
             .send(("ext/relay/0/set".into(), "false".into(), false))?;
+        broker
+            .send
+            .send(("ext/io/0/a/set".into(), "56R".into(), false))?;
+        // An input cannot be set.
+        broker
+            .send
+            .send(("ext/io/0/c/set".into(), "true".into(), false))?;
+        broker
+            .send
+            .send(("ext/io/1/vdd/set".into(), "false".into(), false))?;
         assert_eq!(
             received.recv_timeout(Duration::from_secs(3))?,
             MqttCommand::SetRelay {
                 channel: 0,
                 state: false
+            }
+        );
+        assert_eq!(
+            received.recv_timeout(Duration::from_secs(3))?,
+            MqttCommand::SetIo {
+                channel: 0,
+                change: IoChange {
+                    a: Some(Pull::PullUp56r),
+                    ..IoChange::default()
+                }
+            }
+        );
+        assert_eq!(
+            received.recv_timeout(Duration::from_secs(3))?,
+            MqttCommand::SetIo {
+                channel: 1,
+                change: IoChange {
+                    vdd: Some(false),
+                    ..IoChange::default()
+                }
             }
         );
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
@@ -1185,6 +1380,224 @@ mod tests {
             cmd("tower/relay/0/pulse", r#"{"state": "on"}"#),
             Some(Err(_))
         ));
+    }
+
+    #[test]
+    fn parses_io_commands() {
+        let cmd = |topic: &str, payload: &str| parse_command("tower", topic, payload.as_bytes());
+        let set = |channel, change| Some(Ok(MqttCommand::SetIo { channel, change }));
+        let vdd = |on| IoChange {
+            vdd: Some(on),
+            ..IoChange::default()
+        };
+        let a = |pull| IoChange {
+            a: Some(pull),
+            ..IoChange::default()
+        };
+        let b = |pull| IoChange {
+            b: Some(pull),
+            ..IoChange::default()
+        };
+        assert_eq!(cmd("tower/io/0/vdd", "true"), None, "the state topic");
+        assert_eq!(cmd("tower/io/0/a/get", "off"), None, "not a command");
+        assert_eq!(cmd("tower/io/0", "true"), None);
+        assert_eq!(cmd("other/io/0/vdd/set", "true"), None);
+        assert_eq!(cmd("tower/temperature/0/set", "1"), None);
+        assert_eq!(cmd("tower/io/0/vdd/set", " False\n"), set(0, vdd(false)));
+        assert_eq!(cmd("tower/io/1/vdd/set", "\"true\""), set(1, vdd(true)));
+        // Pulls are not case sensitive.
+        assert_eq!(cmd("tower/io/0/a/set", "4k7"), set(0, a(Pull::PullUp4k7)));
+        assert_eq!(cmd("tower/io/0/a/set", "56R"), set(0, a(Pull::PullUp56r)));
+        assert_eq!(cmd("tower/io/1/a/set", " OFF "), set(1, a(Pull::Off)));
+        assert_eq!(
+            cmd("tower/io/0/b/set", "\"4K7\""),
+            set(0, b(Pull::PullUp4k7))
+        );
+        assert_eq!(cmd("tower/io/0/b/set", "Off"), set(0, b(Pull::Off)));
+        // What is not a state of its terminal changes nothing.
+        for (topic, junk) in [
+            ("tower/io/0/vdd/set", "on"),
+            ("tower/io/0/vdd/set", "4k7"),
+            ("tower/io/0/vdd/set", ""),
+            ("tower/io/0/a/set", "true"),
+            ("tower/io/0/a/set", "5k"),
+            ("tower/io/0/b/set", ""),
+            ("tower/io/x/a/set", "off"),
+            ("tower/io/0/c/set", "true"),
+            ("tower/io/0/d/set", "true"),
+        ] {
+            assert!(
+                matches!(cmd(topic, junk), Some(Err(_))),
+                "{topic} {junk:?} must not change anything"
+            );
+        }
+        let on = MqttCommand::SetIo {
+            channel: 1,
+            change: vdd(true),
+        };
+        assert_eq!(on.channel(), 1);
+    }
+
+    /// A Sensor Module R1.1 for the topic tests.
+    fn module(channel: u8) -> SensorModuleInfo {
+        SensorModuleInfo {
+            channel,
+            address: 0x3E,
+            revision: Revision::R1_1,
+            vdd: Some(false),
+            a: Pull::Off,
+            b: Pull::PullUp56r,
+            c: None,
+            c_status: InputStatus::Disabled,
+        }
+    }
+
+    #[test]
+    fn io_topics_follow_the_module() -> Result<(), MqttError> {
+        let (mut p, link) = fake("t");
+        let m = module(0);
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(
+            link.take(),
+            vec!["t/io/0/vdd=false", "t/io/0/a=off", "t/io/0/b=56r"],
+            "input C is not read: no topic"
+        );
+        p.publish_io(Some(&m), false)?;
+        assert!(link.take().is_empty(), "only what changed goes out");
+        // A broker that lost its retained values, or a new connection.
+        p.publish_io(Some(&m), true)?;
+        assert_eq!(
+            link.take(),
+            vec!["t/io/0/vdd=false", "t/io/0/a=off", "t/io/0/b=56r"],
+            "forced: everything"
+        );
+
+        let m = SensorModuleInfo {
+            a: Pull::PullUp4k7,
+            ..m
+        };
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/a=4k7"]);
+
+        // Input C: a value only while it is read and settled.
+        let m = SensorModuleInfo {
+            vdd: Some(true),
+            c: Some(true),
+            c_status: InputStatus::Ok,
+            ..m
+        };
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/vdd=true", "t/io/0/c=true"]);
+        let m = SensorModuleInfo {
+            c: Some(false),
+            ..m
+        };
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/c=false"]);
+        let unsettled = SensorModuleInfo {
+            c: None,
+            ..m.clone()
+        };
+        p.publish_io(Some(&unsettled), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/c="], "unknown: cleared");
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/c=false"]);
+        let off = SensorModuleInfo {
+            c_status: InputStatus::Disabled,
+            ..m.clone()
+        };
+        p.publish_io(Some(&off), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/c="], "turned off: cleared");
+        // Whatever the status, a value without a working input is no news.
+        let stray = SensorModuleInfo {
+            c: Some(true),
+            c_status: InputStatus::Unsupported,
+            ..m.clone()
+        };
+        p.publish_io(Some(&stray), false)?;
+        assert!(link.take().is_empty());
+
+        // R1.0 has no VDD switch.
+        let r1_0 = SensorModuleInfo {
+            revision: Revision::R1_0,
+            vdd: None,
+            c: None,
+            c_status: InputStatus::NotAvailable,
+            ..m.clone()
+        };
+        p.publish_io(Some(&r1_0), false)?;
+        assert_eq!(link.take(), vec!["t/io/0/vdd="]);
+
+        // Another channel: the old topics go first.
+        let moved = SensorModuleInfo {
+            channel: 1,
+            ..r1_0.clone()
+        };
+        p.publish_io(Some(&moved), false)?;
+        assert_eq!(
+            link.take(),
+            vec!["t/io/0/a=", "t/io/0/b=", "t/io/1/a=4k7", "t/io/1/b=56r"]
+        );
+
+        // No module: nothing stays, once.
+        p.publish_io(None, false)?;
+        assert_eq!(link.take(), vec!["t/io/1/a=", "t/io/1/b="]);
+        p.publish_io(None, false)?;
+        assert!(link.take().is_empty());
+
+        // After the module is back, and after a clear of everything, the
+        // values go out again.
+        p.publish_io(Some(&module(0)), false)?;
+        assert_eq!(link.take().len(), 3);
+        p.clear_all()?;
+        let mut cleared = link.take();
+        cleared.sort();
+        assert_eq!(cleared, vec!["t/io/0/a=", "t/io/0/b=", "t/io/0/vdd="]);
+        p.publish_io(Some(&module(0)), false)?;
+        assert_eq!(link.take().len(), 3);
+        Ok(())
+    }
+
+    /// A link that refuses its first `n` messages.
+    struct FlakyLink {
+        refuse: usize,
+        sent: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl Link for FlakyLink {
+        fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
+            if self.refuse > 0 {
+                self.refuse -= 1;
+                return Err(MqttError::Link("queue full".into()));
+            }
+            if let Ok(mut v) = self.sent.lock() {
+                v.push(format!("{topic}={payload}"));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_io_value_the_link_refused_is_published_again() -> Result<(), MqttError> {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let mut p = Publisher::new(
+            Box::new(FlakyLink {
+                refuse: 2,
+                sent: sent.clone(),
+            }),
+            "t".into(),
+        );
+        let m = module(0);
+        assert!(p.publish_io(Some(&m), false).is_err());
+        assert!(sent.lock().map(|s| s.is_empty()).unwrap_or(false));
+        // Without a cache entry for what failed, the next change brings it.
+        assert!(p.publish_io(Some(&m), false).is_err());
+        p.publish_io(Some(&m), false)?;
+        assert_eq!(
+            sent.lock().map(|s| s.clone()).unwrap_or_default(),
+            vec!["t/io/0/vdd=false", "t/io/0/a=off", "t/io/0/b=56r"]
+        );
+        Ok(())
     }
 
     #[test]

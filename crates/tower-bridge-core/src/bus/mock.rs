@@ -40,6 +40,9 @@ pub struct MockBus {
     /// Errors to inject, consumed one per transaction.
     pub inject: Vec<BusError>,
     pub led: bool,
+    /// Level of header pin P7 as `header_p7` reports it; `None` is a backend
+    /// that cannot read the pin. Shared, so a test can move it from outside.
+    pub p7: Arc<Mutex<Option<bool>>>,
 }
 
 impl MockBus {
@@ -57,6 +60,7 @@ impl MockBus {
             log: Vec::new(),
             inject: Vec::new(),
             led: false,
+            p7: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -161,6 +165,11 @@ impl I2cBus for MockBus {
         Ok(())
     }
 
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        // Not a bus transaction, so it neither logs nor consumes `inject`.
+        Ok(*self.p7.lock().map_err(|_| BusError::Timeout)?)
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -215,6 +224,85 @@ impl SimDevice for SimTca9534a {
             config,
         ];
         buf.fill(regs[self.pointer]);
+        Ok(())
+    }
+}
+
+/// The TCA9534A of a TOWER Sensor Module (0x3E). On R1.1, R22 joins P0 and
+/// P1, so P1 as an input reads what P0 drives; on R1.0 it floats high.
+#[derive(Debug)]
+pub struct SimSensorModule {
+    /// Input, output, polarity and configuration registers as written.
+    pub regs: [u8; 4],
+    pointer: usize,
+    pub r1_1: bool,
+}
+
+impl SimSensorModule {
+    const POWER_UP: [u8; 4] = [0xFF, 0xFF, 0x00, 0xFF];
+
+    pub fn new(r1_1: bool) -> Self {
+        Self {
+            regs: Self::POWER_UP,
+            pointer: 0,
+            r1_1,
+        }
+    }
+
+    /// Power lost and back: the registers start over, every pin an input.
+    pub fn power_cycle(&mut self) {
+        self.regs = Self::POWER_UP;
+        self.pointer = 0;
+    }
+}
+
+/// Attach a Sensor Module of revision R1.1 (or R1.0) and return its state.
+pub fn attach_sensor_module(
+    bus: &mut MockBus,
+    channel: usize,
+    r1_1: bool,
+) -> Arc<Mutex<SimSensorModule>> {
+    let module = Arc::new(Mutex::new(SimSensorModule::new(r1_1)));
+    bus.attach(
+        channel,
+        crate::sensor_module::ADDRESS,
+        Box::new(SimSensorModuleDevice(module.clone())),
+    );
+    module
+}
+
+struct SimSensorModuleDevice(Arc<Mutex<SimSensorModule>>);
+
+impl SimDevice for SimSensorModuleDevice {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        let Some((&cmd, rest)) = data.split_first() else {
+            return Ok(());
+        };
+        if cmd > 3 {
+            return Err(BusError::DataNack);
+        }
+        s.pointer = usize::from(cmd);
+        if let Some(&v) = rest.first()
+            && cmd != 0
+        {
+            let pointer = s.pointer;
+            s.regs[pointer] = v;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        use crate::sensor_module::{P0_TEST, P1_SENSE};
+        let s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        // As `SimTca9534a`: outputs read back what they drive, inputs float high.
+        let [_, output, polarity, config] = s.regs;
+        let mut input = (output & !config) | config;
+        if s.r1_1 && config & P1_SENSE != 0 && config & P0_TEST == 0 {
+            input = (input & !P1_SENSE) | ((output & P0_TEST) << 1);
+        }
+        let regs = [input ^ polarity, output, polarity, config];
+        buf.fill(regs[s.pointer]);
         Ok(())
     }
 }
@@ -968,9 +1056,10 @@ impl SimDevice for SimCollision {
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2 with a Humidity Tag and a Temperature
 /// Tag next to it (each a series of its own), a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// VOC-LP Tag, an NFC Tag and a Sensor Module R1.1 on channel 0, and the
+/// Humidity, Lux Meter and Barometer Tags (somewhere a bit cooler and
+/// brighter) and a GPS Module with a fix on channel 1. A button on the Sensor
+/// Module's input C is pressed for one second in every 20 s.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -999,6 +1088,7 @@ impl SimulatedBridge {
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
+        attach_sensor_module(&mut bus, 0, true);
         let mut s = Self {
             bus,
             env,
@@ -1096,6 +1186,13 @@ pub fn simulated_values(wall: f64, noise: [f64; 4]) -> Values {
     }
 }
 
+/// Level of the simulated button on input C at Unix time `wall` (seconds):
+/// pressed (low, to ground) for one second in every 20 s, otherwise high, as
+/// a terminal C with a pull-up reads when nothing is connected.
+fn simulated_button(wall: f64) -> bool {
+    wall % 20.0 >= 1.0
+}
+
 impl Default for SimulatedBridge {
     fn default() -> Self {
         Self::new()
@@ -1128,7 +1225,79 @@ impl I2cBus for SimulatedBridge {
         self.bus.set_led(on)
     }
 
+    // Explicit, since this wrapper delegates by hand and so does not get the
+    // trait's default (`None`, "cannot read the pin"): the simulated button.
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        Ok(Some(simulated_button(wall)))
+    }
+
     fn info(&self) -> &DeviceInfo {
         self.bus.info()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sensor_module::{Revision, SensorModule};
+
+    fn wall_now() -> f64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0)
+    }
+
+    #[test]
+    fn the_simulated_bridge_has_a_sensor_module_r1_1_and_a_button() -> Result<(), BusError> {
+        let mut bus = SimulatedBridge::new();
+
+        // The module is on channel 0 and is a revision R1.1.
+        let Some(module) = SensorModule::detect(&mut bus, &[0, 1], false)? else {
+            panic!("no Sensor Module on the simulated bridge");
+        };
+        let info = module.info();
+        assert_eq!(info.channel, 0);
+        assert_eq!(info.address, 0x3E);
+        assert_eq!(info.revision, Revision::R1_1);
+
+        // The button is readable (not `None`, which would mean "no GPIO"), and
+        // it shows what the time function says; the clock may tick between the
+        // calls, so either neighbouring second is accepted.
+        let before = simulated_button(wall_now());
+        let level = bus.header_p7()?;
+        let after = simulated_button(wall_now());
+        assert!(
+            level == Some(before) || level == Some(after),
+            "level {level:?}, expected {before} or {after}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_button_is_low_for_one_second_in_twenty() {
+        // From a whole number of cycles on, in steps of 0.1 s, two minutes.
+        let start = 1_700_000_000.0;
+        let lows: Vec<f64> = (0..1200)
+            .map(|i| start + f64::from(i) / 10.0)
+            .filter(|&t| !simulated_button(t))
+            .collect();
+        // 6 cycles of 20 s, each with 10 samples of 0.1 s low.
+        assert_eq!(lows.len(), 60, "{lows:?}");
+        // One run of consecutive samples per cycle, one second long.
+        let mut runs = 0;
+        let mut previous = f64::NEG_INFINITY;
+        for t in &lows {
+            if t - previous > 0.15 {
+                runs += 1;
+            }
+            previous = *t;
+        }
+        assert_eq!(runs, 6);
+        assert!(simulated_button(start + 10.0), "high most of the time");
     }
 }

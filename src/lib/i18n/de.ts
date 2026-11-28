@@ -160,6 +160,22 @@ export const de: Messages = {
     failed: "Schalten fehlgeschlagen: {error}",
     gone: "Das Relay Module antwortet nicht.",
   },
+  io: {
+    title: "Ein- und Ausgänge",
+    high: "Hoch",
+    low: "Niedrig",
+    readInputC: "Eingang C lesen",
+    inputCDisabled:
+      "Eingang C ist aus. Schalten Sie ihn nur ein, wenn die Klemme C verdrahtet ist (R21 bestückt) und einen Pull-up hat.",
+    inputCNotAvailable: "Das Sensor Module R1.0 hat keine Klemme C.",
+    inputCUnsupported:
+      "Eingang C braucht direkten USB-HID-Zugriff auf das Bridge Module (unter Linux ohne den Treiber hid_ft260).",
+    vddNotAvailable: "Das Sensor Module R1.0 kann VDD nicht schalten.",
+    limits:
+      "Analogeingänge, 1-Wire und das Lesen der Klemmen A und B brauchen ein Core Module: Das Bridge Module verbindet sie nicht. Siehe Handbuch, Sensor Module.",
+    failed: "Schalten fehlgeschlagen: {error}",
+    gone: "Das Sensor Module antwortet nicht.",
+  },
   data: {
     title: "Daten",
     range: "Zeitraum",
@@ -274,9 +290,9 @@ export const de: Messages = {
       username: "Benutzername",
       password: "Passwort",
       topics: "Topics (retained, QoS 0)",
-      allowControl: "Relaissteuerung erlauben",
+      allowControl: "Steuerung von Relais und Ausgängen erlauben",
       allowControlHint:
-        "Befehle für das Relay Module auf {prefix}/relay/{channel}/set und {prefix}/relay/{channel}/pulse annehmen.",
+        "Befehle für das Relay Module auf {prefix}/relay/{channel}/set und {prefix}/relay/{channel}/pulse sowie Befehle für die Ausgänge des Sensor Module auf {prefix}/io/{ioChannel}/vdd/set, …/a/set und …/b/set annehmen.",
       host: "Broker-Adresse",
       hostHint: "Hostname oder IP-Adresse, zum Beispiel homeassistant.local.",
       tls: "TLS",
@@ -302,7 +318,8 @@ export const de: Messages = {
       mcp: "MCP-Server",
       mcpHint: "Werkzeuge für KI-Assistenten (Claude, Cursor, VS Code…) unter /mcp.",
       allowControl: "Änderungen erlauben",
-      allowControlHint: "API-Clients und KI-Assistenten dürfen Grenzwerte ändern, das Relais schalten, den NFC Tag beschreiben und die LED blinken lassen.",
+      allowControlHint:
+        "API-Clients und KI-Assistenten dürfen Grenzwerte ändern, das Relais schalten, die Ausgänge des Sensor Module setzen, den NFC Tag beschreiben und die LED blinken lassen.",
       token: "Zugriffstoken",
       tokenHint: "Wird als „Authorization: Bearer …“ gesendet. Für Netzwerkzugriff erforderlich.",
       newToken: "Neu",

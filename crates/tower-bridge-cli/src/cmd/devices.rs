@@ -1,4 +1,4 @@
-//! `relay`, `gps` and `nfc`.
+//! `relay`, `io`, `gps` and `nfc`.
 
 use std::time::Duration;
 
@@ -6,11 +6,12 @@ use anyhow::Result;
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 
 use super::status::{gps_summary, relay_text, session};
 use super::{Out, line};
-use crate::access::{Access, Ctx, device_failure};
-use crate::cli::{NfcAction, RelayAction, RelayState};
+use crate::access::{Access, Ctx, device_failure, no_sensor_module, no_vdd_switch};
+use crate::cli::{IoAction, NfcAction, RelayAction, RelayState};
 use crate::{exit, output};
 
 fn print_relay(out: Out, r: &RelayInfo) -> Result<()> {
@@ -90,6 +91,66 @@ pub fn relay(ctx: &Ctx, out: Out, action: Option<RelayAction>) -> Result<()> {
         match info {
             Some(info) => print_relay(out, &info),
             None => Ok(()),
+        }
+    })();
+    access.close();
+    result
+}
+
+fn print_io(out: Out, io: &SensorModuleInfo) -> Result<()> {
+    if out.json {
+        return output::json(io);
+    }
+    line(out, "TOWER Sensor Module", io.revision.label());
+    line(
+        out,
+        "  Place",
+        &format!("I²C channel {}, address 0x{:02X}", io.channel, io.address),
+    );
+    line(out, "  VDD", output::vdd(io.vdd));
+    line(out, "  A", output::pull(io.a));
+    line(out, "  B", output::pull(io.b));
+    line(out, "  C", &output::input_c_styled(out.style, io));
+    Ok(())
+}
+
+/// The Sensor Module a command needs, or why there is none. The snapshot
+/// says it before the bridge is asked, so a running app and this process
+/// refuse in the same words; `vdd` is whether the command switches VDD,
+/// which an R1.0 cannot.
+fn sensor_module(io: Option<&SensorModuleInfo>, vdd: bool) -> Result<&SensorModuleInfo> {
+    let module = io.ok_or_else(no_sensor_module)?;
+    if vdd && module.vdd.is_none() {
+        return Err(no_vdd_switch());
+    }
+    Ok(module)
+}
+
+pub fn io(ctx: &Ctx, out: Out, action: Option<IoAction>) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    let result = (|| {
+        if let Some(f) = device_failure(&snap.device) {
+            return Err(f);
+        }
+        let change = match action {
+            None => None,
+            Some(IoAction::Vdd { state }) => Some(IoChange {
+                vdd: Some(state),
+                ..IoChange::default()
+            }),
+            Some(IoAction::A { pull }) => Some(IoChange {
+                a: Some(pull.into()),
+                ..IoChange::default()
+            }),
+            Some(IoAction::B { pull }) => Some(IoChange {
+                b: Some(pull.into()),
+                ..IoChange::default()
+            }),
+        };
+        let module = sensor_module(snap.io.as_ref(), change.is_some_and(|c| c.vdd.is_some()))?;
+        match change {
+            None => print_io(out, module),
+            Some(change) => print_io(out, &access.set_io(change)?),
         }
     })();
     access.close();
@@ -206,4 +267,53 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
         eprintln!("Written; phones open it when they touch the tag.");
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use tower_bridge_core::sensor_module::{InputStatus, Pull, Revision, SensorModuleInfo};
+
+    use super::*;
+    use crate::Failure;
+
+    fn module(revision: Revision) -> SensorModuleInfo {
+        SensorModuleInfo {
+            channel: 0,
+            address: 0x3E,
+            revision,
+            vdd: (revision == Revision::R1_1).then_some(false),
+            a: Pull::Off,
+            b: Pull::Off,
+            c: None,
+            c_status: InputStatus::Disabled,
+        }
+    }
+
+    fn failure(e: &anyhow::Error) -> &Failure {
+        e.downcast_ref::<Failure>()
+            .unwrap_or_else(|| panic!("not a Failure: {e:#}"))
+    }
+
+    #[test]
+    fn io_commands_check_the_snapshot_before_asking_the_bridge() {
+        // No module: exit 4, with the text a refusal from the bridge has.
+        let e = sensor_module(None, false)
+            .err()
+            .unwrap_or_else(|| panic!("ok"));
+        assert_eq!(failure(&e).code, exit::NOT_FOUND);
+        assert_eq!(failure(&e).message, "no TOWER Sensor Module is connected");
+        // An R1.1 takes everything; an R1.0 everything but VDD.
+        let r11 = module(Revision::R1_1);
+        let r10 = module(Revision::R1_0);
+        assert!(sensor_module(Some(&r11), true).is_ok());
+        assert!(sensor_module(Some(&r10), false).is_ok());
+        let e = sensor_module(Some(&r10), true)
+            .err()
+            .unwrap_or_else(|| panic!("ok"));
+        assert_eq!(failure(&e).code, exit::ERROR);
+        assert_eq!(
+            failure(&e).hint.as_deref(),
+            Some("Sensor Module R1.0 has no VDD switch")
+        );
+    }
 }

@@ -6,10 +6,13 @@
 //! │ I²C 0  TOWER Climate Module R2││                                    I²C 0 I²C 1 │
 //! │▸Temperature  24.2 °C ▂▃▅▆▇    ││  braille lines, one per channel                │
 //! └──────────────────────────────┘└────────────────────────────────────────────────┘
-//! ┌ Relay ───────┐┌ GPS ─────────┐┌ NFC ──────────┐
+//! ┌ Relay ───────┐┌ GPS ─────────┐┌ NFC ──────────┐┌ I/O ─────────┐
 //! ┌ Log ───────────────────────────────────────────────────────────────────────────┐
 //!  ↑↓ value  1 2 3 span  t f relay  p pulse  i identify  r rescan  n NFC  q quit
 //! ```
+//!
+//! The I/O box, the fourth of the devices row, is drawn only while a TOWER
+//! Sensor Module is connected.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -18,6 +21,7 @@ use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span as TextSpan};
 use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, LegendPosition, Paragraph, Wrap};
 use tower_bridge_core::model::{DeviceState, Metric};
+use tower_bridge_core::sensor_module::{InputStatus, SensorModuleInfo};
 use tower_bridge_core::store::History;
 use tower_bridge_service::MqttState;
 
@@ -419,13 +423,30 @@ fn draw_chart(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
-    let [relay, gps, nfc] = Layout::horizontal([
-        Constraint::Fill(1),
-        Constraint::Fill(1),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
     let snap = app.snap.as_ref();
+    let io_info = snap.and_then(|s| s.io.as_ref());
+    // The I/O box exists only while a Sensor Module is connected, so the row
+    // keeps its three boxes at full width for everyone else (at 80 columns a
+    // fourth box would clip the NFC URL). It holds "A 4.7 kΩ  B 56 Ω" (16
+    // columns) and no more; the others share the rest.
+    let (relay, gps, nfc, io) = if io_info.is_some() {
+        let [relay, gps, nfc, io] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+            Constraint::Length(20),
+        ])
+        .areas(area);
+        (relay, gps, nfc, Some(io))
+    } else {
+        let [relay, gps, nfc] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+            Constraint::Fill(1),
+        ])
+        .areas(area);
+        (relay, gps, nfc, None)
+    };
     let relay_lines = match snap.and_then(|s| s.relay) {
         Some(r) => {
             let color = match r.state {
@@ -483,6 +504,33 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
         None => vec![Line::styled("Not connected", dim())],
     };
     frame.render_widget(Paragraph::new(nfc_lines).block(block("NFC")), nfc);
+    // Display only: the outputs are set with `tower-bridge-cli io`.
+    if let (Some(io), Some(m)) = (io, io_info) {
+        let c_style = if output::input_c_level(m).is_some() {
+            Style::new()
+        } else {
+            dim()
+        };
+        let io_lines = vec![
+            Line::from(vec![
+                TextSpan::raw(format!("VDD {}  C ", output::vdd(m.vdd))),
+                TextSpan::styled(input_c(m), c_style),
+            ]),
+            Line::raw(format!("A {}  B {}", output::pull(m.a), output::pull(m.b))),
+        ];
+        frame.render_widget(Paragraph::new(io_lines).block(block("I/O")), io);
+    }
+}
+
+/// Input C in the I/O box: [`output::input_c`], but "no GPIO" for
+/// "unsupported", so that the worst line, "VDD off  C no GPIO", fills the
+/// box's 18 columns exactly instead of being clipped. `status`, `io` and
+/// `watch` keep the full word.
+fn input_c(io: &SensorModuleInfo) -> &'static str {
+    match io.c_status {
+        InputStatus::Unsupported => "no GPIO",
+        _ => output::input_c(io),
+    }
 }
 
 fn draw_log(frame: &mut Frame, app: &App, log: &[String], area: Rect) {

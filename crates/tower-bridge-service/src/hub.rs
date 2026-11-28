@@ -15,6 +15,7 @@ use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_core::store::Store;
 use tracing::{error, info, warn};
 
@@ -108,7 +109,7 @@ struct Hub {
     engine: AlertEngine,
     /// The MQTT broker connection, replaced whenever its settings change.
     mqtt: Option<MqttClient>,
-    /// Where the broker delivers relay commands.
+    /// Where the broker delivers commands for the relay and the Sensor Module.
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
@@ -189,6 +190,7 @@ impl Hub {
                     Ok(AcqEvent::Relay(r)) => self.on_relay(r),
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
+                    Ok(AcqEvent::Io(io)) => self.on_io(io),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -338,6 +340,12 @@ impl Hub {
         self.state.observer().relay(&self.state, relay.as_ref());
     }
 
+    fn on_io(&mut self, io: Option<SensorModuleInfo>) {
+        *self.state.io.write() = io.clone();
+        self.publish_io(false);
+        self.state.observer().io(&self.state, io.as_ref());
+    }
+
     fn on_nfc(&mut self, nfc: Option<NfcInfo>) {
         *self.state.nfc.write() = nfc.clone();
         self.state.observer().nfc(&self.state, nfc.as_ref());
@@ -353,6 +361,17 @@ impl Hub {
         let gps = self.state.gps.read().clone();
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_gps(gps.as_ref())
+        {
+            warn!("MQTT publish failed: {e}");
+        }
+    }
+
+    /// The Sensor Module's outputs and input C: what changed, or with
+    /// `force` all of it, since a broker may have lost its retained values.
+    fn publish_io(&mut self, force: bool) {
+        let io = self.state.io.read().clone();
+        if let Some(publisher) = self.publisher()
+            && let Err(e) = publisher.publish_io(io.as_ref(), force)
         {
             warn!("MQTT publish failed: {e}");
         }
@@ -400,6 +419,7 @@ impl Hub {
         }
         self.publish_relay();
         self.publish_gps();
+        self.publish_io(true);
     }
 
     fn on_link_event(&mut self, ev: LinkEvent) {

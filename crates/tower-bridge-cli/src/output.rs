@@ -8,6 +8,7 @@ use serde::Serialize;
 use tower_bridge_core::model::{
     Backend, DeviceErrorKind, DeviceState, Metric, ModuleKind, SensorSource, celsius_to_fahrenheit,
 };
+use tower_bridge_core::sensor_module::{InputStatus, Pull, SensorModuleInfo};
 use tower_bridge_service::settings::TemperatureUnit;
 
 use crate::cli::ColorMode;
@@ -210,6 +211,62 @@ pub fn relay_state(state: Option<bool>) -> &'static str {
     }
 }
 
+/// A pull-up as the GUI writes it.
+pub fn pull(p: Pull) -> &'static str {
+    match p {
+        Pull::Off => "off",
+        Pull::PullUp4k7 => "4.7 kΩ",
+        Pull::PullUp56r => "56 Ω",
+    }
+}
+
+/// The supply on terminal VDD: "n/a" on an R1.0, which cannot switch it.
+pub fn vdd(on: Option<bool>) -> &'static str {
+    match on {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "n/a",
+    }
+}
+
+/// Input C's level, `true` high; `None` without one.
+pub fn input_c_level(io: &SensorModuleInfo) -> Option<bool> {
+    io.c.filter(|_| io.c_status == InputStatus::Ok)
+}
+
+/// Input C: its level, or why it has none (the states the GUI tells apart:
+/// not read, no terminal on an R1.0, no GPIO access, not settled yet).
+pub fn input_c(io: &SensorModuleInfo) -> &'static str {
+    match (io.c_status, input_c_level(io)) {
+        (InputStatus::Ok, Some(true)) => "high",
+        (InputStatus::Ok, Some(false)) => "low",
+        (InputStatus::Ok, None) => "unknown",
+        (InputStatus::Disabled, _) => "off",
+        (InputStatus::NotAvailable, _) => "n/a",
+        (InputStatus::Unsupported, _) => "unsupported",
+    }
+}
+
+/// "VDD off  A off  B 56 Ω": the outputs of the Sensor Module.
+pub fn io_outputs(io: &SensorModuleInfo) -> String {
+    format!("VDD {}  A {}  B {}", vdd(io.vdd), pull(io.a), pull(io.b))
+}
+
+/// [`input_c`], dim when it has no level, like the relay's unknown state.
+pub fn input_c_styled(style: Style, io: &SensorModuleInfo) -> String {
+    let c = input_c(io);
+    if input_c_level(io).is_some() {
+        c.to_string()
+    } else {
+        style.dim(c)
+    }
+}
+
+/// The outputs and input C: "VDD off  A off  B 56 Ω  C high".
+pub fn io_state(style: Style, io: &SensorModuleInfo) -> String {
+    format!("{}  C {}", io_outputs(io), input_c_styled(style, io))
+}
+
 /// What the bridge is doing, in a few words.
 pub fn device(d: &DeviceState) -> String {
     match d {
@@ -294,6 +351,46 @@ mod tests {
         assert_eq!(value(Metric::Illuminance, Some(312.4), c), "312 lx");
         assert_eq!(value(Metric::Co2, None, c), "-");
         assert_eq!(product(ModuleKind::BarometerTag), "TOWER Barometer Tag");
+    }
+
+    #[test]
+    fn the_sensor_module_reads_as_it_is_set() {
+        use tower_bridge_core::sensor_module::{InputStatus, Pull, Revision, SensorModuleInfo};
+        let plain = Style { color: false };
+        let mut io = SensorModuleInfo {
+            channel: 0,
+            address: 0x3E,
+            revision: Revision::R1_1,
+            vdd: Some(false),
+            a: Pull::Off,
+            b: Pull::PullUp56r,
+            c: Some(true),
+            c_status: InputStatus::Ok,
+        };
+        assert_eq!(io_state(plain, &io), "VDD off  A off  B 56 Ω  C high");
+        assert_eq!(io_outputs(&io), "VDD off  A off  B 56 Ω");
+        io.vdd = Some(true);
+        io.a = Pull::PullUp4k7;
+        io.c = Some(false);
+        assert_eq!(io_state(plain, &io), "VDD on  A 4.7 kΩ  B 56 Ω  C low");
+        // Input C without a level says why, in the words of the GUI.
+        io.c = None;
+        assert_eq!(input_c(&io), "unknown");
+        io.c_status = InputStatus::Disabled;
+        assert_eq!(input_c(&io), "off");
+        io.c_status = InputStatus::Unsupported;
+        assert_eq!(input_c(&io), "unsupported");
+        // An R1.0 has neither VDD switch nor terminal C.
+        io.revision = Revision::R1_0;
+        io.vdd = None;
+        io.c_status = InputStatus::NotAvailable;
+        assert_eq!(io_state(plain, &io), "VDD n/a  A 4.7 kΩ  B 56 Ω  C n/a");
+        // What has no level is dim, like the relay's unknown state.
+        let colour = Style { color: true };
+        assert!(io_state(colour, &io).ends_with("C \x1b[2mn/a\x1b[0m"));
+        io.c_status = InputStatus::Ok;
+        io.c = Some(true);
+        assert!(io_state(colour, &io).ends_with("C high"));
     }
 
     #[test]

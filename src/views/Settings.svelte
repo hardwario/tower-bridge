@@ -159,7 +159,7 @@
           id: "",
           primary: true,
         }));
-    const rows = mqttTopics(prefix, sources, live.relay, live.gps);
+    const rows = mqttTopics(prefix, sources, live.relay, live.gps, live.io);
     const width = Math.max(...rows.map(([topic]) => topic.length)) + 3;
     return rows.map(([topic, unit]) => topic.padEnd(width) + unit).join("\n");
   }
@@ -400,7 +400,11 @@
       </Field>
       <Field
         label={st.mqtt.allowControl}
-        hint={fill(st.mqtt.allowControlHint, { prefix: s.mqtt.topic_prefix, channel: live.relay?.channel ?? 0 })}
+        hint={fill(st.mqtt.allowControlHint, {
+          prefix: s.mqtt.topic_prefix,
+          channel: live.relay?.channel ?? 0,
+          ioChannel: live.io?.channel ?? 0,
+        })}
       >
         <Toggle
           checked={s.mqtt.allow_control}

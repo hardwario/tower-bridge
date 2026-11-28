@@ -30,6 +30,7 @@ use serde::Serialize;
 use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
 use crate::model::{DeviceState, Metric, Reading};
 use crate::relay::RelayInfo;
+use crate::sensor_module::{IoChange, Pull, SensorModuleInfo};
 use crate::store::{AlertLogEntry, History};
 
 /// Live access settings, read on every request.
@@ -103,6 +104,18 @@ pub trait ApiBackend: Send + Sync + 'static {
         let _ = url;
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
     }
+    /// The Sensor Module, when one is connected.
+    fn io(&self) -> Option<SensorModuleInfo> {
+        None
+    }
+    /// Change the Sensor Module's outputs (what `change` leaves out stays);
+    /// returns its state afterwards.
+    fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, ApiError> {
+        let _ = change;
+        Err(ApiError::Unavailable(
+            "no Sensor Module is connected".into(),
+        ))
+    }
     /// The connection to the MQTT broker, as the front ends show it
     /// (`{"status": "connected", "address": ...}`); `null` when unknown.
     fn mqtt(&self) -> serde_json::Value {
@@ -144,6 +157,47 @@ pub fn metric_from_str(s: &str) -> Option<Metric> {
     Metric::ALL.into_iter().find(|m| m.as_str() == s)
 }
 
+/// The outputs named by a JSON object: the body of `PUT /api/v1/io` or the
+/// arguments of the MCP tool `set_io`. A field that is `null` counts as not
+/// given, as in the relay's bodies. Input C is no output and anything else
+/// is unknown, so a typo cannot pass for a change that was made.
+pub(crate) fn io_change(body: &serde_json::Value) -> Result<IoChange, String> {
+    let Some(fields) = body.as_object() else {
+        return Err("expected a JSON object".into());
+    };
+    let mut change = IoChange::default();
+    for (key, value) in fields {
+        match key.as_str() {
+            "vdd" | "a" | "b" => {}
+            "c" => return Err("'c' is an input: it can only be read".into()),
+            _ => return Err(format!("unknown field: {key}")),
+        }
+        if value.is_null() {
+            continue;
+        }
+        if key == "vdd" {
+            change.vdd = Some(value.as_bool().ok_or("'vdd' must be true or false")?);
+            continue;
+        }
+        let pull = value
+            .as_str()
+            .and_then(Pull::parse)
+            .ok_or_else(|| format!("'{key}' must be \"off\", \"4k7\" or \"56r\""))?;
+        if key == "a" {
+            change.a = Some(pull);
+        } else {
+            change.b = Some(pull);
+        }
+    }
+    if change.is_empty() {
+        return Err(
+            "give at least one of 'vdd' (true or false), 'a' and 'b' (\"off\", \"4k7\" or \"56r\")"
+                .into(),
+        );
+    }
+    Ok(change)
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use std::sync::Mutex;
@@ -151,6 +205,7 @@ pub(crate) mod testing {
     use super::*;
     use crate::alerts::Bound;
     use crate::model::{Backend, DeviceInfo, ModuleKind, SensorSource, Values};
+    use crate::sensor_module::{InputStatus, Revision};
     use crate::store::Series;
 
     /// Backend with fixed data for tests.
@@ -164,6 +219,9 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub io: Mutex<Option<SensorModuleInfo>>,
+        /// The last output change that reached the backend.
+        pub io_set: Mutex<Option<IoChange>>,
     }
 
     impl FakeBackend {
@@ -187,6 +245,17 @@ pub(crate) mod testing {
                     url: None,
                     formatted: true,
                 })),
+                io: Mutex::new(Some(SensorModuleInfo {
+                    channel: 0,
+                    address: 0x3E,
+                    revision: Revision::R1_1,
+                    vdd: Some(false),
+                    a: Pull::Off,
+                    b: Pull::PullUp56r,
+                    c: None,
+                    c_status: InputStatus::Disabled,
+                })),
+                io_set: Mutex::new(None),
             }
         }
 
@@ -380,6 +449,33 @@ pub(crate) mod testing {
                 .ok_or_else(|| ApiError::Unavailable("no NFC Tag".into()))?;
             tag.url = Some(url);
             Ok(tag.clone())
+        }
+        fn io(&self) -> Option<SensorModuleInfo> {
+            self.io.lock().ok().and_then(|m| m.clone())
+        }
+        fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, ApiError> {
+            let mut io = self
+                .io
+                .lock()
+                .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            let module = io
+                .as_mut()
+                .ok_or_else(|| ApiError::Unavailable("no Sensor Module".into()))?;
+            // Like the real one: a change is refused whole.
+            if change.vdd.is_some() && module.revision == Revision::R1_0 {
+                return Err(ApiError::BadRequest(
+                    "Sensor Module R1.0 cannot switch VDD".into(),
+                ));
+            }
+            if let Ok(mut last) = self.io_set.lock() {
+                *last = Some(change);
+            }
+            if let Some(vdd) = change.vdd {
+                module.vdd = Some(vdd);
+            }
+            module.a = change.a.unwrap_or(module.a);
+            module.b = change.b.unwrap_or(module.b);
+            Ok(module.clone())
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })

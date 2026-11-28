@@ -33,6 +33,48 @@ Every sensor gets its own series (GitHub issue #2).
   next to its Climate Module.
 - Dependencies: url 2.5.9 (RUSTSEC-2026-0592).
 
+The TOWER Sensor Module, through the Bridge Module. Tried on hardware.
+
+- The module (a TCA9534A at 0x3E) is found on both channels and listed where
+  modules are listed: a new **Inputs and outputs** card on the Dashboard, the
+  sidebar, the Bridge Module card, `tower-bridge-cli status`, the API's status
+  and MCP `get_device_status`. The app tells an R1.0 from an R1.1 by whether
+  its pin P1 follows P0 (R22 joins them on the R1.1), and uses the first
+  module it finds.
+- **VDD** (R1.1 only) switches the supply on terminal 3, and **A** and **B**
+  each choose a pull-up: off, 4.7 kΩ or 56 Ω, never both on one terminal. They
+  are set from the card, `tower-bridge-cli io`, `PUT /api/v1/io`, the MCP tool
+  `set_io` and MQTT (`tower/io/0/vdd/set`, `.../a/set`, `.../b/set`). The MQTT
+  switch is now **Allow control of relay and outputs**; it and **Allow
+  changes** cover the outputs as they cover the relay. The outputs are static:
+  they stay as set when the app quits, and the next start takes them over (a
+  module that still holds the app's configuration is read, not switched). A
+  module that lost its power is set up again with every output off.
+- **Input C** (terminal 4 once R20 is removed and R21 fitted) is read by
+  polling a GPIO of the FT260 every 25 ms; a change counts after two equal
+  reads. It is **off by default** (*Read input C*, `io.read_input_c`),
+  because the pin has no pull resistor and an open terminal floats, and it
+  needs direct USB HID access: on Linux with the kernel's `hid_ft260` driver it
+  is not available (the outputs still work); docs/linux.md says how to unload
+  and blacklist the driver.
+- Live state only: it goes to MQTT (retained `tower/io/0/vdd`, `a`, `b` and
+  `c`), `GET /api/v1/io` and the API's status, Prometheus
+  (`tower_bridge_io_vdd`, `tower_bridge_io_pull_up`, `tower_bridge_io_input`),
+  MCP, `tower-bridge-cli watch` (`"type": "io"`), the `run` log and an I/O box
+  in the CLI dashboard (shown while a Sensor Module is connected). Nothing is
+  stored in the history, the exports or the alerts. A `watch` or dashboard that
+  follows a running instance asks it once a second, so a short pulse on input C
+  can be missed there.
+- Not available through the Bridge Module: reading terminals A and B (digital
+  or analog) and 1-Wire. Its module connector leaves pins P4 and P5
+  unconnected, and the analog inputs and 1-Wire need a Core Module. The card,
+  the MCP tool and the manual say so. A 56 Ω pull-up on a shorted terminal
+  draws about 59 mA.
+- The simulated bridge (`--simulate`) has a Sensor Module R1.1 on channel 0,
+  with a button on input C that is low for one second in every twenty.
+- The manual has a Sensor Module chapter in all five languages; the hardware,
+  API, MQTT, command line and Linux notes describe the module.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

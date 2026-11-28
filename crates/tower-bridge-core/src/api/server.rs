@@ -650,6 +650,241 @@ mod tests {
     }
 
     #[test]
+    fn io_endpoints() -> std::io::Result<()> {
+        use crate::sensor_module::{InputStatus, IoChange, Pull, Revision};
+
+        let (server, backend) = start(open_policy())?;
+        let addr = server.local_addr();
+        let ct = [("Content-Type", "application/json")];
+        let send = |method: &str, path: &str, body: &[u8]| {
+            request(addr, method, path, &ct, body, Duration::from_secs(5))
+        };
+        let put = |body: &[u8]| send("PUT", "/api/v1/io", body);
+        let code = |r: &HttpResponse| json_body(r)["error"]["code"].clone();
+        let sent = || backend.io_set.lock().ok().and_then(|c| *c);
+        let metrics = || -> std::io::Result<String> {
+            let r = get(&server, "/metrics", &[])?;
+            Ok(String::from_utf8_lossy(&r.body).into_owned())
+        };
+
+        let r = get(&server, "/api/v1/io", &[])?;
+        assert_eq!(r.status, 200);
+        assert_eq!(
+            json_body(&r),
+            json!({"channel": 0, "address": 62, "revision": "r1_1", "vdd": false,
+                "a": "off", "b": "56r", "c": null, "c_status": "disabled"})
+        );
+        assert_eq!(
+            json_body(&get(&server, "/api/v1/status", &[])?)["io"]["address"],
+            0x3E
+        );
+        let index = json_body(&get(&server, "/api/v1", &[])?);
+        assert_eq!(index["endpoints"]["io"], "/api/v1/io");
+        let doc = json_body(&get(&server, "/api/v1/openapi.json", &[])?);
+        assert!(doc["paths"]["/api/v1/io"]["get"].is_object(), "{doc}");
+        for status in ["400", "403", "404", "409", "503"] {
+            assert!(
+                doc["paths"]["/api/v1/io"]["put"]["responses"][status].is_object(),
+                "{status}"
+            );
+        }
+        assert!(doc["components"]["schemas"]["Io"].is_object());
+        assert!(doc["components"]["schemas"]["IoChange"].is_object());
+
+        // Prometheus: the supply, a state set per terminal, no input C while
+        // it is off.
+        let text = metrics()?;
+        assert!(
+            text.contains("tower_bridge_io_vdd{channel=\"0\"} 0"),
+            "{text}"
+        );
+        for (terminal, pull_up, on) in [
+            ("a", "off", 1),
+            ("a", "4k7", 0),
+            ("a", "56r", 0),
+            ("b", "off", 0),
+            ("b", "4k7", 0),
+            ("b", "56r", 1),
+        ] {
+            let line = format!(
+                "tower_bridge_io_pull_up{{channel=\"0\",terminal=\"{terminal}\",pull_up=\"{pull_up}\"}} {on}"
+            );
+            assert!(text.contains(&line), "{line} missing in {text}");
+        }
+        assert!(!text.contains("tower_bridge_io_input"), "{text}");
+
+        // Changing needs "Allow changes", before the body is looked at.
+        assert_eq!(put(br#"{"a":"4k7"}"#)?.status, 403);
+        assert_eq!(code(&put(br#"{"a":"4k7"}"#)?), "control_disabled");
+        assert_eq!(put(b"{}")?.status, 403);
+        assert_eq!(sent(), None);
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+
+        // Partial bodies: what is not named stays.
+        let r = put(br#"{"a":"4k7"}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        let v = json_body(&r);
+        assert_eq!(
+            (v["a"].clone(), v["b"].clone()),
+            (json!("4k7"), json!("56r"))
+        );
+        assert_eq!(v["vdd"], false);
+        assert_eq!(
+            sent(),
+            Some(IoChange {
+                a: Some(Pull::PullUp4k7),
+                ..IoChange::default()
+            })
+        );
+        let r = put(br#"{"vdd":true,"b":"off"}"#)?;
+        assert_eq!(r.status, 200);
+        let v = json_body(&r);
+        assert_eq!(
+            (v["vdd"].clone(), v["a"].clone(), v["b"].clone()),
+            (json!(true), json!("4k7"), json!("off"))
+        );
+        assert_eq!(
+            sent(),
+            Some(IoChange {
+                vdd: Some(true),
+                a: None,
+                b: Some(Pull::Off),
+            })
+        );
+        assert_eq!(json_body(&get(&server, "/api/v1/io", &[])?)["vdd"], true);
+        let text = metrics()?;
+        assert!(
+            text.contains("tower_bridge_io_vdd{channel=\"0\"} 1"),
+            "{text}"
+        );
+        assert!(text.contains("pull_up=\"4k7\"} 1"), "{text}");
+
+        // A `null` is no change; what else is named still is one.
+        let r = put(br#"{"vdd":null,"b":"56r"}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(
+            sent(),
+            Some(IoChange {
+                b: Some(Pull::PullUp56r),
+                ..IoChange::default()
+            })
+        );
+
+        // Nothing to change, or something that is no output, no pull-up or
+        // no boolean: 400, and the module is not asked.
+        *backend
+            .io_set
+            .lock()
+            .map_err(|_| std::io::Error::other("lock"))? = None;
+        for body in [
+            &b"{}"[..],
+            br#"{"vdd":null}"#,
+            br#"{"c":true}"#,
+            br#"{"c":null}"#,
+            br#"{"vdd":true,"fan":null}"#,
+            br#"{"a":"4k7","c":true}"#,
+            br#"{"a":"5k"}"#,
+            br#"{"a":true}"#,
+            br#"{"b":4700}"#,
+            br#"{"vdd":"on"}"#,
+            br#"{"vdd":1}"#,
+            b"[]",
+            b"[true]",
+            b"\"4k7\"",
+            b"",
+            b"{\"a\":",
+        ] {
+            let r = put(body)?;
+            assert_eq!(r.status, 400, "{}", String::from_utf8_lossy(body));
+            assert_eq!(code(&r), "bad_request", "{}", String::from_utf8_lossy(body));
+            assert!(json_body(&r)["error"]["message"].is_string());
+        }
+        assert_eq!(sent(), None, "nothing reached the module");
+
+        // As for /nfc and /relay: no JSON Content-Type is 415.
+        let r = request(
+            addr,
+            "PUT",
+            "/api/v1/io",
+            &[],
+            br#"{"a":"4k7"}"#,
+            Duration::from_secs(5),
+        )?;
+        assert_eq!(r.status, 415);
+        assert_eq!(sent(), None, "nothing reached the module");
+
+        // R1.0 has pull-ups but no VDD switch.
+        if let Ok(mut m) = backend.io.lock()
+            && let Some(m) = m.as_mut()
+        {
+            m.revision = Revision::R1_0;
+            m.vdd = None;
+            m.c_status = InputStatus::NotAvailable;
+        }
+        let r = get(&server, "/api/v1/io", &[])?;
+        assert_eq!(json_body(&r)["revision"], "r1_0");
+        assert_eq!(json_body(&r)["vdd"], Value::Null);
+        assert_eq!(json_body(&r)["c_status"], "not_available");
+        assert!(
+            !metrics()?.contains("tower_bridge_io_vdd"),
+            "R1.0 has no VDD switch"
+        );
+        let r = put(br#"{"vdd":true}"#)?;
+        assert_eq!(r.status, 409);
+        assert_eq!(code(&r), "no_vdd_switch");
+        let r = put(br#"{"vdd":false,"a":"56r"}"#)?;
+        assert_eq!(r.status, 409, "refused whole");
+        assert_eq!(sent(), None);
+        let r = put(br#"{"a":"56r"}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(json_body(&r)["a"], "56r");
+
+        // Input C is exported once it is read, as a level; not before it
+        // has settled.
+        if let Ok(mut m) = backend.io.lock()
+            && let Some(m) = m.as_mut()
+        {
+            m.revision = Revision::R1_1;
+            m.vdd = Some(true);
+            m.c_status = InputStatus::Ok;
+            m.c = None;
+        }
+        assert!(!metrics()?.contains("tower_bridge_io_input"));
+        if let Ok(mut m) = backend.io.lock()
+            && let Some(m) = m.as_mut()
+        {
+            m.c = Some(true);
+        }
+        let text = metrics()?;
+        assert!(
+            text.contains("tower_bridge_io_input{channel=\"0\",terminal=\"c\"} 1"),
+            "{text}"
+        );
+        assert_eq!(json_body(&get(&server, "/api/v1/io", &[])?)["c"], true);
+
+        // No Sensor Module: 404 for both, `null` in the status, no metrics;
+        // a body that is wrong is still 400 first.
+        if let Ok(mut m) = backend.io.lock() {
+            *m = None;
+        }
+        let r = get(&server, "/api/v1/io", &[])?;
+        assert_eq!(r.status, 404);
+        assert_eq!(code(&r), "no_sensor_module");
+        let r = put(br#"{"a":"4k7"}"#)?;
+        assert_eq!(r.status, 404);
+        assert_eq!(code(&r), "no_sensor_module");
+        assert_eq!(put(b"{}")?.status, 400);
+        assert_eq!(
+            json_body(&get(&server, "/api/v1/status", &[])?)["io"],
+            Value::Null
+        );
+        assert!(!metrics()?.contains("tower_bridge_io"));
+        Ok(())
+    }
+
+    #[test]
     fn rejects_foreign_host_and_origin() -> std::io::Result<()> {
         let (server, _) = start(open_policy())?;
         let r = get(&server, "/api/v1/status", &[("Host", "attacker.example")])?;

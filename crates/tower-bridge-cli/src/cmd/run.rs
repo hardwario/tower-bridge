@@ -9,10 +9,11 @@ use tower_bridge_core::alerts::{AlertEvent, AlertKind};
 use tower_bridge_core::api::ApiInfo;
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_service::{
     ApiState, Mode, MqttState, Observer, Service, ServiceConfig, ServiceState, StartError,
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::access::Ctx;
 use crate::{exit, init_logging, output};
@@ -22,6 +23,9 @@ use crate::{exit, init_logging, output};
 struct LogObserver {
     /// What was said last, so a repeated state is not logged again.
     device: Mutex<Option<String>>,
+    /// The Sensor Module as last reported: each report is a whole state, and
+    /// the log says what changed.
+    io: Mutex<Option<SensorModuleInfo>>,
 }
 
 impl Observer for LogObserver {
@@ -60,6 +64,42 @@ impl Observer for LogObserver {
                 r.address
             );
         }
+    }
+
+    fn io(&self, _: &ServiceState, io: Option<&SensorModuleInfo>) {
+        let found = |m: &SensorModuleInfo| {
+            info!(
+                "Sensor Module {} found (I²C channel {}, 0x{:02X}): {}",
+                m.revision.label(),
+                m.channel,
+                m.address,
+                output::io_outputs(m)
+            )
+        };
+        let mut last = self.io.lock();
+        match (last.as_ref(), io) {
+            (None, Some(now)) => found(now),
+            (Some(_), None) => info!("Sensor Module gone"),
+            (Some(was), Some(now)) => {
+                // Another module, or the same one on another channel.
+                if (was.channel, was.revision) != (now.channel, now.revision) {
+                    found(now);
+                } else if (was.vdd, was.a, was.b) != (now.vdd, now.a, now.b) {
+                    info!("Sensor Module outputs: {}", output::io_outputs(now));
+                }
+                // Only a level is news; losing it (the setting turned off)
+                // is not a change of the input. Debug level: the pin has no
+                // pull resistor, so an open terminal can flip many times a
+                // second, and the journal of a service must not fill with it.
+                if output::input_c_level(was) != output::input_c_level(now)
+                    && let Some(high) = output::input_c_level(now)
+                {
+                    debug!("input C {}", if high { "high" } else { "low" });
+                }
+            }
+            (None, None) => {}
+        }
+        *last = io.cloned();
     }
 
     fn alert(&self, state: &ServiceState, ev: &AlertEvent) {

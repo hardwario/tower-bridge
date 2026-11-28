@@ -16,6 +16,7 @@ Potřebujete:
 - Volitelně **TOWER Relay Module**, bistabilní relé, které ovládáte z aplikace.
 - Volitelně **TOWER NFC Tag**, který telefonu, jenž se ho dotkne, předá webovou adresu podle vaší volby.
 - Volitelně **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** (těkavé organické látky) a **TOWER GPS Module** (poloha).
+- Volitelně **TOWER Sensor Module**, jehož spínané napájecí napětí a pull-up rezistory ovládáte z aplikace a jehož vstup C aplikace umí číst ([Sensor Module](#sensor-module)).
 
 Aplikace běží v řádku nabídek (macOS) nebo v oznamovací oblasti (Windows, Linux). Měří i se zavřeným oknem.
 
@@ -43,7 +44,7 @@ Ikona ukazuje aktuální hodnotu veličiny zvolené v nastavení. Její nabídka
 
 ## Nástěnka {#dashboard}
 
-Nástěnka ukazuje Relay Module, poslední hodnotu každé veličiny s grafem, karty TOWER NFC Tag a TOWER GPS Module, pokud jsou připojené, a TOWER Bridge Module. **Sbalit** dole v postranním panelu ho sbalí na ikony; šipka na stejném místě ho zase rozbalí. Panel nebo čáru má jen to, co je právě připojené; hodnoty modulu, který byl mezitím odpojen, zůstávají na stránce Data. **Poslední aktualizace** nahoře říká, kdy proběhlo poslední měření. Vedle ní **Interval** určuje, jak často se senzory měří, od 5 sekund do 3 minut (ve výchozím stavu 20 sekund).
+Nástěnka ukazuje Relay Module, poslední hodnotu každé veličiny s grafem, karty TOWER NFC Tag, TOWER GPS Module a TOWER Sensor Module (Vstupy a výstupy), pokud jsou připojené, a TOWER Bridge Module. **Sbalit** dole v postranním panelu ho sbalí na ikony; šipka na stejném místě ho zase rozbalí. Panel nebo čáru má jen to, co je právě připojené; hodnoty modulu, který byl mezitím odpojen, zůstávají na stránce Data. **Poslední aktualizace** nahoře říká, kdy proběhlo poslední měření. Vedle ní **Interval** určuje, jak často se senzory měří, od 5 sekund do 3 minut (ve výchozím stavu 20 sekund).
 
 ![Nástěnka](images/cs/dashboard.webp)
 
@@ -86,6 +87,40 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 - **Impulz TRUE** a **Impulz FALSE** přepnou do daného stavu na dobu nastavenou v poli **Délka impulzu** (0,5 s až 1 hodina, výchozí 2 s) a pak zpět. Tlačítko se během impulzu vyplňuje. Dalším kliknutím impulz předčasně ukončíte.
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
+
+### Sensor Module {#sensor-module}
+
+![Karta Vstupy a výstupy](images/cs/io.webp)
+
+Karta **Vstupy a výstupy** se objeví, když je připojený TOWER Sensor Module. Aplikace sama pozná jeho revizi (R1.0 nebo R1.1) a používá první Sensor Module, který najde. Přes Bridge Module dosáhne na tři věci:
+
+- **VDD** zapíná a vypíná napájecí napětí na svorce 3, například pro senzor připojený k modulu. Tento spínač má jen revize R1.1.
+- **A** a **B** vybírají pro svou svorku pull-up rezistor: **Vypnuto**, 4,7 kΩ nebo 56 Ω. Na jedné svorce nikdy nejsou zapnuté oba rezistory zároveň, takže výběr jednoho druhý vypne.
+- **C** ukazuje úroveň na svorce C, **Vysoká** nebo **Nízká**, jakmile zapnete **Číst vstup C** (viz Vstup C níže).
+
+Ukazuje se jen aktuální stav: neukládá se do historie a nemá graf. Stav hlásí i [MQTT](#mqtt), [API](#api) a [příkazová řádka](#cli); přes ně lze také nastavit výstupy. Výstupy jsou statické, ne impulzy jako u relé, proto po ukončení aplikace zůstanou, jak jste je nastavili.
+
+**Co nefunguje.** Svorky A a B se přes Bridge Module nedají číst, ani jako digitální, ani jako analogové vstupy, a 1-Wire není dostupný: A a B vedou na piny P4 a P5 konektoru modulu a Bridge Module tyto dva piny nepropojuje. Převodníky pro analogové vstupy a 1-Wire jsou na Core Module, takže čtení svorek A a B, analogové hodnoty a 1-Wire vyžadují Core Module místo Bridge Module. Karta to říká v poznámce, která je vidět vždy.
+
+**Svorky.** U revize R1.1 mají svorky tento význam:
+
+| Svorka | Signál | Poznámka |
+|---|---|---|
+| 1 | A | Aplikace přepíná její pull-up. |
+| 2 | GND | Zem. |
+| 3 | VDD | Napájecí napětí, zapnuté jen když je zapnuté **VDD**. |
+| 4 | GND nebo C | Při dodání zem; vstup C po úpravě popsané níže. |
+| 5 | B | Stejné jako A. |
+
+Revize R1.0 má svorky A, GND, GND a B: nemá spínané VDD ani svorku C.
+
+**Vstup C.** Svorka 4 je při dodání zem, protože ji se zemí spojuje rezistor R20 (0 Ω). Chcete-li ji používat jako svorku C, odstraňte R20 a místo něj osaďte jako R21 rezistor 0 Ω. Pak platí:
+
+- Svorka C potřebuje pull-up (nebo zdroj, který vedení řídí do vysoké i nízké úrovně). Pin Bridge Module nemá vlastní pull-up ani pull-down, takže nezapojené vedení ukazuje náhodné úrovně. Proto je **Číst vstup C** ve výchozím stavu vypnuté; zapněte ho, jen když je svorka C zapojená.
+- Aplikace musí k Bridge Module přistupovat přímo přes USB HID. Na Linuxu nesmí ovladač jádra hid_ft260 Bridge Module převzít; jak na to, je v souboru docs/linux.md ve zdrojovém kódu; převezme-li ho ovladač přesto, karta to oznámí (viz [Řešení potíží](#troubleshooting)). Výstupy fungují tak i tak.
+- Aplikace vstup kontroluje každých 25 ms, takže se změna ukáže 25 až 50 ms po hraně a impulz kratší než zhruba 50 ms může uniknout. Po dobu přepínání cívky relé (asi třetina sekundy), hledání modulů (jednou za minutu, nebo každé 2 sekundy, dokud není připojen žádný senzor, a po **Hledat znovu**), zápisu do NFC Tagu a krátkých částí každého měření se vstup nekontroluje; impulz, který celý padne do takové pauzy, také unikne.
+
+**Varování.** Pull-up 56 Ω na svorce, která je zkratovaná na zem nebo ji kontakt či výstup drží v nízké úrovni, odebírá z napájení Bridge Module přes spínač modulu zhruba 59 mA, dokud to trvá. Používejte 56 Ω jen tam, kde je potřeba silný pull-up a vedení není dlouho drženo nízko; jinak zvolte 4,7 kΩ.
 
 ### CO₂ a VOC {#air}
 
@@ -146,13 +181,15 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 MQTT je ve výchozím stavu vypnuté. Po zapnutí aplikace publikuje každou hodnotu do vašeho vlastního brokeru MQTT, například Mosquitto nebo brokeru v Home Assistant; sama broker neprovozuje. Zadejte **Adresa brokeru** a podle potřeby port, TLS a přihlášení. Změny platí hned a aplikace se k brokeru sama znovu připojí, když vypadne. Stav pod přepínačem říká, zda je připojena.
 
-Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane. Každý senzor publikuje i o úroveň níž, pojmenovaný podle čipu a adresy, například `tower/humidity/0/sht20-40` pro Humidity Tag vedle Climate Module; `tower/humidity/0` dál nese hodnotu Climate Module.
+Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. TOWER Sensor Module publikuje na `tower/io/0/vdd` (`true` nebo `false`, jen R1.1), `tower/io/0/a` a `tower/io/0/b` (`off`, `4k7` nebo `56r`) a, dokud je zapnuté **Číst vstup C** a vstup funguje, na `tower/io/0/c` (`true` pro vysokou, `false` pro nízkou úroveň); číslo je kanál I²C modulu. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane. Každý senzor publikuje i o úroveň níž, pojmenovaný podle čipu a adresy, například `tower/humidity/0/sht20-40` pro Humidity Tag vedle Climate Module; `tower/humidity/0` dál nese hodnotu Climate Module.
 
-Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
+Se zapnutým **Povolit ovládání relé a výstupů** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`, a Sensor Module přijímá `true` nebo `false` na `tower/io/0/vdd/set` a `off`, `4k7` nebo `56r` na `tower/io/0/a/set` a `tower/io/0/b/set`.
 
 ### API a MCP {#api}
 
-Volitelný místní server nabízí REST API, metriky pro Prometheus a server MCP pro AI asistenty; ve výchozím stavu je vypnutý. Změny, jako jsou limity upozornění, přepínání relé nebo zápis do NFC Tagu, vyžadují **Povolit změny**. Jiné počítače musí posílat přístupový token uvedený v nastavení.
+Volitelný místní server nabízí REST API, metriky pro Prometheus a server MCP pro AI asistenty; ve výchozím stavu je vypnutý. Změny, jako jsou limity upozornění, přepínání relé, nastavování výstupů Sensor Module nebo zápis do NFC Tagu, vyžadují **Povolit změny**. Jiné počítače musí posílat přístupový token uvedený v nastavení.
+
+Sensor Module je na adrese `/api/v1/io`: `GET` čte jeho stav a `PUT` nastavuje `vdd`, `a` a `b`. Server MCP ho uvádí v `get_device_status` a výstupy nastavuje nástrojem `set_io`; v metrikách pro Prometheus jsou to `tower_bridge_io_vdd`, `tower_bridge_io_pull_up` a `tower_bridge_io_input`.
 
 ### Aktualizace {#updates}
 
@@ -172,11 +209,13 @@ Sekce O aplikaci na konci nastavení ukazuje verzi, výsledek poslední kontroly
 
 `tower-bridge-cli` je varianta této aplikace bez okna, pro terminál nebo počítač bez grafického prostředí, třeba Raspberry Pi vedle Bridge Module. Sdílí s touto aplikací nastavení i historii:
 
-- samotné `tower-bridge-cli` otevře nástěnku v terminálu: hodnoty s grafy, relé, GPS, NFC, upozornění a protokol;
-- `status`, `watch`, `relay`, `gps`, `nfc` a `export` vypíšou totéž co aplikace, jako text nebo jako JSON pro skripty;
+- samotné `tower-bridge-cli` otevře nástěnku v terminálu: hodnoty s grafy, relé, GPS, NFC, vstupy a výstupy, dokud je připojený Sensor Module, upozornění a protokol;
+- `status`, `watch`, `relay`, `io`, `gps`, `nfc` a `export` vypíšou totéž co aplikace, jako text nebo jako JSON pro skripty;
 - `tower-bridge-cli run` dělá totéž co tato aplikace, jen bez okna: ukládá historii, hlídá limity upozornění, publikuje do MQTT a nabízí [API](#api).
 
-Běží vždy jen jedno z nich, protože Bridge Module může používat jen jeden program. Když běží tato aplikace, příkazy jdou přes její API server, proto ho zapněte v části [API a MCP](#api); přepínání relé z příkazové řádky vyžaduje **Povolit změny**. Úplný popis je v souboru docs/cli.md ve zdrojovém kódu.
+`tower-bridge-cli io` ukáže stav Sensor Module. `io vdd true` a `io vdd false` přepínají VDD; `io a` a `io b` přijímají `off`, `4k7` nebo `56r` a vybírají pull-up.
+
+Běží vždy jen jedno z nich, protože Bridge Module může používat jen jeden program. Když běží tato aplikace, příkazy jdou přes její API server, proto ho zapněte v části [API a MCP](#api); přepínání relé a výstupů z příkazové řádky vyžaduje **Povolit změny**; `watch` a nástěnka se aplikace ptají jen jednou za sekundu, takže jim krátký impulz na vstupu C může uniknout. Úplný popis je v souboru docs/cli.md ve zdrojovém kódu.
 
 ## Řešení potíží {#troubleshooting}
 
@@ -186,6 +225,7 @@ Běží vždy jen jedno z nich, protože Bridge Module může používat jen jed
 - **Senzory nenalezeny:** zkontrolujte, že jsou moduly a tagy dobře zasunuté, a stiskněte **Hledat znovu**. Kanály I²C nechte na „Automaticky“, nebo nastavte kanál, ke kterému jsou připojeny.
 - **Dvě zařízení na jedné adrese I²C:** Lux Meter Tag nebo Barometer Tag na stejném kanálu jako Climate Module používá stejnou adresu jako senzor modulu a oba dávají poškozené hodnoty. Přesuňte tag na druhý kanál. Humidity Tag a Temperature Tag mohou zůstat vedle Climate Module R2.
 - **Stav relé je neznámý:** přepněte relé jednou pomocí Aktivovat TRUE nebo Aktivovat FALSE.
+- **Vstup C neukazuje úroveň (Linux):** poznámka pod **Číst vstup C** říká „Vstup C potřebuje přímý přístup k Bridge Module přes USB HID (na Linuxu bez ovladače hid_ft260).“ Ovladač jádra hid_ft260 drží Bridge Module a aplikace přes něj vstup číst nemůže. Ovladač nyní odeberte z jádra příkazem `sudo modprobe -r hid_ft260` a zakažte jeho načítání, aby se znovu nenačetl (postup je v docs/linux.md ve zdrojovém kódu), potom Bridge Module znovu připojte; výstupy mezitím fungují.
 - **Oznámení nechodí:** povolte oznámení pro TOWER Bridge v nastavení systému a použijte **Odeslat** u položky Zkušební oznámení.
 
 ## O aplikaci {#about}

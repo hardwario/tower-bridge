@@ -14,6 +14,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::History;
 use tower_bridge_service::MqttState;
 use tower_bridge_service::lock::Holder;
@@ -39,6 +40,9 @@ pub struct Status {
     pub relay: Option<RelayInfo>,
     #[serde(default)]
     pub nfc: Option<NfcInfo>,
+    /// An older running app has no Sensor Module support, and no such key.
+    #[serde(default)]
+    pub io: Option<SensorModuleInfo>,
     #[serde(default)]
     pub mqtt: Option<MqttState>,
     pub sample_interval_ms: u64,
@@ -198,5 +202,40 @@ impl Remote {
 
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo> {
         self.send("PUT", "/api/v1/nfc", json!({ "url": url }))
+    }
+
+    /// Only the outputs to change go into the body, as the API takes them.
+    pub fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo> {
+        let mut body = serde_json::Map::new();
+        if let Some(vdd) = change.vdd {
+            body.insert("vdd".into(), json!(vdd));
+        }
+        if let Some(a) = change.a {
+            body.insert("a".into(), json!(a));
+        }
+        if let Some(b) = change.b {
+            body.insert("b".into(), json!(b));
+        }
+        self.send("PUT", "/api/v1/io", Value::Object(body))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OLD: &str = r#"{"device":{"status":"searching"},"relay":null,"sample_interval_ms":20000,"active_alerts":[]}"#;
+
+    #[test]
+    fn a_status_without_io_comes_from_an_older_app() {
+        let status: Status = serde_json::from_str(OLD).unwrap_or_else(|e| panic!("{e}"));
+        assert!(status.io.is_none(), "no io key reads as no Sensor Module");
+        let new = OLD.replace(
+            r#""relay":null"#,
+            r#""relay":null,"io":{"channel":1,"address":62,"revision":"r1_0","vdd":null,"a":"4k7","b":"off","c":null,"c_status":"not_available"}"#,
+        );
+        let status: Status = serde_json::from_str(&new).unwrap_or_else(|e| panic!("{e}"));
+        let io = status.io.unwrap_or_else(|| panic!("io"));
+        assert_eq!((io.channel, io.vdd), (1, None));
     }
 }

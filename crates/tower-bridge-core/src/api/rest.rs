@@ -16,10 +16,11 @@ use serde_json::{Value, json};
 
 use super::mcp::{self, McpServer, RpcError};
 use super::security::{self, Access};
-use super::{ApiBackend, ApiError, format_time, metric_from_str, parse_time};
+use super::{ApiBackend, ApiError, format_time, io_change, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{Metric, Reading};
 use crate::relay::{RelayInfo, pulse_from_ms};
+use crate::sensor_module::{InputStatus, Pull, Revision, SensorModuleInfo};
 
 #[derive(Clone)]
 pub(crate) struct Ctx {
@@ -123,6 +124,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
+        .route("/api/v1/io", get(io).put(set_io))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/metrics", get(metrics))
@@ -178,6 +180,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "relay": "/api/v1/relay",
             "gps": "/api/v1/gps",
             "nfc": "/api/v1/nfc",
+            "io": "/api/v1/io",
             "metrics": "/metrics",
             "openapi": "/api/v1/openapi.json",
             "mcp": if policy.mcp { Some("/mcp") } else { None },
@@ -195,6 +198,7 @@ async fn status(State(ctx): State<Ctx>) -> Json<Value> {
         "device": ctx.backend.device(),
         "relay": ctx.backend.relay(),
         "nfc": ctx.backend.nfc(),
+        "io": ctx.backend.io(),
         "mqtt": ctx.backend.mqtt(),
         "latest_ts": ctx.backend.latest().iter().map(|r| r.ts).max(),
         "sample_interval_ms": ctx.backend.sample_interval_ms(),
@@ -519,6 +523,45 @@ async fn write_nfc(
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
 }
 
+fn no_sensor_module() -> HttpError {
+    HttpError::new(
+        StatusCode::NOT_FOUND,
+        "no_sensor_module",
+        "no Sensor Module is connected",
+    )
+}
+
+async fn io(State(ctx): State<Ctx>) -> HttpResult<Json<SensorModuleInfo>> {
+    ctx.backend.io().map(Json).ok_or_else(no_sensor_module)
+}
+
+/// `{"vdd"?: true | false, "a"?: "off" | "4k7" | "56r", "b"?: ...}`; what is
+/// left out stays as it is.
+async fn set_io(
+    State(ctx): State<Ctx>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> HttpResult<Json<SensorModuleInfo>> {
+    require_control(&ctx)?;
+    // Parsed by hand: a typed `Json<T>` would answer 422 for a body of the
+    // wrong shape, where the other endpoints answer 400.
+    let Json(body) = body?;
+    let change = io_change(&body).map_err(HttpError::bad_request)?;
+    match ctx.backend.io() {
+        None => return Err(no_sensor_module()),
+        // Refused whole, before anything is switched.
+        Some(module) if change.vdd.is_some() && module.revision == Revision::R1_0 => {
+            return Err(HttpError::new(
+                StatusCode::CONFLICT,
+                "no_vdd_switch",
+                "Sensor Module R1.0 cannot switch VDD",
+            ));
+        }
+        Some(_) => {}
+    }
+    let backend = ctx.backend.clone();
+    Ok(Json(blocking(move || backend.set_io(change)).await?))
+}
+
 async fn relay(State(ctx): State<Ctx>) -> HttpResult<Json<RelayInfo>> {
     ctx.backend.relay().map(Json).ok_or_else(no_relay)
 }
@@ -662,6 +705,49 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
             "tower_bridge_relay_state{{channel=\"{channel}\"}} {}",
             u8::from(state)
         );
+    }
+    // Only what is known: no VDD on R1.0, no input C until it is read.
+    if let Some(io) = ctx.backend.io() {
+        let channel = io.channel;
+        if let Some(vdd) = io.vdd {
+            let _ = writeln!(
+                out,
+                "# HELP tower_bridge_io_vdd Sensor Module supply on terminal VDD: 1 on, 0 off."
+            );
+            let _ = writeln!(out, "# TYPE tower_bridge_io_vdd gauge");
+            let _ = writeln!(
+                out,
+                "tower_bridge_io_vdd{{channel=\"{channel}\"}} {}",
+                u8::from(vdd)
+            );
+        }
+        let _ = writeln!(
+            out,
+            "# HELP tower_bridge_io_pull_up Sensor Module pull-up of terminal A or B: 1 for the one in use, 0 for the others."
+        );
+        let _ = writeln!(out, "# TYPE tower_bridge_io_pull_up gauge");
+        for (terminal, active) in [("a", io.a), ("b", io.b)] {
+            for pull_up in [Pull::Off, Pull::PullUp4k7, Pull::PullUp56r] {
+                let _ = writeln!(
+                    out,
+                    "tower_bridge_io_pull_up{{channel=\"{channel}\",terminal=\"{terminal}\",pull_up=\"{}\"}} {}",
+                    pull_up.as_str(),
+                    u8::from(pull_up == active)
+                );
+            }
+        }
+        if let (InputStatus::Ok, Some(level)) = (io.c_status, io.c) {
+            let _ = writeln!(
+                out,
+                "# HELP tower_bridge_io_input Sensor Module input C: 1 high, 0 low."
+            );
+            let _ = writeln!(out, "# TYPE tower_bridge_io_input gauge");
+            let _ = writeln!(
+                out,
+                "tower_bridge_io_input{{channel=\"{channel}\",terminal=\"c\"}} {}",
+                u8::from(level)
+            );
+        }
     }
     let _ = writeln!(
         out,
