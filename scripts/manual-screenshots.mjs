@@ -40,6 +40,8 @@ const SHOTS = [
   },
   // A GPS Module with a fix, its map loaded; tall so the card is in view.
   { name: "gps", tab: "overview", element: ".card.gps", query: "gps=fix&tags=0", height: 1500 },
+  // A Sensor Module R1.1 with terminal C read (high), on the Dashboard of a Climate Module alone.
+  { name: "io", tab: "overview", element: ".card.io", query: "io=r1_1&ioc=high&tags=0" },
 ];
 
 /** Wait until the GPS map shows more than its water (the map data is several MB). */

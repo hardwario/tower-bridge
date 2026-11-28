@@ -18,8 +18,11 @@ import { createServer } from "vite";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * [query, steps]; a step is ["click" | "hover", selector], ["tab", name] or
- * ["drawn", canvas selector] (waits until the canvas shows more than a few colours).
+ * [query, steps]; a step is ["click" | "hover", selector], ["tab", name],
+ * ["drawn", canvas selector] (waits until the canvas shows more than a few colours),
+ * ["expect", selector] (waits until it is shown), ["expect", selector, attribute, value]
+ * (waits until the attribute has the value; "" for a bare one such as disabled) or
+ * ["gone", selector] (waits until nothing matches).
  */
 const CASES = [];
 for (const lang of ["en", "cs", "de"]) {
@@ -148,6 +151,72 @@ CASES.push([
 ]);
 for (const update of ["checking", "failed", "unchecked"]) CASES.push([`lang=de&update=${update}`, [["tab", "settings"]]]);
 
+// The Sensor Module card: its controls, and what each of them says about itself.
+const IO = ".card.io";
+const SWITCH_VDD = `${IO} [role=switch][aria-label=VDD]`;
+const SWITCH_C = `${IO} .read [role=switch]`;
+/** The n-th choice (1 off, 2 4.7 kΩ, 3 56 Ω) of the A or B control. */
+const pull = (terminal, n) => `${IO} [role=radiogroup][aria-label=${terminal}] [role=radio]:nth-child(${n})`;
+const checked = (selector, on) => ["expect", selector, "aria-checked", String(on)];
+// A Sensor Module R1.1: a click on a choice or a switch shows at once and stays once the module has answered.
+CASES.push([
+  "lang=en&theme=light&io=r1_1",
+  [
+    ["click", pull("A", 3)],
+    checked(pull("A", 3), true),
+    checked(pull("A", 1), false),
+    // B starts at 56 Ω; a choice replaces the one before it.
+    checked(pull("B", 3), true),
+    ["click", pull("B", 2)],
+    checked(pull("B", 2), true),
+    checked(pull("B", 3), false),
+    ["click", SWITCH_VDD],
+    checked(SWITCH_VDD, true),
+    ["click", SWITCH_VDD],
+    checked(SWITCH_VDD, false),
+    // Terminal C is off at first; turning it on shows its level, turning it off takes the level away.
+    checked(SWITCH_C, false),
+    ["gone", `${IO} .level`],
+    ["click", SWITCH_C],
+    checked(SWITCH_C, true),
+    ["expect", `${IO} .level`],
+    ["click", SWITCH_C],
+    checked(SWITCH_C, false),
+    ["gone", `${IO} .level`],
+    ["tab", "settings"],
+  ],
+]);
+// R1.0 has no VDD switch and no terminal C; A and B work as on R1.1.
+CASES.push([
+  "lang=cs&theme=dark&io=r1_0",
+  [
+    ["expect", SWITCH_VDD, "disabled", ""],
+    ["expect", SWITCH_C, "disabled", ""],
+    ["click", pull("A", 2)],
+    checked(pull("A", 2), true),
+    ["tab", "settings"],
+  ],
+]);
+// Terminal C on a backend that cannot read it: the switch is on, and says why there is no level.
+CASES.push([
+  "lang=en&theme=light&io=r1_1&ioc=unsupported",
+  [
+    checked(SWITCH_C, true),
+    ["expect", `${IO} .note:has-text("hid_ft260")`],
+    ["gone", `${IO} .level`],
+    ["click", SWITCH_C],
+    checked(SWITCH_C, false),
+    ["expect", `${IO} .note:has-text("R21")`],
+    ["click", SWITCH_VDD],
+    checked(SWITCH_VDD, true),
+  ],
+]);
+// Terminal C read as low.
+CASES.push([
+  "lang=pl&theme=dark&io=r1_1&ioc=low&tags=0",
+  [checked(SWITCH_C, true), ["expect", `${IO} .level`], ["click", SWITCH_C], ["gone", `${IO} .level`]],
+]);
+
 const server = await createServer({
   root: ROOT,
   logLevel: "error",
@@ -212,10 +281,27 @@ try {
         }).length,
     );
     if (unnamed) problems.push(`${unnamed} legend(s) with colour pickers of the same name`);
-    for (const [kind, target] of steps) {
+    for (const [kind, target, attribute, value] of steps) {
       try {
         if (kind === "tab") await page.click(`nav button[data-tab="${target}"]`);
         else if (kind === "click") await page.locator(target).first().click({ timeout: 2000 });
+        else if (kind === "expect" && attribute === undefined)
+          await page.locator(target).first().waitFor({ state: "visible", timeout: 2000 });
+        else if (kind === "expect") {
+          const deadline = Date.now() + 2000;
+          let seen = null;
+          for (;;) {
+            seen = await page
+              .locator(target)
+              .first()
+              .getAttribute(attribute, { timeout: 500 })
+              .catch(() => null);
+            if (seen === value) break;
+            if (Date.now() > deadline)
+              throw new Error(`${attribute} is ${JSON.stringify(seen)}, not ${JSON.stringify(value)}`);
+            await page.waitForTimeout(50);
+          }
+        } else if (kind === "gone") await page.locator(target).first().waitFor({ state: "detached", timeout: 2000 });
         else if (kind === "drawn") {
           await page.waitForFunction(
             (sel) => {

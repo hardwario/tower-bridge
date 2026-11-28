@@ -156,6 +156,21 @@ export const en = {
     failed: "Switching failed: {error}",
     gone: "The Relay Module does not respond.",
   },
+  io: {
+    title: "Inputs and outputs",
+    high: "High",
+    low: "Low",
+    readInputC: "Read input C",
+    inputCDisabled: "Input C is off. Turn it on only when terminal C is wired (R21 fitted) and has a pull-up.",
+    inputCNotAvailable: "Sensor Module R1.0 has no terminal C.",
+    inputCUnsupported:
+      "Input C needs direct USB HID access to the Bridge Module (on Linux without the hid_ft260 driver).",
+    vddNotAvailable: "Sensor Module R1.0 cannot switch VDD.",
+    limits:
+      "Analog inputs, 1-Wire and reading terminals A and B need a Core Module: the Bridge Module does not connect them. See Manual, Sensor Module.",
+    failed: "Switching failed: {error}",
+    gone: "The Sensor Module does not respond.",
+  },
   data: {
     title: "Data",
     range: "Time range",
@@ -269,9 +284,9 @@ export const en = {
       username: "Username",
       password: "Password",
       topics: "Topics (retained, QoS 0)",
-      allowControl: "Allow relay control",
+      allowControl: "Allow control of relay and outputs",
       allowControlHint:
-        "Accept Relay Module commands on {prefix}/relay/{channel}/set and {prefix}/relay/{channel}/pulse.",
+        "Accept Relay Module commands on {prefix}/relay/{channel}/set and {prefix}/relay/{channel}/pulse, and Sensor Module output commands on {prefix}/io/{ioChannel}/vdd/set, …/a/set and …/b/set.",
       host: "Broker address",
       hostHint: "Host name or IP address, for example homeassistant.local.",
       tls: "TLS",
@@ -296,7 +311,8 @@ export const en = {
       mcp: "MCP server",
       mcpHint: "Tools for AI assistants (Claude, Cursor, VS Code…) at /mcp.",
       allowControl: "Allow changes",
-      allowControlHint: "Let API clients and AI assistants change alert limits, switch the relay, write the NFC Tag and blink the LED.",
+      allowControlHint:
+        "Let API clients and AI assistants change alert limits, switch the relay, set the Sensor Module's outputs, write the NFC Tag and blink the LED.",
       token: "Access token",
       tokenHint: "Send as “Authorization: Bearer …”. Required for network access.",
       newToken: "New",

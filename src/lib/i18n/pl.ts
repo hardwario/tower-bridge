@@ -163,6 +163,22 @@ export const pl: Messages = {
     failed: "Przełączenie nie powiodło się: {error}",
     gone: "Relay Module nie odpowiada.",
   },
+  io: {
+    title: "Wejścia i wyjścia",
+    high: "Wysoki",
+    low: "Niski",
+    readInputC: "Odczytuj wejście C",
+    inputCDisabled:
+      "Wejście C jest wyłączone. Włączaj je tylko wtedy, gdy zacisk C jest podłączony (zamontowany R21) i ma pull-up.",
+    inputCNotAvailable: "Sensor Module R1.0 nie ma zacisku C.",
+    inputCUnsupported:
+      "Wejście C wymaga bezpośredniego dostępu do Bridge Module przez USB HID (w Linuksie bez sterownika hid_ft260).",
+    vddNotAvailable: "Sensor Module R1.0 nie potrafi przełączać VDD.",
+    limits:
+      "Wejścia analogowe, 1-Wire i odczyt zacisków A i B wymagają Core Module: Bridge Module ich nie łączy. Zobacz: Instrukcja, Sensor Module.",
+    failed: "Przełączenie nie powiodło się: {error}",
+    gone: "Sensor Module nie odpowiada.",
+  },
   data: {
     title: "Dane",
     range: "Zakres czasu",
@@ -281,9 +297,9 @@ export const pl: Messages = {
       username: "Nazwa użytkownika",
       password: "Hasło",
       topics: "Tematy (retained, QoS 0)",
-      allowControl: "Zezwalaj na sterowanie przekaźnikiem",
+      allowControl: "Zezwalaj na sterowanie przekaźnikiem i wyjściami",
       allowControlHint:
-        "Przyjmuj polecenia dla Relay Module na {prefix}/relay/{channel}/set i {prefix}/relay/{channel}/pulse.",
+        "Przyjmuj polecenia dla Relay Module na {prefix}/relay/{channel}/set i {prefix}/relay/{channel}/pulse oraz polecenia dla wyjść Sensor Module na {prefix}/io/{ioChannel}/vdd/set, …/a/set i …/b/set.",
       host: "Adres brokera",
       hostHint: "Nazwa hosta lub adres IP, na przykład homeassistant.local.",
       tls: "TLS",
@@ -308,7 +324,8 @@ export const pl: Messages = {
       mcp: "Serwer MCP",
       mcpHint: "Narzędzia dla asystentów AI (Claude, Cursor, VS Code…) pod adresem /mcp.",
       allowControl: "Zezwalaj na zmiany",
-      allowControlHint: "Klienci API i asystenci AI mogą zmieniać limity alarmów, przełączać przekaźnik, zapisywać NFC Tag i migać diodą LED.",
+      allowControlHint:
+        "Klienci API i asystenci AI mogą zmieniać limity alarmów, przełączać przekaźnik, ustawiać wyjścia Sensor Module, zapisywać NFC Tag i migać diodą LED.",
       token: "Token dostępu",
       tokenHint: "Wysyłany jako „Authorization: Bearer …”. Wymagany przy dostępie z sieci.",
       newToken: "Nowy",

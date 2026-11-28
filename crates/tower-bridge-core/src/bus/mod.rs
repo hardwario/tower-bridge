@@ -72,6 +72,12 @@ pub trait I2cBus: Send {
     fn set_led(&mut self, _on: bool) -> Result<(), BusError> {
         Ok(())
     }
+    /// Level of header pin P7 (the bridge's GPIOE): `Some(true)` is high.
+    /// `None` means the backend cannot read the pin; i2c-dev, which has no
+    /// access to the FT260's GPIO, leaves it at that.
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        Ok(None)
+    }
     /// Identity of the opened device.
     fn info(&self) -> &DeviceInfo;
 }

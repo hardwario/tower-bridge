@@ -56,6 +56,13 @@ pub const I2C_SPEED_KHZ: u16 = 100;
 
 /// The bridge LED sits on GPIOH (bit 7 of the extended GPIO bytes), active high.
 const GPIO_LED_MASK: u8 = 0x80;
+/// Header pin P7 (the bridge's CTS1) is wired through R7 to the FT260's DIO2,
+/// which is GPIOE once `initialize` has switched the UART off: bit 4 of the
+/// extended GPIO bytes. It has no pull resistor and no interrupt.
+const GPIO_HEADER_P7_MASK: u8 = 0x10;
+/// The GPIO report is the ID, the GPIO0-5 value and direction, and the GPIOA-H
+/// value and direction.
+const GPIO_REPORT_LEN: usize = 5;
 
 /// Delays and timeouts. The defaults are enmon's proven values; enmon has no
 /// status timeout, which is added here.
@@ -269,6 +276,12 @@ impl<T: HidTransport> Ft260<T> {
     }
 
     fn feature_get(&mut self, id: u8) -> Result<[u8; REPORT_LEN], BusError> {
+        self.feature_get_n(id).map(|(r, _)| r)
+    }
+
+    /// Like `feature_get`, with the length the device reported, for reports
+    /// whose fields must all be present before they are read.
+    fn feature_get_n(&mut self, id: u8) -> Result<([u8; REPORT_LEN], usize), BusError> {
         let mut r = [0u8; REPORT_LEN];
         r[0] = id;
         let n = self.dev.get_feature(&mut r)?;
@@ -279,7 +292,7 @@ impl<T: HidTransport> Ft260<T> {
                 r[0]
             )));
         }
-        Ok(r)
+        Ok((r, n))
     }
 
     fn i2c_reset(&mut self) -> Result<(), BusError> {
@@ -407,6 +420,9 @@ impl<T: HidTransport> I2cBus for Ft260<T> {
 
     fn set_led(&mut self, on: bool) -> Result<(), BusError> {
         // [id, GPIO0-5 value, GPIO0-5 direction, GPIOA-H value, GPIOA-H direction]
+        // Writing 0x80 as the direction makes only GPIOH an output and so keeps
+        // GPIOE (header pin P7) an input. `run_connected` blinks the LED at
+        // every connect, which also puts GPIOE in that state.
         self.feature_set(&[
             RID_GPIO,
             0x00,
@@ -414,6 +430,15 @@ impl<T: HidTransport> I2cBus for Ft260<T> {
             if on { GPIO_LED_MASK } else { 0x00 },
             GPIO_LED_MASK,
         ])
+    }
+
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        let (r, n) = self.feature_get_n(RID_GPIO)?;
+        // A truncated report must not read as a low pin.
+        if n < GPIO_REPORT_LEN {
+            return Err(BusError::Protocol(format!("short GPIO report (len {n})")));
+        }
+        Ok(Some(r[3] & GPIO_HEADER_P7_MASK != 0))
     }
 
     fn info(&self) -> &DeviceInfo {
@@ -436,6 +461,11 @@ mod tests {
         /// Status returned once `statuses` is exhausted (idle by default).
         stuck_status: Option<u8>,
         inputs: VecDeque<Vec<u8>>,
+        /// Bytes 1 to 4 of the GPIO report: GPIO0-5 value and direction, then
+        /// GPIOA-H value and direction.
+        gpio: [u8; 4],
+        /// Length the GPIO report claims; a full 5 bytes when unset.
+        gpio_len: Option<usize>,
     }
 
     impl HidTransport for FakeHid {
@@ -475,6 +505,10 @@ mod tests {
                 RID_CHIP_VERSION => {
                     buf[1..5].copy_from_slice(&[0x02, 0x60, 0x01, 0x00]);
                     Ok(13)
+                }
+                RID_GPIO => {
+                    buf[1..5].copy_from_slice(&self.gpio);
+                    Ok(self.gpio_len.unwrap_or(5))
                 }
                 _ => Ok(25),
             }
@@ -601,5 +635,54 @@ mod tests {
         let mut ft = Ft260::new(hid, info()).with_timing(zero_timing());
         assert_eq!(ft.write(0x45, &[0x30, 0xA2]), Err(BusError::Timeout));
         assert_eq!(ft.dev.writes.len(), 2);
+    }
+
+    #[test]
+    fn header_p7_reads_gpioe_from_the_gpio_report() -> Result<(), BusError> {
+        // GPIOE is bit 4 of byte 3 (the GPIOA-H value); every other bit of the
+        // report, the direction bytes included, must not matter.
+        let mut ft = Ft260::new(FakeHid::default(), info()).with_timing(zero_timing());
+        ft.dev.gpio = [0xFF, 0xFF, 0x10, 0x00];
+        assert_eq!(ft.header_p7()?, Some(true));
+        ft.dev.gpio = [0x00, 0x00, 0x00, 0xFF];
+        assert_eq!(ft.header_p7()?, Some(false));
+        ft.dev.gpio = [0x00, 0x00, 0xEF, 0x00];
+        assert_eq!(ft.header_p7()?, Some(false));
+        ft.dev.gpio = [0x00, 0x00, 0xFF, 0x00];
+        assert_eq!(ft.header_p7()?, Some(true));
+        Ok(())
+    }
+
+    #[test]
+    fn a_short_gpio_report_is_an_error() {
+        // A truncated report would read as a low pin, a false press of input C.
+        for len in [2, 4] {
+            let hid = FakeHid {
+                gpio: [0, 0, 0x10, 0],
+                gpio_len: Some(len),
+                ..FakeHid::default()
+            };
+            let mut ft = Ft260::new(hid, info()).with_timing(zero_timing());
+            assert!(
+                matches!(ft.header_p7(), Err(BusError::Protocol(_))),
+                "a report of {len} bytes must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn led_writes_keep_gpioe_an_input() -> Result<(), BusError> {
+        // GPIOE carries header pin P7 (input C of the Sensor Module); the LED
+        // write must never turn it into an output.
+        let mut ft = Ft260::new(FakeHid::default(), info()).with_timing(zero_timing());
+        ft.set_led(true)?;
+        ft.set_led(false)?;
+        assert_eq!(ft.dev.features_sent.len(), 2);
+        for r in &ft.dev.features_sent {
+            assert_eq!(r[0], RID_GPIO);
+            assert_eq!(r[4] & 0x10, 0, "GPIOE direction bit set: {r:02x?}");
+            assert_eq!(r[4], 0x80, "only the LED pin may be an output");
+        }
+        Ok(())
     }
 }

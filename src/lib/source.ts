@@ -10,6 +10,8 @@ import type {
   NfcInfo,
   Reading,
   RelayInfo,
+  SensorModuleInfo,
+  SensorModuleRevision,
   SensorSource,
 } from "./types";
 import { compareLines, historyKeys, type LineKey, lineKey, parseLine, readingKey, sourceKey } from "./series";
@@ -132,17 +134,24 @@ export function productName(kind: ModuleKind): string {
 export const RELAY_PRODUCT = "TOWER Relay Module";
 export const NFC_PRODUCT = "TOWER NFC Tag";
 export const GPS_PRODUCT = "TOWER GPS Module";
+export const SENSOR_MODULE_PRODUCT = "TOWER Sensor Module";
+
+/** The Sensor Module's revisions as printed on the board. */
+const SENSOR_MODULE_REVISIONS: Record<SensorModuleRevision, string> = { r1_0: "R1.0", r1_1: "R1.1" };
 
 /**
  * Every module once, by channel and A to Z within a channel (the user,
- * 2026-10-18). The Relay Module, NFC Tag and GPS Module measure nothing, so
- * they are not among the sources and come as arguments.
+ * 2026-10-18). The Relay Module, NFC Tag, GPS Module and Sensor Module
+ * measure nothing (the Sensor Module's terminals are outputs, and an input
+ * that is polled live), so they are not among the sources and come as
+ * arguments.
  */
 export function moduleLines(
   sources: SensorSource[],
   relay: RelayInfo | null,
   nfc: NfcInfo | null = null,
   gps: GpsInfo | null = null,
+  io: SensorModuleInfo | null = null,
 ): ModuleLine[] {
   const out: ModuleLine[] = [];
   for (const s of sources) {
@@ -150,6 +159,10 @@ export function moduleLines(
     if (!out.some((l) => l.channel === line.channel && l.product === line.product)) out.push(line);
   }
   if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
+  if (io) {
+    const revision = SENSOR_MODULE_REVISIONS[io.revision] ?? io.revision;
+    out.push({ channel: io.channel, product: SENSOR_MODULE_PRODUCT, revision });
+  }
   if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
   if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
   return out.sort((a, b) => a.channel - b.channel || a.product.localeCompare(b.product));
@@ -303,5 +316,17 @@ export function gpsSource(device: DeviceState, gps: GpsInfo): Source | null {
     channel: gps.channel,
     address: 0x42,
     part: "SAM-M8Q",
+  };
+}
+
+/** The Sensor Module's expander: a TCA9534A at 0x3E. */
+export function ioSource(device: DeviceState, io: SensorModuleInfo): Source | null {
+  if (device.status !== "ready" && device.status !== "no_module") return null;
+  return {
+    module: SENSOR_MODULE_PRODUCT,
+    backend: device.device.backend,
+    channel: io.channel,
+    address: io.address,
+    part: "TCA9534A",
   };
 }

@@ -49,6 +49,11 @@ fn help_lists_the_commands() {
     ] {
         assert!(out.contains(word), "help lacks {word:?}");
     }
+    // "io" is a part of other words, so the command is found by its text.
+    assert!(
+        out.contains("Show the Sensor Module, or set its outputs"),
+        "help lacks the io command:\n{out}"
+    );
     cli(&d)
         .arg("--version")
         .assert()
@@ -139,6 +144,114 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
     cli(&d).args(["--simulate", "identify"]).assert().success();
 }
 
+/// The value of a labelled line of the detail output ("  VDD   off").
+fn row(out: &str, label: &str) -> String {
+    out.lines()
+        .find_map(|l| l.trim_start().strip_prefix(label).map(str::trim))
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or_else(|| panic!("no {label:?} row in:\n{out}"))
+        .to_string()
+}
+
+fn json(out: &assert_cmd::assert::Assert) -> serde_json::Value {
+    serde_json::from_slice(&out.get_output().stdout).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn io_on_the_simulated_bridge() {
+    let d = data();
+    // The simulated Sensor Module is an R1.1 on channel 0, everything off;
+    // input C is not read unless the setting says so.
+    let shown = cli(&d).args(["--simulate", "io"]).assert().success();
+    let text = String::from_utf8_lossy(&shown.get_output().stdout).to_string();
+    assert!(
+        text.starts_with("TOWER Sensor Module"),
+        "the full product name: {text}"
+    );
+    assert_eq!(row(&text, "TOWER Sensor Module"), "R1.1");
+    assert_eq!(row(&text, "Place"), "I²C channel 0, address 0x3E");
+    assert_eq!(row(&text, "VDD"), "off");
+    assert_eq!(row(&text, "A"), "off");
+    assert_eq!(row(&text, "B"), "off");
+    assert_eq!(row(&text, "C"), "off");
+
+    // `--json` is the API's JSON, with the same snake_case fields.
+    let v = json(
+        &cli(&d)
+            .args(["--simulate", "--json", "io"])
+            .assert()
+            .success(),
+    );
+    assert_eq!(v["channel"], 0);
+    assert_eq!(v["address"], 62);
+    assert_eq!(v["revision"], "r1_1");
+    assert_eq!(v["vdd"], false);
+    assert_eq!(v["a"], "off");
+    assert_eq!(v["b"], "off");
+    assert!(v["c"].is_null());
+    assert_eq!(v["c_status"], "disabled");
+
+    // A change answers with the new state. Every call is a process with a
+    // fresh simulated bridge, so this checks the answer, and that setting one
+    // terminal switches nothing else on; not that changes persist.
+    let a = cli(&d)
+        .args(["--simulate", "io", "a", "4k7"])
+        .assert()
+        .success();
+    let text = String::from_utf8_lossy(&a.get_output().stdout).to_string();
+    assert_eq!(row(&text, "A"), "4.7 kΩ");
+    assert_eq!(row(&text, "B"), "off");
+    let b = cli(&d)
+        .args(["--simulate", "--json", "io", "b", "56r"])
+        .assert()
+        .success();
+    let v = json(&b);
+    assert_eq!(v["b"], "56r");
+    assert_eq!(v["a"], "off");
+    let vdd = cli(&d)
+        .args(["--simulate", "io", "vdd", "true"])
+        .assert()
+        .success();
+    let text = String::from_utf8_lossy(&vdd.get_output().stdout).to_string();
+    assert_eq!(row(&text, "VDD"), "on");
+    let v = json(
+        &cli(&d)
+            .args(["--simulate", "--json", "io", "vdd", "false"])
+            .assert()
+            .success(),
+    );
+    assert_eq!(v["vdd"], false);
+
+    // Values clap does not know are usage errors, before any bridge opens.
+    cli(&d)
+        .args(["--simulate", "io", "a", "5k"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("4k7"));
+    cli(&d)
+        .args(["--simulate", "io", "vdd", "maybe"])
+        .assert()
+        .code(2);
+    cli(&d).args(["--simulate", "io", "b"]).assert().code(2);
+
+    // `status` lists the module next to the relay.
+    cli(&d)
+        .args(["--simulate", "status"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "TOWER Sensor Module R1.1  channel 0  VDD off  A off  B off  C off",
+        ));
+    let v = json(
+        &cli(&d)
+            .args(["--simulate", "--json", "status"])
+            .assert()
+            .success(),
+    );
+    assert_eq!(v["status"]["io"]["revision"], "r1_1");
+    assert_eq!(v["status"]["io"]["a"], "off");
+}
+
 #[test]
 fn watch_prints_ndjson() {
     let d = data();
@@ -147,13 +260,19 @@ fn watch_prints_ndjson() {
         .timeout(Duration::from_secs(60))
         .assert()
         .success();
-    let readings: Vec<serde_json::Value> = String::from_utf8_lossy(&out.get_output().stdout)
+    let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&out.get_output().stdout)
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
-        .filter(|v: &serde_json::Value| v["type"] == "reading")
         .collect();
+    let readings: Vec<&serde_json::Value> =
+        lines.iter().filter(|v| v["type"] == "reading").collect();
     assert_eq!(readings.len(), 2);
     assert!(readings[0]["temperature"].is_number());
+    // The Sensor Module is reported when it is found, like the relay.
+    let io: Vec<&serde_json::Value> = lines.iter().filter(|v| v["type"] == "io").collect();
+    assert!(!io.is_empty(), "no io line in {lines:?}");
+    assert_eq!(io[0]["io"]["revision"], "r1_1");
+    assert_eq!(io[0]["io"]["b"], "off");
 }
 
 #[test]

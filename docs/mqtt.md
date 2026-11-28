@@ -7,7 +7,8 @@ default; turn it on in **Settings → MQTT** or from the tray menu.
 
 Every reading is published as a **retained** QoS 0 message, so a new
 subscriber immediately gets the latest values. Relay commands are accepted on
-`/set` and `/pulse` below the relay topic (see below).
+`/set` and `/pulse` below the relay topic, and commands for the outputs of a
+Sensor Module on `/set` below its topics (see below).
 
 ## Connection
 
@@ -98,6 +99,33 @@ its channel:
 The relay is latching and cannot be read back, so the state is `null` until
 it has been switched. The topic is cleared when the module disappears.
 
+With a TOWER Sensor Module connected, its outputs and input C are published on
+the topics of its I²C channel (the one the module is on, `0` or `1`):
+
+| Topic | Payload | Meaning |
+|---|---|---|
+| `tower/io/0/vdd` | `true` or `false` | The supply on terminal VDD; only for an R1.1, which alone can switch it |
+| `tower/io/0/a` | `off`, `4k7` or `56r` | The pull-up of terminal A: none, 4.7 kΩ or 56 Ω |
+| `tower/io/0/b` | `off`, `4k7` or `56r` | The same for terminal B |
+| `tower/io/0/c` | `true` or `false` | Input C, `true` for logic 1 (high) |
+
+All of them are retained. `c` is published only while *Read input C* is on
+(off by default), the input can be read (an R1.1, with direct USB HID access,
+see [linux.md](linux.md)) and its level has settled (two equal reads, 25 to
+50 ms); otherwise it is cleared, so while the app runs the broker holds no
+level that no longer applies. The state is live only: every change is
+published, nothing is stored, and analog inputs and 1-Wire do not exist here
+(the Bridge Module does not connect them, see
+[hardware.md](hardware.md#tower-sensor-module)). The topics are cleared when
+the module disappears or moves to another channel (`vdd` also when it is
+swapped for an R1.0).
+
+The topics stay on the broker when the app stops, as the relay's do: the
+outputs keep their state (they are not a pulse), while `tower/status` says
+`offline`. The app clears only topics it has published during its run, so a
+retained `c` left by an earlier run is not cleared when this run has input C
+off; clear it by hand with `mosquitto_pub -t tower/io/0/c -r -n`.
+
 With a TOWER GPS Module connected, its position is published as plain
 numbers on the topics of its channel:
 
@@ -114,7 +142,8 @@ keeps its last value. All four topics are cleared when the module disappears.
 
 ## Relay control
 
-Turn on *Allow relay control* in the MQTT settings (off by default). Then:
+Turn on *Allow control of relay and outputs* in the MQTT settings (off by
+default; it covers the Relay Module and the Sensor Module's outputs). Then:
 
 | Topic | Payload | Effect |
 |---|---|---|
@@ -130,6 +159,32 @@ are ignored, so a stored command never fires later (for example after a prefix
 change). Invalid commands, including JSON with unknown fields, are ignored and
 logged.
 
+## Sensor Module control
+
+With the same setting on, the app also subscribes to the Sensor Module's
+command topics (it does not subscribe at all while the setting is off):
+
+| Topic | Payload | Effect |
+|---|---|---|
+| `tower/io/0/vdd/set` | `true` or `false` | Switch the supply on terminal VDD (R1.1 only) |
+| `tower/io/0/a/set` | `off`, `4k7` or `56r` | Choose the pull-up of terminal A; any case |
+| `tower/io/0/b/set` | `off`, `4k7` or `56r` | The same for terminal B |
+
+- There is no `tower/io/0/c/set`: C is an input. A command there is ignored and
+  logged.
+- Use the channel the Sensor Module is on; commands for a channel without one
+  are ignored.
+- Choosing a pull-up replaces the other one of that terminal: a terminal never
+  has both on.
+- Commands published with the retain flag are ignored, as for the relay.
+  Invalid values are ignored and logged.
+- A `vdd` command for an R1.0 (no switch) is ignored with a warning that is
+  logged at most once a minute; other commands of the same burst still run.
+- Commands that arrive together are merged per channel: of several for one
+  output the last wins, and the relay's last command wins, whatever its kind.
+
+The new state is published back on the topics above.
+
 ## Examples
 
 With the broker on `homeassistant.local`:
@@ -139,6 +194,8 @@ mosquitto_sub -h homeassistant.local -t 'tower/#' -v
 mosquitto_sub -h homeassistant.local -t 'tower/temperature/+' -v
 mosquitto_pub -h homeassistant.local -t tower/relay/0/set -m false
 mosquitto_pub -h homeassistant.local -t tower/relay/0/pulse -m 2000
+mosquitto_sub -h homeassistant.local -t 'tower/io/#' -v
+mosquitto_pub -h homeassistant.local -t tower/io/0/a/set -m 56r
 ```
 
 Node-RED: add an *mqtt in* node subscribed to `tower/#`.

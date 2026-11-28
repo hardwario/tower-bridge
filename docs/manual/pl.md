@@ -16,6 +16,7 @@ Potrzebujesz:
 - Opcjonalnie **TOWER Relay Module**, przekaźnika bistabilnego, którym sterujesz z aplikacji.
 - Opcjonalnie **TOWER NFC Tag**, który przekazuje wybrany przez Ciebie adres internetowy telefonowi, który go dotknie.
 - Opcjonalnie **TOWER CO2 Module** (dwutlenek węgla), **TOWER VOC-LP Tag** (lotne związki organiczne) i **TOWER GPS Module** (pozycja).
+- Opcjonalnie **TOWER Sensor Module**, którego przełączanym napięciem zasilania i rezystorami pull-up sterujesz z aplikacji i którego wejście C aplikacja potrafi odczytywać ([Sensor Module](#sensor-module)).
 
 Aplikacja działa na pasku menu (macOS) lub w zasobniku systemowym (Windows, Linux). Mierzy także przy zamkniętym oknie.
 
@@ -43,7 +44,7 @@ Ikona pokazuje bieżącą wartość wielkości wybranej w ustawieniach. Jej menu
 
 ## Pulpit {#dashboard}
 
-Pulpit pokazuje Relay Module, ostatnią wartość każdej wielkości z wykresem, karty TOWER NFC Tag i TOWER GPS Module, gdy są podłączone, oraz TOWER Bridge Module. **Zwiń** na dole panelu bocznego zwija go do ikon; strzałka w tym samym miejscu rozwija go z powrotem. Panel lub linię ma tylko to, co jest teraz podłączone; odczyty modułu odłączonego w międzyczasie pozostają na stronie Dane. **Ostatnia aktualizacja** u góry mówi, kiedy wykonano ostatni pomiar. Obok **Interwał** określa, jak często czujniki wykonują pomiar, od 5 sekund do 3 minut (domyślnie 20 sekund).
+Pulpit pokazuje Relay Module, ostatnią wartość każdej wielkości z wykresem, karty TOWER NFC Tag, TOWER GPS Module i TOWER Sensor Module (Wejścia i wyjścia), gdy są podłączone, oraz TOWER Bridge Module. **Zwiń** na dole panelu bocznego zwija go do ikon; strzałka w tym samym miejscu rozwija go z powrotem. Panel lub linię ma tylko to, co jest teraz podłączone; odczyty modułu odłączonego w międzyczasie pozostają na stronie Dane. **Ostatnia aktualizacja** u góry mówi, kiedy wykonano ostatni pomiar. Obok **Interwał** określa, jak często czujniki wykonują pomiar, od 5 sekund do 3 minut (domyślnie 20 sekund).
 
 ![Pulpit](images/pl/dashboard.webp)
 
@@ -86,6 +87,40 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 - **Impuls TRUE** i **Impuls FALSE** przełączają do danego stanu na czas ustawiony w polu **Czas impulsu** (od 0,5 s do 1 godziny, domyślnie 2 s), a potem z powrotem. Przycisk wypełnia się w trakcie impulsu. Ponowne kliknięcie kończy impuls wcześniej.
 
 ![Impuls do stanu TRUE](diagrams/relay-pulse.svg)
+
+### Sensor Module {#sensor-module}
+
+![Karta Wejścia i wyjścia](images/pl/io.webp)
+
+Karta **Wejścia i wyjścia** pojawia się, gdy podłączony jest TOWER Sensor Module. Aplikacja sama rozpoznaje jego rewizję (R1.0 lub R1.1) i używa pierwszego Sensor Module, jaki znajdzie. Przez Bridge Module sięga do trzech rzeczy:
+
+- **VDD** włącza i wyłącza napięcie zasilania na zacisku 3, na przykład dla czujnika podłączonego do modułu. Ten przełącznik ma tylko rewizja R1.1.
+- **A** i **B** wybierają dla swojego zacisku rezystor pull-up: **Wyłączone**, 4,7 kΩ lub 56 Ω. Na jednym zacisku nigdy nie są włączone oba rezystory naraz, więc wybór jednego wyłącza drugi.
+- **C** pokazuje poziom na zacisku C, **Wysoki** lub **Niski**, gdy włączone jest **Odczytuj wejście C** (zobacz Wejście C poniżej).
+
+Pokazywany jest tylko bieżący stan: nie jest zapisywany w historii i nie ma wykresu. Stan podają także [MQTT](#mqtt), [API](#api) i [wiersz poleceń](#cli); przez nie można również ustawiać wyjścia. Wyjścia są statyczne, to nie impulsy jak w przekaźniku, dlatego po zamknięciu aplikacji zostają w ustawionym stanie.
+
+**Co nie działa.** Zacisków A i B nie da się odczytać przez Bridge Module, ani jako wejść cyfrowych, ani analogowych, a 1-Wire nie jest dostępne: A i B są wyprowadzone na piny P4 i P5 złącza modułu, a Bridge Module tych dwóch pinów nie łączy. Przetworniki wejść analogowych i 1-Wire są w Core Module, więc odczyt zacisków A i B, wartości analogowe i 1-Wire wymagają Core Module zamiast Bridge Module. Karta mówi o tym w uwadze, która jest widoczna zawsze.
+
+**Zaciski.** W rewizji R1.1 zaciski mają takie znaczenie:
+
+| Zacisk | Sygnał | Uwagi |
+|---|---|---|
+| 1 | A | Aplikacja przełącza jego pull-up. |
+| 2 | GND | Masa. |
+| 3 | VDD | Napięcie zasilania, włączone tylko wtedy, gdy włączone jest **VDD**. |
+| 4 | GND lub C | Przy dostawie masa; wejście C po zmianie opisanej poniżej. |
+| 5 | B | Tak samo jak A. |
+
+Rewizja R1.0 ma zaciski A, GND, GND i B: nie ma przełączanego VDD ani zacisku C.
+
+**Wejście C.** Zacisk 4 jest przy dostawie masą, bo łączy go z masą rezystor R20 (0 Ω). Aby używać go jako zacisku C, usuń R20 i zamiast niego zamontuj jako R21 rezystor 0 Ω. Wtedy:
+
+- Zacisk C potrzebuje pull-upu (albo źródła, które wymusza na linii poziom wysoki i niski). Pin Bridge Module nie ma własnego pull-upu ani pull-downu, więc niepodłączona linia pokazuje przypadkowe poziomy. Dlatego **Odczytuj wejście C** jest domyślnie wyłączone; włączaj je tylko wtedy, gdy zacisk C jest podłączony.
+- Aplikacja musi sięgać do Bridge Module bezpośrednio przez USB HID. W Linuksie sterownik jądra hid_ft260 nie może przejąć Bridge Module; jak to zrobić, opisuje plik docs/linux.md w kodzie źródłowym; jeśli sterownik mimo to przejmie Bridge Module, karta o tym informuje (zobacz [Rozwiązywanie problemów](#troubleshooting)). Wyjścia działają tak czy inaczej.
+- Aplikacja sprawdza wejście co 25 ms, więc zmiana pojawia się 25 do 50 ms po zboczu, a impuls krótszy niż około 50 ms może zostać pominięty. Podczas przełączania cewki przekaźnika (około jednej trzeciej sekundy), wyszukiwania modułów (raz na minutę, albo co 2 sekundy, dopóki nie jest podłączony żaden czujnik, i po **Wyszukaj ponownie**), zapisu NFC Tagu i krótkich fragmentów każdego pomiaru wejście nie jest sprawdzane; impuls, który w całości wypada w takiej przerwie, także zostaje pominięty.
+
+**Ostrzeżenie.** Pull-up 56 Ω na zacisku zwartym do masy lub trzymanym w stanie niskim przez styk albo wyjście pobiera przez przełącznik modułu z zasilania Bridge Module około 59 mA, dopóki to trwa. Używaj 56 Ω tylko tam, gdzie potrzebny jest mocny pull-up, a linia nie jest długo trzymana nisko; w przeciwnym razie wybierz 4,7 kΩ.
 
 ### CO₂ i VOC {#air}
 
@@ -146,13 +181,15 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 MQTT jest domyślnie wyłączone. Po włączeniu aplikacja publikuje każdy odczyt w Twoim własnym brokerze MQTT, na przykład Mosquitto lub brokerze w Home Assistant; sama nie uruchamia brokera. Wpisz **Adres brokera**, a w razie potrzeby port, TLS i logowanie. Zmiany obowiązują od razu, a aplikacja sama łączy się ponownie, gdy broker zniknie. Stan pod przełącznikiem mówi, czy jest połączona.
 
-Każdy odczyt jest publikowany jako wiadomość retained pod prefiksem tematów (domyślnie `tower`) z kanałem I²C na końcu: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` i `tower/altitude/0`. Czujniki na kanale 1 publikują na `tower/temperature/1` i tak dalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb), a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` i `/satellites`. Stan przekaźnika jest publikowany na `tower/relay/0` (kanał Relay Module) jako `true`, `false` lub `null`, dopóki jest nieznany. `tower/status` mówi `online`, dopóki aplikacja publikuje, i `offline`, gdy przestanie. Każdy czujnik publikuje też poziom niżej, pod nazwą układu i adresu, na przykład `tower/humidity/0/sht20-40` dla Humidity Tag obok Climate Module; `tower/humidity/0` nadal podaje wartość Climate Module.
+Każdy odczyt jest publikowany jako wiadomość retained pod prefiksem tematów (domyślnie `tower`) z kanałem I²C na końcu: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` i `tower/altitude/0`. Czujniki na kanale 1 publikują na `tower/temperature/1` i tak dalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb), a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` i `/satellites`. Stan przekaźnika jest publikowany na `tower/relay/0` (kanał Relay Module) jako `true`, `false` lub `null`, dopóki jest nieznany. TOWER Sensor Module publikuje na `tower/io/0/vdd` (`true` lub `false`, tylko R1.1), `tower/io/0/a` i `tower/io/0/b` (`off`, `4k7` lub `56r`) oraz, dopóki włączone jest **Odczytuj wejście C** i wejście działa, na `tower/io/0/c` (`true` dla poziomu wysokiego, `false` dla niskiego); liczba to kanał I²C modułu. `tower/status` mówi `online`, dopóki aplikacja publikuje, i `offline`, gdy przestanie. Każdy czujnik publikuje też poziom niżej, pod nazwą układu i adresu, na przykład `tower/humidity/0/sht20-40` dla Humidity Tag obok Climate Module; `tower/humidity/0` nadal podaje wartość Climate Module.
 
-Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `true` lub `false` na `tower/relay/0/set` i impuls na `tower/relay/0/pulse`.
+Po włączeniu **Zezwalaj na sterowanie przekaźnikiem i wyjściami** przekaźnik przyjmuje `true` lub `false` na `tower/relay/0/set` i impuls na `tower/relay/0/pulse`, a Sensor Module przyjmuje `true` lub `false` na `tower/io/0/vdd/set` oraz `off`, `4k7` lub `56r` na `tower/io/0/a/set` i `tower/io/0/b/set`.
 
 ### API i MCP {#api}
 
-Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
+Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika, ustawianie wyjść Sensor Module lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
+
+Sensor Module jest pod adresem `/api/v1/io`: `GET` odczytuje jego stan, a `PUT` ustawia `vdd`, `a` i `b`. Serwer MCP podaje go w `get_device_status`, a wyjścia ustawia narzędziem `set_io`; w metrykach Prometheus są to `tower_bridge_io_vdd`, `tower_bridge_io_pull_up` i `tower_bridge_io_input`.
 
 ### Aktualizacje {#updates}
 
@@ -172,11 +209,13 @@ Sekcja O aplikacji na końcu ustawień pokazuje wersję, wynik ostatniego sprawd
 
 `tower-bridge-cli` to wersja tej aplikacji bez okna, do terminala lub na komputer bez środowiska graficznego, na przykład Raspberry Pi obok Bridge Module. Korzysta z tych samych ustawień i historii co ta aplikacja:
 
-- samo `tower-bridge-cli` otwiera pulpit w terminalu: wartości z wykresami, przekaźnik, GPS, NFC, alarmy i dziennik;
-- `status`, `watch`, `relay`, `gps`, `nfc` i `export` wypisują to, co pokazuje aplikacja, jako tekst albo jako JSON dla skryptów;
+- samo `tower-bridge-cli` otwiera pulpit w terminalu: wartości z wykresami, przekaźnik, GPS, NFC, wejścia i wyjścia, dopóki podłączony jest Sensor Module, alarmy i dziennik;
+- `status`, `watch`, `relay`, `io`, `gps`, `nfc` i `export` wypisują to, co pokazuje aplikacja, jako tekst albo jako JSON dla skryptów;
 - `tower-bridge-cli run` robi to samo co ta aplikacja, tylko bez okna: zapisuje historię, pilnuje limitów alarmów, publikuje do MQTT i udostępnia [API](#api).
 
-Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jeden program. Gdy działa ta aplikacja, polecenia przechodzą przez jej serwer API, więc włącz go w części [API i MCP](#api); przełączanie przekaźnika z wiersza poleceń wymaga **Zezwalaj na zmiany**. Pełny opis jest w pliku docs/cli.md w kodzie źródłowym.
+`tower-bridge-cli io` pokazuje stan Sensor Module. `io vdd true` i `io vdd false` przełączają VDD; `io a` i `io b` przyjmują `off`, `4k7` lub `56r` i wybierają pull-up.
+
+Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jeden program. Gdy działa ta aplikacja, polecenia przechodzą przez jej serwer API, więc włącz go w części [API i MCP](#api); przełączanie przekaźnika i wyjść z wiersza poleceń wymaga **Zezwalaj na zmiany**; `watch` i pulpit pytają aplikację tylko raz na sekundę, więc krótki impuls na wejściu C może im umknąć. Pełny opis jest w pliku docs/cli.md w kodzie źródłowym.
 
 ## Rozwiązywanie problemów {#troubleshooting}
 
@@ -186,6 +225,7 @@ Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jed
 - **Nie znaleziono czujników:** sprawdź, czy moduły i tagi są dobrze osadzone, i naciśnij **Wyszukaj ponownie**. Pozostaw kanały I²C na „Automatycznie” lub ustaw kanał, do którego są podłączone.
 - **Dwa urządzenia pod jednym adresem I²C:** Lux Meter Tag lub Barometer Tag na tym samym kanale co Climate Module używa tego samego adresu co czujnik modułu i oba podają zniekształcone wartości. Przełóż tag na drugi kanał. Humidity Tag i Temperature Tag mogą zostać obok Climate Module R2.
 - **Stan przekaźnika nieznany:** przełącz przekaźnik raz przyciskiem Aktywuj TRUE lub Aktywuj FALSE.
+- **Wejście C nie pokazuje poziomu (Linux):** uwaga pod **Odczytuj wejście C** brzmi „Wejście C wymaga bezpośredniego dostępu do Bridge Module przez USB HID (w Linuksie bez sterownika hid_ft260).” Sterownik jądra hid_ft260 zajmuje Bridge Module i aplikacja nie może przez niego odczytać wejścia. Wyładuj sterownik teraz poleceniem `sudo modprobe -r hid_ft260` i zablokuj jego ładowanie, aby nie został załadowany ponownie (opis w docs/linux.md w kodzie źródłowym), a potem podłącz Bridge Module ponownie; wyjścia działają w międzyczasie.
 - **Brak powiadomień:** zezwól na powiadomienia dla TOWER Bridge w ustawieniach systemu i użyj **Wyślij** przy pozycji Powiadomienie testowe.
 
 ## O aplikacji {#about}

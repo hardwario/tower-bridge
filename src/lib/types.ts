@@ -122,7 +122,10 @@ export interface MqttSettings {
   password: string;
   client_id: string;
   topic_prefix: string;
-  /** Accept relay commands on <prefix>/relay/<channel>/set and .../pulse. */
+  /**
+   * Accept relay commands on <prefix>/relay/<channel>/set and .../pulse, and
+   * Sensor Module output commands on <prefix>/io/<channel>/<vdd|a|b>/set.
+   */
   allow_control: boolean;
 }
 
@@ -158,6 +161,12 @@ export interface ApiSettings {
   token: string;
 }
 
+/** TOWER Sensor Module options. */
+export interface IoSettings {
+  /** Poll terminal C (the FT260's GPIOE) for its level. Off by default: an unwired C floats. */
+  read_input_c: boolean;
+}
+
 export interface Settings {
   version: number;
   theme: ThemePref;
@@ -181,6 +190,7 @@ export interface Settings {
   mqtt: MqttSettings;
   api: ApiSettings;
   relay: RelaySettings;
+  io: IoSettings;
   charts: Record<Metric, ChartStyle>;
 }
 
@@ -278,6 +288,36 @@ export interface RelayInfo {
   pulse_until: number | null;
 }
 
+/** The pull-up resistor switched onto a Sensor Module terminal (A or B); at most one at a time. */
+export type Pull = "off" | "4k7" | "56r";
+
+/** Why terminal C shows a level or not. */
+export type InputStatus = "disabled" | "not_available" | "unsupported" | "ok";
+
+/** R1.0 has no VDD switch and no terminal C. */
+export type SensorModuleRevision = "r1_0" | "r1_1";
+
+/** Detected TOWER Sensor Module (TCA9534A at 0x3E); the outputs it has behind the Bridge Module. */
+export interface SensorModuleInfo {
+  channel: number;
+  address: number;
+  revision: SensorModuleRevision;
+  /** Switched supply on the terminal block; null on R1.0, which cannot switch it. */
+  vdd: boolean | null;
+  a: Pull;
+  b: Pull;
+  /** Level of terminal C (true is high); null unless `c_status` is "ok". */
+  c: boolean | null;
+  c_status: InputStatus;
+}
+
+/** A partial change of the outputs; at least one field. */
+export interface IoChange {
+  vdd?: boolean;
+  a?: Pull;
+  b?: Pull;
+}
+
 /** What the GPS Module knows. */
 export interface GpsInfo {
   channel: number;
@@ -321,6 +361,7 @@ export interface UpdateState {
 export interface Snapshot {
   device: DeviceState;
   relay: RelayInfo | null;
+  io: SensorModuleInfo | null;
   nfc: NfcInfo | null;
   gps: GpsInfo | null;
   /** The latest reading of each I²C channel and of each further sensor, in channel order. */

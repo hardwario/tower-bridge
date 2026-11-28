@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { i18n } from "./i18n/index.svelte";
 import {
   describeModules,
+  ioSource,
   lineLabel,
   lineLabels,
   lineName,
@@ -11,9 +12,10 @@ import {
   modulesByChannel,
   relaySource,
   rememberSources,
+  SENSOR_MODULE_PRODUCT,
   sourceText,
 } from "./source";
-import type { DeviceState, History } from "./types";
+import type { DeviceState, History, SensorModuleInfo } from "./types";
 
 const ready: DeviceState = {
   status: "ready",
@@ -48,6 +50,17 @@ const ready: DeviceState = {
     },
   ],
 };
+
+const sensorModule = (revision: SensorModuleInfo["revision"] = "r1_1", channel = 0): SensorModuleInfo => ({
+  channel,
+  address: 0x3e,
+  revision,
+  vdd: revision === "r1_1" ? false : null,
+  a: "off",
+  b: "off",
+  c: null,
+  c_status: revision === "r1_1" ? "disabled" : "not_available",
+});
 
 describe("data source", () => {
   it("reads from the module over the bus and channel to the address", () => {
@@ -297,5 +310,47 @@ describe("data source", () => {
     expect(relaySource(ready, relay(0x3b))?.part).toBe("TCA9534A");
     expect(relaySource(ready, relay(0x23))?.part).toBe("TCA9534");
     expect(relaySource({ status: "searching" }, relay(0x3b))).toBeNull();
+  });
+
+  it("lists the Sensor Module by its product name and revision, A to Z within its channel", () => {
+    const sources = ready.status === "ready" ? ready.sources : [];
+    const relay = { channel: 0, address: 0x3b, state: null, pulse_until: null };
+    expect(SENSOR_MODULE_PRODUCT).toBe("TOWER Sensor Module");
+    expect(moduleLines(sources, relay, null, null, sensorModule("r1_1"))).toEqual([
+      { channel: 0, product: "TOWER Climate Module", revision: "R1" },
+      { channel: 0, product: "TOWER Relay Module", revision: null },
+      { channel: 0, product: "TOWER Sensor Module", revision: "R1.1" },
+      { channel: 1, product: "TOWER Humidity Tag", revision: null },
+      { channel: 1, product: "TOWER Lux Meter Tag", revision: null },
+    ]);
+    // Alone on its channel; the older revision keeps its own label.
+    expect(moduleLines([], null, null, null, sensorModule("r1_0", 1))).toEqual([
+      { channel: 1, product: "TOWER Sensor Module", revision: "R1.0" },
+    ]);
+    // Without one (the default): nothing added.
+    expect(moduleLines(sources, relay)).toHaveLength(4);
+    expect(moduleLines(sources, relay, null, null, null)).toHaveLength(4);
+  });
+
+  it("names the Sensor Module's expander and address", () => {
+    i18n.set("en");
+    const io = sensorModule("r1_1", 1);
+    expect(ioSource(ready, io)).toEqual({
+      module: "TOWER Sensor Module",
+      backend: "hid",
+      channel: 1,
+      address: 0x3e,
+      part: "TCA9534A",
+    });
+    expect(sourceText(ioSource(ready, io)!)).toBe(
+      "TOWER Sensor Module · I²C (chip FT260) → channel 1 → address 0x3E (chip TCA9534A)",
+    );
+    // Known before any sensor was found, not while there is no bridge.
+    const noModule: DeviceState = {
+      status: "no_module",
+      device: { backend: "hid", serial: "SN", path: "p", chip: null, bridges_connected: 1 },
+    };
+    expect(ioSource(noModule, io)?.part).toBe("TCA9534A");
+    expect(ioSource({ status: "searching" }, io)).toBeNull();
   });
 });

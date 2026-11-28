@@ -4,8 +4,9 @@ TOWER Bridge talks to the HARDWARIO **TOWER Bridge Module** over USB HID and
 reads the sensors of the **TOWER Climate Module**, the TOWER sensor tags
 (Humidity, Temperature, Lux Meter and Barometer Tag), the **TOWER CO2 Module**
 and the VOC-LP Tag over I2C, on both channels of the bridge's I2C switch. It
-also switches the **TOWER Relay Module**, reads the **TOWER GPS Module** and
-writes the **TOWER NFC Tag**. The protocol was
+also switches the **TOWER Relay Module**, reads the **TOWER GPS Module**,
+writes the **TOWER NFC Tag** and sets the outputs of the **TOWER Sensor
+Module** (and reads its input C). The protocol was
 ported from [hardwario/enmon](https://github.com/hardwario/enmon) (MIT) and the
 Climate Module layout from
 [hardwario/twr-sdk](https://github.com/hardwario/twr-sdk)
@@ -20,6 +21,8 @@ Climate Module layout from
 | I2C clock | 100 kHz |
 | LED | GPIOH, active high |
 | I2C switch | address `0x70`, write `0x01` = channel 0, `0x02` = channel 1 |
+| Module connector P4, P5 | not connected (Bridge Module R1.1): a Sensor Module's terminals A and B, and 1-Wire, cannot be reached |
+| Module connector P7 (CTS1) | through R7 (0 Ω) to FT260 pin 9, DIO2, which is GPIOE while the UART is off; a Sensor Module's input C. No interrupt, and no internal pull-up or pull-down (FTDI AN_184: tri-state), so an open line floats |
 
 All outgoing reports are 64 bytes, zero padded, report ID in byte 0 (Windows
 requires the full length; macOS and Linux accept it).
@@ -36,6 +39,14 @@ requires the full length; macOS and Linux accept it).
 | I2C reset | feature set `A1 20` |
 | 100 kHz | feature set `A1 22 64 00` |
 | LED | feature set `B0 00 00 80 80` (on) / `B0 00 00 00 80` (off) |
+
+The GPIO report (`B0`, feature get and set) is `[B0, GPIO0-5 value, GPIO0-5
+direction, GPIOA-H value, GPIOA-H direction]`, direction 1 meaning output.
+GPIOH is bit 7 (`0x80`), the LED; GPIOE is bit 4 (`0x10`), module connector
+pin P7. The LED write sets the direction `0x80`, so GPIOE stays an input. The
+app reads GPIOE from the value byte of a 5-byte report and takes a shorter one
+for an error, not for a low pin. The UART step above (`A1 03 00`) is what turns
+DIO2 into GPIOE.
 
 ### Transfers
 
@@ -425,6 +436,124 @@ receiver acknowledges within about a second but leaves NAV-PVT polls
 unanswered for 10 s to more than 2 minutes (seen on a real module indoors), so
 the module is shown as searching from the acknowledgement on.
 
+## TOWER Sensor Module
+
+A TCA9534A at `0x3E` (A2 and A1 high, A0 low; schematic rev 1.1, twr-sdk
+`twr_module_sensor.c`). No other TOWER module uses that address: the Relay
+Module answers at `0x3B`, `0x3F`, `0x23` or `0x27`, the CO2 Module at `0x38`
+and the GPS Module at `0x21`. The app looks on both switch channels on
+connect and on *Rescan*; while no module has been found it looks again every
+minute when sensors are measured and on every 2 s retry when none are (as for
+the relay; only the NFC Tag, GPS Module and check probes run once a minute
+then), and it checks a module it has found every minute. It supports one
+module: the first found
+(channel 0 before channel 1) is used and a second is left alone; input C is
+the single pin P7 of the whole bridge, so it could not tell two modules
+apart anyway.
+
+| Pin | Function (R1.1) |
+|---|---|
+| P0 | joined to P1 by R22 (10 kΩ); the app drives it to tell the revisions apart |
+| P1 | follows P0 through R22; the only pin the app configures as an input |
+| P2 | not connected |
+| P3 | VDD_EN: the supply on terminal 3 |
+| P4 | 56 Ω pull-up on terminal A |
+| P5 | 4.7 kΩ pull-up on terminal A |
+| P6 | 4.7 kΩ pull-up on terminal B |
+| P7 | 56 Ω pull-up on terminal B |
+
+P3 to P7 each switch a P-MOSFET, so a pin is **on when it is low** and the
+output register `0xFF` (register `0x01`) is everything off. The app writes the
+configuration register (`0x03`) as `0x02`: P1 an input, every other pin an
+output. A terminal never has both its pull-ups on, since the app writes one pin
+per terminal. After power-up the configuration register reads `0xFF` (all
+inputs).
+
+| Terminal | R1.1 | Module connector |
+|---|---|---|
+| 1 | A | P4 |
+| 2 | GND | |
+| 3 | VDD (switched by P3) | |
+| 4 | GND as delivered (R20 = 0 Ω), or C (R20 removed, R21 = 0 Ω) | P7 |
+| 5 | B | P5 |
+
+The R1.0 has no switched VDD and no terminal C, and no R22 between P0 and P1;
+its terminals are A, GND, GND and B.
+
+### Detection and the outputs after a restart
+
+1. Select the channel, then read the configuration register. Nothing is
+   written to `0x3E` before it answers, since another device might sit there.
+2. A module whose configuration is already `0x02` was set up by an earlier run
+   and has kept its outputs while it stayed powered: the app reads the output
+   register and takes the state over without switching anything, as the Relay
+   Module's state is taken from its LED pins. Any other value (`0xFF` after
+   power-up) gets the output register `0xFF` and then the configuration `0x02`.
+3. Revision test: drive P0 low and then high, reading P1 each time. On an R1.1
+   P1 follows P0 through R22; on an R1.0 it does not. P1 must already be an
+   input then (hence `0x02` before the test, not `0x00`): a pin that is an
+   output reads back its own level, so every module would look like an R1.0.
+   The test ends with P0 high and the configuration `0x02`.
+
+Every change writes the output register and then the configuration register
+again, in case the module lost its power meanwhile. The once-a-minute check
+reads the configuration: a value other than `0x02` means the module lost its
+power or was replaced, and it is set up again with every output off (a warning
+in the log). One that no longer answers is forgotten. A module taken over with
+both pull-ups of one terminal on (only another program writes that) shows as
+56 Ω until the next change. `tower-bridge-cli toolbox i2c-read 0x3e 0x03
+--len 1` shows the configuration register.
+
+The outputs are static, not a pulse like the relay's: they stay as they are
+when the app quits, and are taken over at the next start. The retained `io`
+topics stay on the broker too, as the relay's do. The state is live only:
+nothing is written to the history, and there is no chart.
+
+### What works through the Bridge Module
+
+| Function | Through the Bridge Module |
+|---|---|
+| VDD switch (R1.1 only), pull-ups on A and B | works: they are expander outputs over I²C |
+| Input C (R1.1, R21 fitted) | works with direct USB HID access, as GPIOE (see below) |
+| Reading A and B, digital or analog | does not work: they are on module connector pins P4 and P5, which the Bridge Module leaves unconnected |
+| 1-Wire (twr-sdk puts it on P5) | does not work, for the same reason |
+
+The analog inputs and 1-Wire need a Core Module. The dashboard card and the MCP
+tool say so.
+
+### Input C
+
+Terminal C is the module connector's P7, which the bridge wires through R7 to
+GPIOE (see the Bridge Module table). The app reads it by polling, since the pin
+has no interrupt: the GPIO report every 25 ms, the same slice in which relay
+commands are served. A level counts once two reads in a row agree, so a change
+shows 25 to 50 ms after the edge and a pulse shorter than about 50 ms can be
+missed. Reading pauses while the relay coil switches (about 320 ms), during
+module detection, NFC Tag writes and short parts of a measurement cycle.
+
+- It is **off by default** (`io.read_input_c`, *Inputs and outputs* card): the
+  pin has no pull resistor and terminal 4 is ground as delivered, so an open
+  or unwired input floats and would report noise. Turn it on only with R21
+  fitted and a pull-up (or a source that drives both levels) on terminal C.
+- It needs direct USB HID access. The Linux driver `hid_ft260` (kernel 5.13 and
+  newer) creates no hidraw node and has no GPIO support, so with the i2c-dev
+  backend the pin cannot be read: `c_status` is `unsupported` and the outputs
+  keep working. See [linux.md](linux.md).
+- On an R1.0 there is no terminal C (`c_status` `not_available`).
+- Input C is not an alert source and is not stored.
+
+### Cautions
+
+- A 56 Ω pull-up on a terminal that is shorted to ground, or held low by a
+  contact or an output, passes about 59 mA (3.3 V across 56 Ω) through the
+  switching MOSFET and from the Bridge Module's supply (the Bridge Module
+  schematic notes give its regulator as 300 mA; not verified here). Use 56 Ω only where a stiff pull-up is needed and the line is not
+  held low for long; 4.7 kΩ draws 0.7 mA.
+- If something else answers at `0x3E`, the app takes it for a Sensor Module
+  (no twr-sdk module uses the address, but a device of your own might) and
+  writes its registers `0x01` and `0x03`. There is no setting to leave the
+  address out.
+
 ## Diagnostics CLI
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app
@@ -445,6 +574,7 @@ cargo run -p tower-bridge-cli -- toolbox gps               # find the TOWER GPS 
 cargo run -p tower-bridge-cli -- toolbox i2c-read 0x38 0x03 --len 1   # write a register, STOP, read
 cargo run -p tower-bridge-cli -- toolbox --channel 1 i2c-write 0x38 0x03 0xff   # write bytes (channel 0 by default)
 cargo run -p tower-bridge-cli -- relay true                # the Relay Module, through the service (see cli.md)
+cargo run -p tower-bridge-cli -- io a 56r                  # the Sensor Module's pull-up on terminal A, through the service
 cargo run -p tower-bridge-cli -- nfc write hardwario.com   # a URL on the TOWER NFC Tag
 ```
 

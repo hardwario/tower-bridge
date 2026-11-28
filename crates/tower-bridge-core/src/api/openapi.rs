@@ -53,6 +53,36 @@ pub fn document(info: &ApiInfo) -> Value {
                         "pulse_until": { "type": ["integer", "null"], "description": "End of a running pulse (Unix ms)" }
                     }
                 },
+                "Io": {
+                    "type": "object",
+                    "description": "The TOWER Sensor Module. Through the Bridge Module only its outputs and terminal C work: \
+    the analog inputs, 1-Wire and reading terminals A and B need a Core Module.",
+                    "properties": {
+                        "channel": { "type": "integer", "description": "I2C switch channel" },
+                        "address": { "type": "integer", "description": "I2C address of the expander (0x3E)" },
+                        "revision": { "type": "string", "enum": ["r1_0", "r1_1"] },
+                        "vdd": { "type": ["boolean", "null"],
+                            "description": "Supply on terminal VDD; null on R1.0, which cannot switch it." },
+                        "a": { "$ref": "#/components/schemas/PullUp", "description": "Pull-up on terminal A" },
+                        "b": { "$ref": "#/components/schemas/PullUp", "description": "Pull-up on terminal B" },
+                        "c": { "type": ["boolean", "null"],
+                            "description": "Input C: true high, false low; null unless c_status is ok." },
+                        "c_status": { "type": "string", "enum": ["disabled", "not_available", "unsupported", "ok"],
+                            "description": "disabled: the setting Read input C is off; not_available: R1.0 has no terminal C; \
+    unsupported: the backend cannot read the bridge's GPIO (Linux with the hid_ft260 driver); ok" }
+                    }
+                },
+                "PullUp": { "type": "string", "enum": ["off", "4k7", "56r"],
+                    "description": "Off, 4.7 kOhm or 56 Ohm; never both on one terminal." },
+                "IoChange": {
+                    "type": "object", "minProperties": 1, "additionalProperties": false,
+                    "description": "The outputs to change; those left out stay as they are.",
+                    "properties": {
+                        "vdd": { "type": "boolean", "description": "Only on R1.1 (409 no_vdd_switch on R1.0)." },
+                        "a": { "$ref": "#/components/schemas/PullUp" },
+                        "b": { "$ref": "#/components/schemas/PullUp" }
+                    }
+                },
                 "Reading": {
                     "type": "object",
                     "properties": {
@@ -99,7 +129,7 @@ pub fn document(info: &ApiInfo) -> Value {
             "/api/v1/openapi.json": { "get": { "summary": "This document", "responses": guarded(json!({ "200": { "description": "OpenAPI 3.1" } })) } },
             "/api/v1/status": { "get": {
                 "summary": "App and device status: version, device state with the module, sensor and address behind each value, \
-    the relay, the NFC Tag, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
+    the relay, the NFC Tag, the Sensor Module (io, null when none), the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
     (sample_interval_ms), last reading time, active alerts, whether MCP and changes are on",
                 "responses": guarded(json!({ "200": { "description": "Status" } })) } },
             "/api/v1/readings/latest": { "get": {
@@ -173,6 +203,19 @@ pub fn document(info: &ApiInfo) -> Value {
                         "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
                         "409": { "description": "The tag is not NDEF formatted (code not_formatted); format it with a phone app first", "content": error["content"].clone() },
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
+                        "503": unavailable.clone() })) }
+            },
+            "/api/v1/io": {
+                "get": { "summary": "TOWER Sensor Module: outputs VDD, A and B, and input C (live; not stored)",
+                    "responses": guarded(json!({ "200": { "description": "Sensor Module", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Io" } } } },
+                        "404": { "description": "No Sensor Module connected (code no_sensor_module)", "content": error["content"].clone() } })) },
+                "put": { "summary": "Switch the supply on terminal VDD (R1.1) and the pull-ups of terminals A and B; \
+    what is left out stays", "description": control,
+                    "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IoChange" } } } },
+                    "responses": guarded(json!({ "200": { "description": "New state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Io" } } } },
+                        "400": { "description": "Empty body, unknown field (also c: an input) or invalid value (code bad_request)", "content": error["content"].clone() },
+                        "404": { "description": "No Sensor Module connected (code no_sensor_module)", "content": error["content"].clone() },
+                        "409": { "description": "VDD on a Sensor Module R1.0, which has no switch (code no_vdd_switch)", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
             "/api/v1/relay": {

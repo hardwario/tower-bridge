@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 use serde::Serialize;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::bus::discovery::{BackendPref, Discovery, OpenError};
 use crate::bus::{BusError, Clock, I2cBus, SystemClock};
@@ -19,6 +19,7 @@ use crate::gps::{GpsInfo, GpsModule};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
+use crate::sensor_module::{Check, IoChange, Revision, SensorModule, SensorModuleInfo};
 
 pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
 pub const NO_MODULE_RETRY: Duration = Duration::from_secs(2);
@@ -51,6 +52,10 @@ pub enum AcqError {
     NoRelay,
     #[error("TOWER NFC Tag not found")]
     NoNfc,
+    #[error("Sensor Module not found")]
+    NoSensorModule,
+    #[error("Sensor Module R1.0 cannot switch VDD")]
+    NoVddSwitch,
     #[error("{0}")]
     Nfc(String),
     #[error("{0}")]
@@ -93,6 +98,12 @@ pub enum AcqCommand {
     /// Write a URL to the NFC Tag (between measurements); replies with what
     /// the tag holds afterwards.
     WriteNfcUrl(String, Option<Reply<NfcInfo>>),
+    /// Switch outputs of the Sensor Module, at once like the relay; what
+    /// the change leaves out stays, and an empty one only asks. Replies
+    /// with its new state.
+    SetIo(IoChange, Option<Reply<SensorModuleInfo>>),
+    /// Read the Sensor Module's input C or not.
+    SetReadInputC(bool),
     Shutdown,
 }
 
@@ -102,6 +113,10 @@ impl AcqCommand {
             self,
             AcqCommand::SetRelay(..) | AcqCommand::PulseRelay { .. }
         )
+    }
+
+    fn is_io(&self) -> bool {
+        matches!(self, AcqCommand::SetIo(..))
     }
 
     fn take_relay_reply(&mut self) -> Option<Reply<RelayInfo>> {
@@ -126,6 +141,8 @@ pub enum AcqEvent {
     Nfc(Option<NfcInfo>),
     /// GPS Module found, its position or fix changed, or gone (`None`).
     Gps(Option<GpsInfo>),
+    /// Sensor Module found, its outputs or input C changed, or gone (`None`).
+    Io(Option<SensorModuleInfo>),
 }
 
 #[derive(Clone, Debug)]
@@ -136,6 +153,9 @@ pub struct AcqConfig {
     /// Where sensors keep state between runs (the LP8 sensor state, the
     /// SGPC3 baseline); none keeps nothing.
     pub state_dir: Option<std::path::PathBuf>,
+    /// Read the Sensor Module's input C: off by default, since the terminal
+    /// is unconnected (and floats) unless the module was reworked for it.
+    pub read_input_c: bool,
 }
 
 impl Default for AcqConfig {
@@ -145,6 +165,7 @@ impl Default for AcqConfig {
             channel: ChannelMode::Auto,
             climate_r1: [ClimateR1::Auto; 2],
             state_dir: None,
+            read_input_c: false,
         }
     }
 }
@@ -264,6 +285,7 @@ fn supervise(
         last_relay: None,
         last_nfc: None,
         last_gps: None,
+        last_io: None,
         gps_rejected_until: [None; 2],
         pulse: None,
         deferred: VecDeque::new(),
@@ -342,6 +364,7 @@ struct Session<'a> {
     relay: &'a mut Option<RelayModule>,
     nfc: &'a mut Option<NfcTag>,
     gps: &'a mut Option<GpsModule>,
+    io: &'a mut Option<SensorModule>,
     /// Waiting for the next measurement tick (a new interval re-aligns it).
     ticking: bool,
 }
@@ -355,6 +378,7 @@ struct Worker {
     last_relay: Option<RelayInfo>,
     last_nfc: Option<NfcInfo>,
     last_gps: Option<GpsInfo>,
+    last_io: Option<SensorModuleInfo>,
     /// Per channel, the clock time until which no GPS Module is looked for
     /// there (something else answered at its expander address).
     gps_rejected_until: [Option<Duration>; 2],
@@ -443,6 +467,13 @@ impl Worker {
         }
     }
 
+    fn emit_io(&mut self, io: Option<SensorModuleInfo>) {
+        if self.last_io != io {
+            self.last_io = io.clone();
+            let _ = self.events.send(AcqEvent::Io(io));
+        }
+    }
+
     fn emit_gps(&mut self, gps: Option<GpsInfo>) {
         if self.last_gps != gps {
             if self.last_gps.is_none() != gps.is_none() {
@@ -489,13 +520,14 @@ impl Worker {
         Ok(())
     }
 
-    /// Between measurements: TVOC every 30 s, the GPS position every 5 s.
-    /// Every job served moves its next time on, also when it fails; `Err`
-    /// is a lost bridge.
+    /// Between measurements: TVOC every 30 s, the GPS position every 5 s,
+    /// input C every 25 ms. Every job served moves its next time on, also
+    /// when it fails; `Err` is a lost bridge.
     fn serve_background(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {
         let clock = Arc::clone(&self.clock);
         // Only transport failures come back; sensor failures are counted.
         s.sensors.service(&mut *s.bus, clock.as_ref())?;
+        self.poll_io(&mut *s.bus, s.io)?;
         let Some(module) = s.gps.as_mut() else {
             return Ok(());
         };
@@ -536,10 +568,11 @@ impl Worker {
     /// Clock time of the next background job.
     fn background_due(s: &Session<'_>) -> Option<Duration> {
         let gps = s.gps.as_ref().map(GpsModule::next);
-        match (s.sensors.next_service(), gps) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        let io = s.io.as_ref().and_then(SensorModule::next_poll);
+        [s.sensors.next_service(), gps, io]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Look for the NFC Tag again; it also catches a URL a phone wrote.
@@ -686,8 +719,102 @@ impl Worker {
         }
     }
 
-    /// Relay commands are carried out at once; anything else waits until
-    /// the end of the measurement. Returns whether the bus was used.
+    /// Look for a Sensor Module (transport failures propagate).
+    fn probe_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        *io = SensorModule::detect(bus, &RELAY_CHANNELS, self.config.read_input_c)?;
+        if let Some(module) = io.as_mut() {
+            // Input C once before the first report (it is due at once): a
+            // bridge that cannot read it says so now, rather than being
+            // reported readable until the first poll.
+            module.poll_input(bus, self.clock.now())?;
+        }
+        self.emit_io(io.as_ref().map(SensorModule::info));
+        Ok(())
+    }
+
+    /// Whether the Sensor Module is still there and configured. Only a
+    /// transport failure ends the connection: any other error is about the
+    /// bus (a failed switch select), and the next check tries again.
+    fn check_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        let Some(module) = io.as_mut() else {
+            return Ok(());
+        };
+        match module.check(bus) {
+            Ok(Check::Same) => {}
+            Ok(Check::Reinitialised) => {
+                let info = module.info();
+                self.emit_io(Some(info));
+            }
+            Ok(Check::Gone) => {
+                info!("Sensor Module gone");
+                *io = None;
+                self.emit_io(None);
+            }
+            Err(e) if e.is_fatal() => return Err(e),
+            Err(e) => debug!("Sensor Module check: {e}"),
+        }
+        Ok(())
+    }
+
+    /// Switch outputs of the Sensor Module and report its state; a module
+    /// that stopped answering is forgotten.
+    fn set_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+        change: IoChange,
+    ) -> Result<SensorModuleInfo, AcqError> {
+        let module = io.as_mut().ok_or(AcqError::NoSensorModule)?;
+        let info = module.info();
+        // Refused whole: half a change would surprise more than none.
+        if change.vdd.is_some() && info.revision == Revision::R1_0 {
+            return Err(AcqError::NoVddSwitch);
+        }
+        if change.is_empty() {
+            return Ok(info);
+        }
+        match module.set(bus, &change) {
+            Ok(()) => {
+                let info = module.info();
+                self.emit_io(Some(info.clone()));
+                Ok(info)
+            }
+            Err(e) => {
+                if e == BusError::AddrNack {
+                    info!("Sensor Module gone");
+                    *io = None;
+                    self.emit_io(None);
+                }
+                Err(AcqError::Bus(e.to_string()))
+            }
+        }
+    }
+
+    /// Read input C when due (a GPIO of the bridge, not an I2C transfer);
+    /// `Err` is a lost bridge.
+    fn poll_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        let Some(module) = io.as_mut() else {
+            return Ok(());
+        };
+        if module.poll_input(bus, self.clock.now())? {
+            let info = module.info();
+            self.emit_io(Some(info));
+        }
+        Ok(())
+    }
+
     /// The last of the relay commands queued behind `cmd` (a relay command)
     /// takes its place. A burst of commands (a looping automation, many API
     /// calls at once) then switches the relay once rather than once per
@@ -708,10 +835,14 @@ impl Worker {
         (cmd, replaced)
     }
 
-    fn relay_command(
+    /// Relay and Sensor Module commands are carried out at once; anything
+    /// else waits until the end of the measurement. Returns whether the bus
+    /// was used.
+    fn immediate_command(
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
+        io: &mut Option<SensorModule>,
         cmd: AcqCommand,
     ) -> bool {
         let (cmd, replaced) = if cmd.is_relay() {
@@ -740,6 +871,13 @@ impl Worker {
                 answer(reply, result);
                 true
             }
+            AcqCommand::SetIo(change, reply) => {
+                let result = self.set_io(bus, io, change);
+                if let Some(reply) = reply {
+                    let _ = reply.send(result);
+                }
+                true
+            }
             other => {
                 self.deferred.push_back(other);
                 false
@@ -748,11 +886,13 @@ impl Worker {
     }
 
     /// While a measurement waits for its sensors (until `until`, clock time),
-    /// keep the relay responsive: switch on request and end pulses on time.
+    /// keep the relay and the Sensor Module responsive: switch on request,
+    /// end pulses on time and read input C.
     fn measure_idle(
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
+        io: &mut Option<SensorModule>,
         until: Duration,
     ) -> bool {
         let mut used = false;
@@ -762,7 +902,22 @@ impl Worker {
                 used = true;
             }
             while let Ok(cmd) = self.rx.try_recv() {
-                used |= self.relay_command(bus, relay, cmd);
+                used |= self.immediate_command(bus, relay, io, cmd);
+            }
+            // A relay command takes the queue behind it along to wait for
+            // the end of the cycle; Sensor Module commands in it run now.
+            while let Some(i) = self.deferred.iter().position(AcqCommand::is_io) {
+                let Some(cmd) = self.deferred.remove(i) else {
+                    break;
+                };
+                used |= self.immediate_command(bus, relay, io, cmd);
+            }
+            // Not counted as using the bus: reading the GPIO leaves the I2C
+            // switch where it is.
+            if let Err(e) = self.poll_io(bus, io) {
+                // The bridge is gone; the measurement's next transfer ends
+                // the connection.
+                debug!("Sensor Module input C: {e}");
             }
             let now = self.clock.now();
             if now >= until {
@@ -791,6 +946,11 @@ impl Worker {
                         if self.last_gps.take().is_some() {
                             let _ = self.events.send(AcqEvent::Gps(None));
                         }
+                        // Its outputs stay as they are: static, unlike a
+                        // relay pulse, and set on purpose.
+                        if self.last_io.take().is_some() {
+                            let _ = self.events.send(AcqEvent::Io(None));
+                        }
                         return;
                     }
                     Exit::Lost(e) => {
@@ -802,6 +962,7 @@ impl Worker {
                         self.emit_relay(None);
                         self.emit_nfc(None);
                         self.emit_gps(None);
+                        self.emit_io(None);
                         warn!("bridge lost: {e}");
                         self.emit_state(DeviceState::Searching);
                         // A bridge that opens but fails right away must not
@@ -836,6 +997,7 @@ impl Worker {
         let mut gps: Option<GpsModule> = None;
         let mut relay: Option<RelayModule> = None;
         let mut nfc: Option<NfcTag> = None;
+        let mut io: Option<SensorModule> = None;
         let mut probed = self.clock.now();
         let mut failed_cycles = 0u32;
         let mut deadline: Option<Duration> = None;
@@ -843,8 +1005,9 @@ impl Worker {
         // well be back.
         self.gps_rejected_until = [None; 2];
         // Without sensors the loop comes round every 2 s; the NFC Tag, the
-        // GPS Module and the bridge count are looked for once a minute, as
-        // with sensors, so relay commands do not wait behind them.
+        // GPS Module, the bridge count and a Sensor Module already found are
+        // looked at once a minute, as with sensors, so relay commands do not
+        // wait behind them.
         let mut extras: Option<Duration> = None;
 
         loop {
@@ -854,12 +1017,22 @@ impl Worker {
                 {
                     return Exit::Lost(e);
                 }
+                // Looked for in every round like the relay, or after a
+                // rescan it would be missing for a minute.
+                if io.is_none()
+                    && let Err(e) = self.probe_io(bus, &mut io)
+                {
+                    return Exit::Lost(e);
+                }
                 let now = self.clock.now();
                 if extras.is_none_or(|t| now - t >= PROBE_INTERVAL) {
                     if let Err(e) = self.probe_nfc(bus, &mut nfc) {
                         return Exit::Lost(e);
                     }
                     if let Err(e) = self.probe_gps(bus, &mut gps) {
+                        return Exit::Lost(e);
+                    }
+                    if let Err(e) = self.check_io(bus, &mut io) {
                         return Exit::Lost(e);
                     }
                     self.recount(opener, &mut device);
@@ -884,6 +1057,7 @@ impl Worker {
                             relay: &mut relay,
                             nfc: &mut nfc,
                             gps: &mut gps,
+                            io: &mut io,
                             ticking: false,
                         };
                         match self.wait(NO_MODULE_RETRY, Some(session)) {
@@ -905,6 +1079,7 @@ impl Worker {
                     relay: &mut relay,
                     nfc: &mut nfc,
                     gps: &mut gps,
+                    io: &mut io,
                     ticking: true,
                 };
                 match self.wait(d, Some(session)) {
@@ -927,6 +1102,7 @@ impl Worker {
                         relay: &mut relay,
                         nfc: &mut nfc,
                         gps: &mut gps,
+                        io: &mut io,
                         ticking: false,
                     };
                     match self.wait(left, Some(session)) {
@@ -955,6 +1131,14 @@ impl Worker {
                 if let Err(e) = self.probe_gps(bus, &mut gps) {
                     return Exit::Lost(e);
                 }
+                let io_found = if io.is_none() {
+                    self.probe_io(bus, &mut io)
+                } else {
+                    self.check_io(bus, &mut io)
+                };
+                if let Err(e) = io_found {
+                    return Exit::Lost(e);
+                }
                 match sensors.detect(bus, self.clock.as_ref()) {
                     Ok(true) => self.report_sensors(&device, &sensors),
                     Ok(false) => {}
@@ -966,7 +1150,7 @@ impl Worker {
             let ts = unix_ms();
             let clock = Arc::clone(&self.clock);
             let measured = sensors.measure_with(bus, clock.as_ref(), &mut |bus, until| {
-                self.measure_idle(bus, &mut relay, until)
+                self.measure_idle(bus, &mut relay, &mut io, until)
             });
             match measured {
                 Ok(reports) => {
@@ -1114,10 +1298,10 @@ impl Worker {
                     Err(RecvTimeoutError::Disconnected) => return Flow::Shutdown,
                 },
             };
-            if cmd.is_relay()
+            if (cmd.is_relay() || cmd.is_io())
                 && let Some(s) = target.as_mut()
             {
-                self.relay_command(&mut *s.bus, s.relay, cmd);
+                self.immediate_command(&mut *s.bus, s.relay, s.io, cmd);
                 continue;
             }
             match cmd {
@@ -1156,6 +1340,9 @@ impl Worker {
                         if self.pulse.is_none() {
                             *s.relay = None;
                         }
+                        // Found again at once; one still configured keeps
+                        // its outputs.
+                        *s.io = None;
                     }
                     return Flow::Now;
                 }
@@ -1179,8 +1366,28 @@ impl Worker {
                         let _ = reply.send(result);
                     }
                 }
+                AcqCommand::SetReadInputC(on) => {
+                    // Kept for a module found later, or a bridge opened later.
+                    self.config.read_input_c = on;
+                    if let Some(s) = target.as_mut()
+                        && let Some(module) = s.io.as_mut()
+                    {
+                        module.set_read_input(on);
+                        // Read once before reporting, as when it is found.
+                        if let Err(e) = module.poll_input(&mut *s.bus, self.clock.now()) {
+                            return Flow::Lost(e);
+                        }
+                        let info = module.info();
+                        self.emit_io(Some(info));
+                    }
+                }
                 // Served above while connected.
                 AcqCommand::SetRelay(_, reply) | AcqCommand::PulseRelay { reply, .. } => {
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Err(AcqError::NotConnected));
+                    }
+                }
+                AcqCommand::SetIo(_, reply) => {
                     if let Some(reply) = reply {
                         let _ = reply.send(Err(AcqError::NotConnected));
                     }
@@ -1212,6 +1419,7 @@ mod tests {
     use super::*;
     use crate::bus::mock::{MockBus, MockClock};
     use crate::model::{ClimateRevision, DeviceErrorKind, ModuleKind, Values};
+    use crate::sensor_module::{InputStatus, Pull};
 
     fn recv_until<F: Fn(&AcqEvent) -> bool>(rx: &Receiver<AcqEvent>, f: F) -> Option<AcqEvent> {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1843,6 +2051,13 @@ mod tests {
             self.check()
         }
 
+        // Explicit, or the trait's default ("cannot read the pin") would
+        // stop input C from being read at all.
+        fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+            self.check()?;
+            self.inner.header_p7()
+        }
+
         fn info(&self) -> &DeviceInfo {
             self.inner.info()
         }
@@ -2101,5 +2316,719 @@ mod tests {
         let n = recovers.load(Ordering::Relaxed);
         acq.shutdown(Duration::from_secs(2));
         assert!(n > 0, "the bus was never recovered");
+    }
+
+    /// The level of header pin P7 (input C), shared with every bus an
+    /// opener makes.
+    type Level = Arc<Mutex<Option<bool>>>;
+
+    fn set_level(level: &Level, high: Option<bool>) {
+        if let Ok(mut l) = level.lock() {
+            *l = high;
+        }
+    }
+
+    /// The simulated Sensor Modules an opener attached, the newest last.
+    type Attached = Arc<Mutex<Vec<Arc<Mutex<crate::bus::mock::SimSensorModule>>>>>;
+
+    /// The newest module's registers: input, output, polarity, config.
+    fn regs(attached: &Attached) -> [u8; 4] {
+        attached
+            .lock()
+            .ok()
+            .and_then(|a| a.last().and_then(|m| m.lock().ok().map(|m| m.regs)))
+            .unwrap_or_default()
+    }
+
+    /// A Climate Module R2 on channel 0 and a Sensor Module R1.1 (or R1.0)
+    /// on `channel`.
+    fn io_opener(channel: usize, r1_1: bool, level: &Level, attached: &Attached) -> Opener {
+        let (level, attached) = (level.clone(), attached.clone());
+        Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            let module = crate::bus::mock::attach_sensor_module(&mut bus, channel, r1_1);
+            if let Ok(mut a) = attached.lock() {
+                a.push(module);
+            }
+            bus.p7 = level.clone();
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        })
+    }
+
+    /// The second measurement is up to a day away: in between, only the
+    /// background jobs use the bus. Input C is read by the clock, so tests
+    /// of it need one that runs (with `MockClock` it is never due).
+    fn spawn_io(
+        opener: Opener,
+        read_input_c: bool,
+        clock: Box<dyn Clock>,
+    ) -> (Acquisition, Receiver<AcqEvent>) {
+        let (tx, rx) = unbounded();
+        let config = AcqConfig {
+            interval: Duration::from_secs(86_400),
+            read_input_c,
+            ..AcqConfig::default()
+        };
+        match Acquisition::spawn(config, opener, clock, tx) {
+            Ok(a) => (a, rx),
+            Err(e) => panic!("spawn failed: {e}"),
+        }
+    }
+
+    fn set_io(acq: &Acquisition, change: IoChange) -> Result<SensorModuleInfo, AcqError> {
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::SetIo(change, Some(reply)));
+        match done.recv_timeout(Duration::from_secs(5)) {
+            Ok(result) => result,
+            Err(e) => panic!("no answer to SetIo: {e}"),
+        }
+    }
+
+    /// The next Sensor Module state reported that satisfies `f`.
+    fn io_until(
+        rx: &Receiver<AcqEvent>,
+        f: impl Fn(&SensorModuleInfo) -> bool,
+    ) -> Option<SensorModuleInfo> {
+        match recv_until(rx, |e| matches!(e, AcqEvent::Io(Some(i)) if f(i))) {
+            Some(AcqEvent::Io(info)) => info,
+            _ => None,
+        }
+    }
+
+    fn outputs(info: &Result<SensorModuleInfo, AcqError>) -> Option<(Option<bool>, Pull, Pull)> {
+        info.as_ref().ok().map(|i| (i.vdd, i.a, i.b))
+    }
+
+    #[test]
+    fn detects_the_sensor_module_and_sets_its_outputs() {
+        use crate::sensor_module::{A_4K7, A_56R, ADDRESS, ALL_OFF, B_56R, CONFIG, VDD};
+        let attached = Attached::default();
+        let opener = io_opener(1, true, &Level::default(), &attached);
+        let (acq, rx) = spawn_io(opener, false, Box::new(MockClock::new()));
+        assert_eq!(
+            io_until(&rx, |_| true),
+            Some(SensorModuleInfo {
+                channel: 1,
+                address: ADDRESS,
+                revision: Revision::R1_1,
+                vdd: Some(false),
+                a: Pull::Off,
+                b: Pull::Off,
+                c: None,
+                c_status: InputStatus::Disabled,
+            })
+        );
+
+        let change = IoChange {
+            vdd: Some(true),
+            a: Some(Pull::PullUp4k7),
+            b: Some(Pull::PullUp56r),
+        };
+        assert_eq!(
+            outputs(&set_io(&acq, change)),
+            Some((Some(true), Pull::PullUp4k7, Pull::PullUp56r))
+        );
+        assert_eq!(regs(&attached)[1], ALL_OFF & !VDD & !A_4K7 & !B_56R);
+        assert!(
+            io_until(&rx, |i| i.vdd == Some(true)).is_some(),
+            "the change is reported"
+        );
+
+        // Only what is named changes.
+        let a_off = IoChange {
+            a: Some(Pull::Off),
+            ..IoChange::default()
+        };
+        let info = set_io(&acq, a_off);
+        assert_eq!(
+            outputs(&info),
+            Some((Some(true), Pull::Off, Pull::PullUp56r))
+        );
+        // An empty change answers with the state.
+        assert_eq!(set_io(&acq, IoChange::default()), info);
+
+        // Another program switched A meanwhile. A rescan forgets the module
+        // and finds it again: still configured, it keeps its outputs.
+        let theirs = ALL_OFF & !VDD & !A_56R & !B_56R;
+        if let Ok(a) = attached.lock()
+            && let Some(Ok(mut m)) = a.last().map(|m| m.lock())
+        {
+            m.regs[1] = theirs;
+        }
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::Rescan(Some(reply)));
+        assert!(matches!(
+            done.recv_timeout(Duration::from_secs(5)),
+            Ok(Ok(RescanOutcome::Found { .. }))
+        ));
+        assert_eq!(
+            outputs(&set_io(&acq, IoChange::default())),
+            Some((Some(true), Pull::PullUp56r, Pull::PullUp56r))
+        );
+        assert_eq!(regs(&attached)[1], theirs, "nothing was switched");
+        assert_eq!(regs(&attached)[3], CONFIG);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn io_commands_without_a_sensor_module() {
+        let vdd = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        let (acq, rx) = spawn_with(false);
+        assert!(
+            recv_until(&rx, |e| matches!(
+                e,
+                AcqEvent::Device(DeviceState::Ready { .. })
+            ))
+            .is_some()
+        );
+        assert_eq!(set_io(&acq, vdd), Err(AcqError::NoSensorModule));
+        assert_eq!(
+            set_io(&acq, IoChange::default()),
+            Err(AcqError::NoSensorModule)
+        );
+        acq.shutdown(Duration::from_secs(2));
+        assert!(
+            !rx.try_iter().any(|e| matches!(e, AcqEvent::Io(_))),
+            "no Sensor Module, no news of one"
+        );
+
+        // No bridge at all.
+        let opener: Opener = Box::new(|| {
+            Err(OpenError {
+                kind: DeviceErrorKind::NotFound,
+                message: "none".into(),
+            })
+        });
+        let (acq, rx) = spawn_io(opener, false, Box::new(MockClock::new()));
+        assert!(
+            recv_until(&rx, |e| matches!(
+                e,
+                AcqEvent::Device(DeviceState::Error { .. })
+            ))
+            .is_some()
+        );
+        assert_eq!(set_io(&acq, vdd), Err(AcqError::NotConnected));
+        // Kept for the next bridge; nothing to answer.
+        let _ = acq.sender().send(AcqCommand::SetReadInputC(true));
+        let started = Instant::now();
+        acq.shutdown(Duration::from_secs(2));
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "shutdown served"
+        );
+    }
+
+    #[test]
+    fn vdd_on_a_sensor_module_r1_0_is_refused() {
+        use crate::sensor_module::{A_4K7, ALL_OFF};
+        let attached = Attached::default();
+        let level = Level::new(Mutex::new(Some(true)));
+        let opener = io_opener(0, false, &level, &attached);
+        let (acq, rx) = spawn_io(opener, true, Box::new(MockClock::new()));
+        let Some(info) = io_until(&rx, |_| true) else {
+            panic!("no Sensor Module reported");
+        };
+        assert_eq!((info.revision, info.vdd), (Revision::R1_0, None));
+        // Reading input C is on, but R1.0 has no terminal C.
+        assert_eq!((info.c, info.c_status), (None, InputStatus::NotAvailable));
+
+        let vdd = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        assert_eq!(set_io(&acq, vdd), Err(AcqError::NoVddSwitch));
+        // Refused whole: A is not switched either.
+        let with_a = IoChange {
+            a: Some(Pull::PullUp4k7),
+            ..vdd
+        };
+        assert_eq!(set_io(&acq, with_a), Err(AcqError::NoVddSwitch));
+        assert_eq!(regs(&attached)[1], ALL_OFF);
+
+        // The pull-ups work.
+        let a = IoChange {
+            a: Some(Pull::PullUp4k7),
+            ..IoChange::default()
+        };
+        assert_eq!(
+            outputs(&set_io(&acq, a)),
+            Some((None, Pull::PullUp4k7, Pull::Off))
+        );
+        assert_eq!(regs(&attached)[1], ALL_OFF & !A_4K7);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn input_c_changes_are_reported_while_enabled() {
+        let level = Level::new(Mutex::new(Some(true)));
+        let opener = io_opener(0, true, &level, &Attached::default());
+        let (acq, rx) = spawn_io(opener, true, Box::new(SystemClock::new()));
+        let high = io_until(&rx, |i| i.c == Some(true));
+        assert!(
+            matches!(
+                high,
+                Some(SensorModuleInfo {
+                    c_status: InputStatus::Ok,
+                    ..
+                })
+            ),
+            "{high:?}"
+        );
+        set_level(&level, Some(false));
+        assert!(io_until(&rx, |i| i.c == Some(false)).is_some(), "pressed");
+        set_level(&level, Some(true));
+        assert!(io_until(&rx, |i| i.c == Some(true)).is_some(), "released");
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn turning_input_c_off_reports_it_disabled() {
+        let level = Level::new(Mutex::new(Some(false)));
+        let opener = io_opener(1, true, &level, &Attached::default());
+        let (acq, rx) = spawn_io(opener, false, Box::new(SystemClock::new()));
+        assert!(io_until(&rx, |i| i.c_status == InputStatus::Disabled).is_some());
+
+        let _ = acq.sender().send(AcqCommand::SetReadInputC(true));
+        let low = io_until(&rx, |i| i.c == Some(false));
+        assert!(
+            matches!(
+                low,
+                Some(SensorModuleInfo {
+                    c_status: InputStatus::Ok,
+                    ..
+                })
+            ),
+            "{low:?}"
+        );
+
+        let _ = acq.sender().send(AcqCommand::SetReadInputC(false));
+        let off = io_until(&rx, |i| i.c_status == InputStatus::Disabled);
+        assert!(
+            matches!(off, Some(SensorModuleInfo { c: None, .. })),
+            "{off:?}"
+        );
+        // No longer read: a new level is not reported.
+        set_level(&level, Some(true));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            !rx.try_iter()
+                .any(|e| matches!(e, AcqEvent::Io(Some(i)) if i.c.is_some())),
+            "input C read while off"
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    /// Hands commands to the acquisition from inside a measurement, when the
+    /// barometer is told to convert: the cycle then waits for it.
+    struct Midway {
+        inner: MockBus,
+        to: Option<Sender<AcqCommand>>,
+        commands: Vec<AcqCommand>,
+    }
+
+    impl I2cBus for Midway {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            use crate::sensors::mpl3115a2::{ADDR, CTRL_BAROMETER, CTRL_ONE_SHOT, REG_CTRL_REG1};
+            let result = self.inner.write(addr, data);
+            if addr == ADDR
+                && data == [REG_CTRL_REG1, CTRL_BAROMETER | CTRL_ONE_SHOT]
+                && let Some(to) = &self.to
+            {
+                for cmd in self.commands.drain(..) {
+                    let _ = to.send(cmd);
+                }
+            }
+            result
+        }
+
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.inner.read(addr, buf)
+        }
+
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.inner.write_read(addr, wr, rd)
+        }
+
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+
+        fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+            self.inner.header_p7()
+        }
+
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    /// The first measurement, with `commands` handed in midway (`Midway`):
+    /// a Climate Module R2 on channel 0, and on channel 1 a Sensor Module
+    /// and with `relay` a Relay Module. Switching those moves the I2C switch
+    /// away from the sensors. Returns the events before the cycle's reading,
+    /// and the reading.
+    fn measure_with_commands(commands: Vec<AcqCommand>, relay: bool) -> (Vec<AcqEvent>, Reading) {
+        let (give, take) = crossbeam_channel::bounded::<Sender<AcqCommand>>(1);
+        let mut commands = commands;
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            if relay {
+                bus.attach(
+                    1,
+                    crate::relay::ADDR_DEFAULT,
+                    Box::new(crate::bus::mock::SimTca9534a::new()),
+                );
+            }
+            crate::bus::mock::attach_sensor_module(&mut bus, 1, true);
+            Ok(Box::new(Midway {
+                inner: bus,
+                to: take.recv_timeout(Duration::from_secs(5)).ok(),
+                commands: std::mem::take(&mut commands),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_io(opener, false, Box::new(MockClock::new()));
+        let _ = give.send(acq.sender());
+
+        let mut before = Vec::new();
+        let reading = loop {
+            match rx.recv_timeout(Duration::from_secs(5)) {
+                Ok(AcqEvent::Reading(r)) => break r,
+                Ok(ev) => before.push(ev),
+                Err(e) => panic!("no reading: {e}"),
+            }
+        };
+        acq.shutdown(Duration::from_secs(2));
+        (before, reading)
+    }
+
+    /// The cycle went back to its own channel for the slow sensors.
+    fn assert_measured_on_channel_0(reading: &Reading) {
+        assert_eq!(reading.channel, 0);
+        assert!(
+            reading.values.pressure.is_some() && reading.values.illuminance.is_some(),
+            "{:?}",
+            reading.values
+        );
+    }
+
+    #[test]
+    fn an_io_command_during_a_measurement_runs_within_the_cycle() {
+        let (relay_reply, relay_done) = crossbeam_channel::bounded(1);
+        let (io_reply, io_done) = crossbeam_channel::bounded(1);
+        let vdd = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        // An I/O command right behind a relay command: the relay command
+        // takes the queue along, and the I/O command must not wait there
+        // for the end of the cycle.
+        let commands = vec![
+            AcqCommand::SetRelay(true, Some(relay_reply)),
+            AcqCommand::SetIo(vdd, Some(io_reply)),
+        ];
+        let (before, reading) = measure_with_commands(commands, true);
+        assert!(
+            before
+                .iter()
+                .any(|e| matches!(e, AcqEvent::Io(Some(i)) if i.vdd == Some(true))),
+            "the outputs are set within the cycle: {before:?}"
+        );
+        assert!(
+            before
+                .iter()
+                .any(|e| matches!(e, AcqEvent::Relay(Some(r)) if r.state == Some(true))),
+            "the relay is switched within the cycle: {before:?}"
+        );
+        assert!(matches!(
+            io_done.try_recv(),
+            Ok(Ok(SensorModuleInfo {
+                vdd: Some(true),
+                ..
+            }))
+        ));
+        assert!(matches!(relay_done.try_recv(), Ok(Ok(_))));
+        assert_measured_on_channel_0(&reading);
+    }
+
+    #[test]
+    fn an_io_command_alone_during_a_measurement_runs_within_the_cycle() {
+        // Straight from the queue, with no relay command to take it along
+        // and no relay to move the I2C switch: the I/O command alone must
+        // bring the cycle back to its channel.
+        let (io_reply, io_done) = crossbeam_channel::bounded(1);
+        let vdd = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        let (before, reading) =
+            measure_with_commands(vec![AcqCommand::SetIo(vdd, Some(io_reply))], false);
+        assert!(
+            before
+                .iter()
+                .any(|e| matches!(e, AcqEvent::Io(Some(i)) if i.vdd == Some(true))),
+            "the outputs are set within the cycle: {before:?}"
+        );
+        assert!(matches!(
+            io_done.try_recv(),
+            Ok(Ok(SensorModuleInfo {
+                vdd: Some(true),
+                ..
+            }))
+        ));
+        assert_measured_on_channel_0(&reading);
+    }
+
+    /// Lets the Sensor Module stop answering, as when it is pulled off a
+    /// bridge that stays.
+    struct ModuleGone {
+        inner: MockBus,
+        gone: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl ModuleGone {
+        fn check(&self, addr: u8) -> Result<(), BusError> {
+            if addr == crate::sensor_module::ADDRESS
+                && self.gone.load(std::sync::atomic::Ordering::Relaxed)
+            {
+                Err(BusError::AddrNack)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl I2cBus for ModuleGone {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.write(addr, data)
+        }
+
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.read(addr, buf)
+        }
+
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.write_read(addr, wr, rd)
+        }
+
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+
+        fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+            self.inner.header_p7()
+        }
+
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn a_sensor_module_that_stops_answering_is_forgotten() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let gone = Arc::new(AtomicBool::new(false));
+        let g = gone.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            crate::bus::mock::attach_sensor_module(&mut bus, 1, true);
+            Ok(Box::new(ModuleGone {
+                inner: bus,
+                gone: g.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_io(opener, false, Box::new(MockClock::new()));
+        assert!(io_until(&rx, |_| true).is_some());
+        // Past the first round's probes and check: from here on only the
+        // command reaches the module.
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Reading(_))).is_some());
+
+        gone.store(true, Ordering::Relaxed);
+        let vdd = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        let failed = set_io(&acq, vdd);
+        assert!(matches!(failed, Err(AcqError::Bus(_))), "{failed:?}");
+        assert!(
+            recv_until(&rx, |e| matches!(e, AcqEvent::Io(None))).is_some(),
+            "the module is reported gone"
+        );
+        assert_eq!(set_io(&acq, vdd), Err(AcqError::NoSensorModule));
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn the_minute_check_sets_a_power_cycled_sensor_module_up_again() {
+        use crate::sensor_module::CONFIG;
+        let attached = Attached::default();
+        let opener = io_opener(1, true, &Level::default(), &attached);
+        // A hundred times faster: the minute between checks passes before
+        // every cycle.
+        let (acq, rx) = spawn_fast(opener, 100);
+        assert!(io_until(&rx, |_| true).is_some());
+
+        let change = IoChange {
+            vdd: Some(true),
+            a: Some(Pull::PullUp56r),
+            b: None,
+        };
+        assert_eq!(
+            outputs(&set_io(&acq, change)),
+            Some((Some(true), Pull::PullUp56r, Pull::Off))
+        );
+        if let Ok(a) = attached.lock()
+            && let Some(Ok(mut m)) = a.last().map(|m| m.lock())
+        {
+            m.power_cycle();
+        }
+        // No command: only the minute check can notice.
+        let info = io_until(&rx, |i| i.vdd == Some(false));
+        assert_eq!(
+            info.map(|i| (i.vdd, i.a, i.b)),
+            Some((Some(false), Pull::Off, Pull::Off)),
+            "the module is set up again and reported"
+        );
+        assert_eq!(regs(&attached)[3], CONFIG);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn the_minute_check_notices_an_unplugged_sensor_module() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let gone = Arc::new(AtomicBool::new(false));
+        let g = gone.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            crate::bus::mock::attach_sensor_module(&mut bus, 1, true);
+            Ok(Box::new(ModuleGone {
+                inner: bus,
+                gone: g.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_fast(opener, 100);
+        assert!(io_until(&rx, |_| true).is_some());
+
+        // No command: only the minute check can notice.
+        gone.store(true, Ordering::Relaxed);
+        assert!(
+            recv_until(&rx, |e| matches!(e, AcqEvent::Io(None))).is_some(),
+            "the module is reported gone"
+        );
+        gone.store(false, Ordering::Relaxed);
+        assert!(
+            io_until(&rx, |_| true).is_some(),
+            "and found again once it answers"
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn input_c_without_gpio_is_unsupported_from_the_first_report() {
+        // `Level::default()`: the bus cannot read header pin P7, as i2c-dev
+        // with the hid_ft260 driver. No report may first call input C
+        // readable.
+        let unsupported = |i: &Option<SensorModuleInfo>| {
+            matches!(
+                i,
+                Some(SensorModuleInfo {
+                    c: None,
+                    c_status: InputStatus::Unsupported,
+                    ..
+                })
+            )
+        };
+
+        // Read from the start.
+        let opener = io_opener(1, true, &Level::default(), &Attached::default());
+        let (acq, rx) = spawn_io(opener, true, Box::new(MockClock::new()));
+        let first = recv_until(&rx, |e| matches!(e, AcqEvent::Io(_)));
+        assert!(
+            matches!(&first, Some(AcqEvent::Io(i)) if unsupported(i)),
+            "{first:?}"
+        );
+        acq.shutdown(Duration::from_secs(2));
+
+        // Turned on later.
+        let opener = io_opener(1, true, &Level::default(), &Attached::default());
+        let (acq, rx) = spawn_io(opener, false, Box::new(MockClock::new()));
+        assert!(io_until(&rx, |i| i.c_status == InputStatus::Disabled).is_some());
+        let _ = acq.sender().send(AcqCommand::SetReadInputC(true));
+        let next = recv_until(&rx, |e| matches!(e, AcqEvent::Io(_)));
+        assert!(
+            matches!(&next, Some(AcqEvent::Io(i)) if unsupported(i)),
+            "{next:?}"
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn unplugging_while_polling_input_c_reconnects() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let gone = Arc::new(AtomicBool::new(false));
+        let g = gone.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            crate::bus::mock::attach_sensor_module(&mut bus, 1, true);
+            bus.p7 = Arc::new(Mutex::new(Some(true)));
+            Ok(Box::new(Unpluggable {
+                inner: bus,
+                gone: g.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_io(opener, true, Box::new(SystemClock::new()));
+        // Measured once and input C read: the next measurement is up to a
+        // day away, and only reading input C uses the bridge.
+        let (mut measured, mut high) = (false, false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !(measured && high) && Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(AcqEvent::Reading(_)) => measured = true,
+                Ok(AcqEvent::Io(Some(i))) if i.c == Some(true) => high = true,
+                _ => {}
+            }
+        }
+        assert!(measured && high, "measured {measured}, input C read {high}");
+
+        gone.store(true, Ordering::Relaxed);
+        assert!(
+            recv_until(&rx, |e| matches!(e, AcqEvent::Io(None))).is_some(),
+            "the module goes with the bridge"
+        );
+        assert!(
+            recv_until(&rx, |e| matches!(
+                e,
+                AcqEvent::Device(DeviceState::Searching)
+            ))
+            .is_some(),
+            "the lost bridge is noticed"
+        );
+        // Commands are still served while the bridge is away.
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::Identify(Some(reply)));
+        assert_eq!(
+            done.recv_timeout(Duration::from_secs(1)),
+            Ok(Err(AcqError::NotConnected))
+        );
+
+        gone.store(false, Ordering::Relaxed);
+        assert!(
+            io_until(&rx, |_| true).is_some(),
+            "found again after the reconnect"
+        );
+        // Between measurements again, input C read every 25 ms: a command
+        // does not wait behind it.
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Reading(_))).is_some());
+        let started = Instant::now();
+        acq.shutdown(Duration::from_secs(2));
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "shutdown served"
+        );
     }
 }

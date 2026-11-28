@@ -5,7 +5,8 @@ does everything the app does without a window:
 
 - shows the values in a terminal dashboard;
 - prints them for scripts, as text or JSON;
-- switches the TOWER Relay Module and writes the TOWER NFC Tag;
+- switches the TOWER Relay Module, sets the outputs of the TOWER Sensor Module
+  and writes the TOWER NFC Tag;
 - exports the history;
 - runs as a service on a computer without a desktop, such as a Raspberry Pi
   next to the bridge. The service records the history, checks the alert
@@ -64,6 +65,9 @@ tower-bridge-cli --json watch | jq .  # the same as NDJSON
 tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
+tower-bridge-cli io                   # the Sensor Module: its outputs and input C
+tower-bridge-cli io vdd true          # the supply on terminal VDD (R1.1 only), or false
+tower-bridge-cli io a 56r             # the pull-up of terminal A (also b): off, 4k7 or 56r
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge
@@ -86,32 +90,32 @@ With the simulated bridge (`tower-bridge-cli --simulate`), 100 by 30 characters:
 ```text
  TOWER Bridge  ● connected over USB   interval 20 s   via this process
 ┌ Values ──────────────────────────────┐┌ Temperature (°C) · last hour ────────────────────────────┐
-│I²C 0  CO2 Module, Climate Module R2  ││22.6  │┌─────┐                                            │
-│       VOC-LP Tag                     ││      ││I²C 0│⢄⣀⣀⣀⣀⡀                                      │
-│▸Temperature      21.1 °C  █▇█▇▅▅▄▄▃▁ ││      ││I²C 1│     ⠈⠉⠉⠉⠉⠒⠑⠒⠒⠒⠤⠤⠤⠤⣀⣀⣀⣀⡀                    │
-│ Humidity          47.8 %  ▇▄█▅▄▇▄▄▁▂ ││      │└─────┘                      ⠈⠈⠉⠉⠉⠒⠒⠢⠤⠤⠤⠤⣀⣀⣀⡀      │
-│ Illuminance        26 lx  ▅▁▅▄▂▃█▄▇▆ ││      │                                            ⠈⠉⠉⠉⠒⠒⠒│
-│ Pressure       998.2 hPa  ▄▆▇█▅▅▄▁▃▅ ││      │                                                   │
+│I²C 0  CO2 Module, Climate Module R2  ││24.3  │┌─────┐                                            │
+│       Humidity Tag, Temperature Tag  ││      ││I²C 0│⡠⠤⢄⣀⣄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣠⡠⡠⠤⠤⠤│
+│       VOC-LP Tag                     ││      ││I²C 1│                                            │
+│▸Temperature      23.8 °C  ▁▅▃▄▅▆▅▅▇█ ││      │└─────┘                                            │
+│   Temperature Tag     25.1 °C        ││      │                                                   │
+│   Humidity Tag     25.1 °C           ││      │                                                   │
+│ Humidity          38.6 %  ▇▃▆▅▃▂▁█▅▅ ││      │                                                   │
+│   Humidity Tag      34.1 %           ││21.9  │                                                   │
+│ Illuminance       632 lx  ▂▁▃▃▃▄▄▅▄█ ││      │                                                   │
+│ Pressure      1005.1 hPa  ▅▁▇▁█▃▃▅▂▁ ││      │                                                   │
 │ CO₂                    …             ││      │                                                   │
-│ VOC                    …             ││20.2  │                                                   │
-│I²C 1  Barometer Tag, Humidity Tag    ││      │                                                   │
-│       Lux Meter Tag                  ││      │                                                   │
-│ Temperature      18.2 °C  ████▇▆▃▂▁▁ ││      │⢀⣀⣀⣀⢀⣀⣀⣀⡀⣀⡀⡀⡀⣀                                     │
-│ Humidity          57.5 %  ▆▃██▆█▇▂▅▁ ││      │    ⠁⠈  ⠈ ⠈⠉⠈ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠉⠒⠒⠒⠒⠒⠒⠴⠤⠤⠤⠤⢄⢄⣀⣀⡀⣀⡀       │
-│ Illuminance        41 lx  ▂▄▁▅▃▇▁█▃█ ││      │                                         ⠈ ⠈⠉⠉⠉⠑⠒⠒⠒│
-│ Pressure       998.5 hPa  ▆█▇▃▆▁▁▆▃▁ ││17.7  │                                                   │
-│                                      ││      └───────────────────────────────────────────────────│
-│                                      ││-60 min                      -30 min                   now│
+│ VOC                    …             ││      │            ⢀ ⢀⡀ ⣀ ⡀                               │
+│I²C 1  Barometer Tag, Humidity Tag    ││      │⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁⠉⠁⠈⠉ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠒⠙⠉⠒⠓⠒⠚⠒⠒⠒⠒⠒│
+│       Lux Meter Tag                  ││19.6  │                                                   │
+│ Temperature      20.1 °C  ▆▄▃█▁▃▃▂▁▁ ││      └───────────────────────────────────────────────────│
+│ Humidity          48.8 %  █▅▇▅▂▃▁▁▂▂ ││-60 min                      -30 min                   now│
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-┌ Relay ────────────────────────┐┌ GPS ───────────────────────────┐┌ NFC ──────────────────────────┐
-│● TRUE                         ││50.77118, 15.05632              ││No URL                         │
-│t TRUE  f FALSE  p pulse       ││±2 m, 9 satellites              ││n write a URL                  │
-└───────────────────────────────┘└────────────────────────────────┘└───────────────────────────────┘
+┌ Relay ──────────────────┐┌ GPS ───────────────────┐┌ NFC ────────────────────┐┌ I/O ─────────────┐
+│● TRUE                   ││50.77117, 15.05633      ││No URL                   ││VDD off  C off    │
+│t TRUE  f FALSE  p pulse ││±2 m, 9 satellites      ││n write a URL            ││A off  B off      │
+└─────────────────────────┘└────────────────────────┘└─────────────────────────┘└──────────────────┘
 ┌ Log ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│21:04:09  INFO bridge connected over USB                                                          │
-│21:04:13  INFO GPS receiver on channel 1 ready                                                    │
-│21:04:17  INFO relay switched true                                                                │
-│21:04:18  INFO TOWER GPS Module found on I2C channel 1                                            │
+│09:28:29  INFO bridge connected over USB                                                          │
+│09:28:33  INFO GPS receiver on channel 1 ready                                                    │
+│09:28:33  INFO TOWER GPS Module found on I2C channel 1                                            │
+│09:28:34  INFO relay switched true                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓  value  1 2 3  span  t f p  relay  i  identify  r  rescan  n  NFC  q  quit
 ```
@@ -129,7 +133,77 @@ The keys are listed in the footer:
 | n | Write a URL to the NFC Tag (Enter writes, Esc cancels) |
 | q, Esc, F10, Ctrl+C | Quit |
 
+The I/O box appears, as the fourth box of the devices row, while a TOWER Sensor
+Module is connected; without one the row has the Relay, GPS and NFC boxes only.
+It shows the module's outputs and input C, and says `C no GPIO` where `status`,
+`io` and `watch` say `unsupported` (see below). It is display only, with no
+keys: set the outputs with `tower-bridge-cli io`. A dashboard that follows a
+running app or `run` asks it once a second, so a short pulse on input C may not
+show in the box.
+
 The dashboard needs a terminal of at least 60 by 16 characters.
+
+### The Sensor Module
+
+`io` shows the TOWER Sensor Module and sets its outputs, on the simulated
+bridge or a real one:
+
+```text
+$ tower-bridge-cli io
+TOWER Sensor Module  R1.1
+  Place              I²C channel 0, address 0x3E
+  VDD                off
+  A                  off
+  B                  off
+  C                  off
+$ tower-bridge-cli io a 56r      # prints the state afterwards, the rest unchanged
+$ tower-bridge-cli io vdd true
+$ tower-bridge-cli io b 4k7
+```
+
+| Command | Effect |
+|---|---|
+| `io` | Show the state; `--json` prints the object of `GET /api/v1/io` ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md)) |
+| `io vdd true` or `false` | Switch the supply on terminal VDD (R1.1 only) |
+| `io a off`, `4k7` or `56r` | The pull-up of terminal A: none, 4.7 kΩ or 56 Ω; one replaces the other |
+| `io b off`, `4k7` or `56r` | The same for terminal B |
+
+A terminal never has both its resistors on at once. The outputs are static:
+they stay as they are when the command, the app or `run` ends. Input C is
+shown as `C high` or `C low` once it is read and its level has settled. Reading
+is off by default, since the pin has no pull resistor and an open terminal
+floats: turn it on with `config set io.read_input_c true` (or the switch on
+the app's card) only when terminal C is wired and has a pull-up. Without a
+level, `C` says why: `off` (the setting), `n/a` (an R1.0 has no terminal C),
+`unsupported` (no direct USB HID access, which on Linux means the kernel's
+`hid_ft260` driver holds the bridge, see
+[linux.md](https://github.com/hardwario/tower-bridge/blob/main/docs/linux.md))
+or `unknown` (read, but two equal reads have not settled it yet; a command run
+right after the start may print it). Analog inputs, 1-Wire and reading A and B
+are not available through the Bridge Module. `VDD` says `n/a` on an R1.0,
+which cannot switch it.
+
+Exit codes of `io`:
+
+| Code | When |
+|---|---|
+| 2 | An invalid value (`io a 5k`, `io vdd maybe`) or a missing one |
+| 4 | No Sensor Module: `error: no TOWER Sensor Module is connected`; also against a running app older than this version, which does not report one |
+| 1 | `io vdd` on an R1.0, which has no switch: `error: the TOWER Sensor Module R1.0 cannot switch VDD`, with the hint `Sensor Module R1.0 has no VDD switch`; nothing is switched. Also a running instance that does not allow changes (the hint says to turn on Allow changes) |
+| 3 | Busy, as for every command |
+
+`status` has a row for it, `TOWER Sensor Module R1.1  channel 0  VDD off  A off  B 56 Ω  C high`.
+`watch` prints a line when the module is found, when an output changes and when
+input C changes (see JSON output). `run` logs when the module is found or gone
+and when an output changes, for example `Sensor Module outputs: VDD on  A 4.7 kΩ  B off`.
+A change of input C is logged at debug level only (`run -vv`), as `input C high`
+or `input C low`: a terminal left open floats and can change many times a second,
+which would fill a service's journal.
+
+Following a running instance through its API, `watch` and the dashboard ask it
+once a second. A change of input C that lasts less than that, a short press of
+a button for example, is lost there. A `watch` that runs the service itself
+(nothing else holds the bridge) is told of every change as it happens.
 
 ## One data folder, one instance
 
@@ -152,7 +226,8 @@ dashboard. The other commands work like this:
   recorded or published. An instance that starts meanwhile waits for the
   bridge and takes it over when the command ends.
 - **An instance runs with its API server on:** they go through its API
-  server. Changes such as switching the relay need **Allow changes**.
+  server. Changes such as switching the relay or setting the Sensor Module's
+  outputs need **Allow changes**.
 - **An instance runs without its API server:** they stop with exit code 3 and
   say what holds the bridge. Turn the API server on (in the app: Settings,
   API & MCP, Enable API server; for `run`: `config set api.enabled true`
@@ -175,7 +250,7 @@ tower-bridge-cli config set mqtt.enabled true
 tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config set api.enabled true          # the other commands, the dashboard, REST
 tower-bridge-cli config set api.mcp true              # MCP for AI assistants
-tower-bridge-cli config set api.allow_control true    # switching the relay, writing the NFC Tag
+tower-bridge-cli config set api.allow_control true    # switching the relay, setting the Sensor Module's outputs, writing the NFC Tag
 ```
 
 ### systemd (Linux, Raspberry Pi)
@@ -252,8 +327,9 @@ the running instance's API server, which needs `api.enabled` and `api.mcp`
 With `--json`:
 
 - `status` prints `{"via": ..., "status": {"device", "latest", "relay", "nfc",
-  "gps", "active_alerts", "mqtt", "sample_interval_ms"}}`;
-- `relay`, `gps` and `nfc` print their objects as in the REST API
+  "gps", "io", "active_alerts", "mqtt", "sample_interval_ms"}}` (`io` is `null`
+  without a Sensor Module);
+- `relay`, `io`, `gps` and `nfc` print their objects as in the REST API
   ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md));
 - `status` lists, under a channel's values, each further sensor of a
   quantity the channel already has (a Humidity Tag next to a Climate Module)
@@ -263,10 +339,15 @@ With `--json`:
 - `watch` prints one object per line. Readings have `"type": "reading"`
   (a further sensor's with `"sensor": "sht20-40"`; as text `I²C 0 · Humidity
   Tag sht20-40`);
-  changes of the bridge, the relay, the NFC Tag and alerts have `"type":
-  "device"`, `"relay"`, `"nfc"` and `"alert"`, and the GPS position
-  `"type": "gps"` (every 5 s, or when it changes while following a running
-  instance).
+  changes of the bridge, the relay, the Sensor Module, the NFC Tag and alerts
+  have `"type": "device"`, `"relay"`, `"io"`, `"nfc"` and `"alert"`, and the
+  GPS position `"type": "gps"` (every 5 s, or when it changes while following
+  a running instance). An `io` line is `{"type": "io", "io": {...}}` with the
+  object of `GET /api/v1/io` (`channel`, `address`, `revision`, `vdd`, `a`,
+  `b`, `c`, `c_status`), or `"io": null` when the module is gone; it comes
+  when the module is found, when an output changes and when input C settles
+  on a new level or its status changes. As text it is a line on stderr, for
+  example `Sensor Module: VDD off  A off  B off  C high`.
 
 Values are in SI units, as in the REST API: °C, %, lx, Pa, ppm, ppb. Times are
 Unix milliseconds.

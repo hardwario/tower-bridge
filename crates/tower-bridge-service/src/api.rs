@@ -12,6 +12,7 @@ use tower_bridge_core::api::{ApiBackend, ApiError, ApiInfo, ApiServer, Policy, s
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
 
@@ -232,6 +233,14 @@ impl ApiBackend for Backend {
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
+    fn io(&self) -> Option<SensorModuleInfo> {
+        self.state.upgrade().and_then(|s| s.io.read().clone())
+    }
+
+    fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, ApiError> {
+        self.state()?.set_io(change).map_err(api_error)
+    }
+
     fn mqtt(&self) -> serde_json::Value {
         self.state
             .upgrade()
@@ -256,9 +265,12 @@ impl ApiBackend for Backend {
 
 fn api_error(e: AcqError) -> ApiError {
     match e {
-        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc => {
+        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc | AcqError::NoSensorModule => {
             ApiError::Unavailable(e.to_string())
         }
+        // The REST handler answers 409 before asking; this is for a module
+        // swapped for an R1.0 in between.
+        AcqError::NoVddSwitch => ApiError::BadRequest(e.to_string()),
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),
     }
 }
@@ -280,4 +292,73 @@ pub fn mcp_stdio(paths: &Paths, info: ApiInfo) -> Result<(), String> {
         }
     };
     stdio::run(info, target).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use tower_bridge_core::sensor_module::{InputStatus, IoChange, Pull, Revision};
+
+    use super::*;
+    use crate::observer::Silent;
+    use crate::paths::Paths;
+    use crate::service::{Service, ServiceConfig};
+
+    #[test]
+    fn the_backend_serves_the_sensor_module() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let service = Service::start(ServiceConfig {
+            paths: Paths {
+                data_dir: dir.path().to_path_buf(),
+                portable: false,
+                custom: true,
+            },
+            mode: Mode::Session,
+            simulated: true,
+            program: "test".into(),
+            version: "0".into(),
+            observer: Arc::new(Silent),
+        })?;
+        let backend = Backend {
+            state: service.me.clone(),
+        };
+
+        // What the acquisition found is what the API says.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while backend.io().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let found = backend.io().ok_or("no Sensor Module found")?;
+        assert_eq!((found.channel, found.address), (0, 0x3E));
+        assert_eq!(found.revision, Revision::R1_1);
+        assert_eq!(found.c_status, InputStatus::Disabled);
+
+        // A change goes to the module, and what is not named stays.
+        let set = backend.set_io(IoChange {
+            vdd: Some(true),
+            a: Some(Pull::PullUp4k7),
+            b: None,
+        })?;
+        assert_eq!(set.vdd, Some(true));
+        assert_eq!((set.a, set.b), (Pull::PullUp4k7, found.b));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while backend.io().as_ref() != Some(&set) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(backend.io(), Some(set), "the state follows the change");
+
+        // A service that is gone answers as shut down, not with a panic.
+        service.shutdown(Duration::from_secs(2));
+        drop(service);
+        assert_eq!(backend.io(), None);
+        assert!(matches!(
+            backend.set_io(IoChange {
+                a: Some(Pull::Off),
+                ..IoChange::default()
+            }),
+            Err(ApiError::Unavailable(_))
+        ));
+        Ok(())
+    }
 }

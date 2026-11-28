@@ -162,6 +162,21 @@ export const cs: Messages = {
     failed: "Přepnutí selhalo: {error}",
     gone: "Relay Module neodpovídá.",
   },
+  io: {
+    title: "Vstupy a výstupy",
+    high: "Vysoká",
+    low: "Nízká",
+    readInputC: "Číst vstup C",
+    inputCDisabled: "Vstup C je vypnutý. Zapněte ho, jen když je svorka C zapojená (osazený R21) a má pull-up.",
+    inputCNotAvailable: "Sensor Module R1.0 nemá svorku C.",
+    inputCUnsupported:
+      "Vstup C potřebuje přímý přístup k Bridge Module přes USB HID (na Linuxu bez ovladače hid_ft260).",
+    vddNotAvailable: "Sensor Module R1.0 neumí spínat VDD.",
+    limits:
+      "Analogové vstupy, 1-Wire a čtení svorek A a B potřebují Core Module: Bridge Module je nepropojuje. Viz Návod, Sensor Module.",
+    failed: "Přepnutí selhalo: {error}",
+    gone: "Sensor Module neodpovídá.",
+  },
   data: {
     title: "Data",
     range: "Časový rozsah",
@@ -280,9 +295,9 @@ export const cs: Messages = {
       username: "Uživatelské jméno",
       password: "Heslo",
       topics: "Témata (retained, QoS 0)",
-      allowControl: "Povolit ovládání relé",
+      allowControl: "Povolit ovládání relé a výstupů",
       allowControlHint:
-        "Přijímat příkazy pro Relay Module na {prefix}/relay/{channel}/set a {prefix}/relay/{channel}/pulse.",
+        "Přijímat příkazy pro Relay Module na {prefix}/relay/{channel}/set a {prefix}/relay/{channel}/pulse a příkazy pro výstupy Sensor Module na {prefix}/io/{ioChannel}/vdd/set, …/a/set a …/b/set.",
       host: "Adresa brokeru",
       hostHint: "Název nebo IP adresa počítače, například homeassistant.local.",
       tls: "TLS",
@@ -307,7 +322,8 @@ export const cs: Messages = {
       mcp: "MCP server",
       mcpHint: "Nástroje pro AI asistenty (Claude, Cursor, VS Code…) na adrese /mcp.",
       allowControl: "Povolit změny",
-      allowControlHint: "Klienti API a AI asistenti mohou měnit limity upozornění, přepínat relé, zapisovat do NFC Tagu a blikat LED.",
+      allowControlHint:
+        "Klienti API a AI asistenti mohou měnit limity upozornění, přepínat relé, nastavovat výstupy Sensor Module, zapisovat do NFC Tagu a blikat LED.",
       token: "Přístupový token",
       tokenHint: "Posílá se jako „Authorization: Bearer …“. Vyžadován pro přístup ze sítě.",
       newToken: "Nový",

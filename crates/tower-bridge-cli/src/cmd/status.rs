@@ -152,6 +152,16 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             ),
         );
     }
+    if let Some(io) = &snap.io {
+        // The module's name in the label's place, as the first line does for
+        // the bridge.
+        println!(
+            "{}  channel {}  {}",
+            s.bold(&format!("TOWER Sensor Module {}", io.revision.label())),
+            io.channel,
+            output::io_state(s, io)
+        );
+    }
     if let Some(g) = &snap.gps {
         line(out, "GPS", &gps_summary(g));
     }

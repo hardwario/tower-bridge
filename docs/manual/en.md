@@ -16,6 +16,7 @@ You need:
 - Optionally a **TOWER Relay Module**, a latching relay you can switch from the app.
 - Optionally a **TOWER NFC Tag**, which hands a web address of your choice to a phone that touches it.
 - Optionally a **TOWER CO2 Module** (carbon dioxide), a **TOWER VOC-LP Tag** (volatile organic compounds) and a **TOWER GPS Module** (position).
+- Optionally a **TOWER Sensor Module**, whose switchable supply voltage and pull-up resistors you control from the app and whose input C the app can read ([Sensor Module](#sensor-module)).
 
 The app lives in the menu bar (macOS) or in the system tray (Windows, Linux). It keeps measuring when its window is closed.
 
@@ -43,7 +44,7 @@ The icon shows the current value of the measurement chosen in the settings. Its 
 
 ## Dashboard {#dashboard}
 
-The Dashboard shows the Relay Module, the latest value of each measurement with its chart, the TOWER NFC Tag and TOWER GPS Module cards when they are connected, and the TOWER Bridge Module. **Collapse** at the bottom of the sidebar folds it to its icons; the arrow in the same place brings it back. Only what is connected now has a panel or a line; the readings of a module unplugged since stay on the Data page. **Last update** at the top tells when the latest measurement was taken. Next to it, **Interval** sets how often the sensors are measured, from 5 seconds to 3 minutes (20 seconds by default).
+The Dashboard shows the Relay Module, the latest value of each measurement with its chart, the TOWER NFC Tag, TOWER GPS Module and TOWER Sensor Module (Inputs and outputs) cards when they are connected, and the TOWER Bridge Module. **Collapse** at the bottom of the sidebar folds it to its icons; the arrow in the same place brings it back. Only what is connected now has a panel or a line; the readings of a module unplugged since stay on the Data page. **Last update** at the top tells when the latest measurement was taken. Next to it, **Interval** sets how often the sensors are measured, from 5 seconds to 3 minutes (20 seconds by default).
 
 ![The Dashboard](images/en/dashboard.webp)
 
@@ -86,6 +87,40 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 - **Pulse TRUE** and **Pulse FALSE** switch to that state for the **Pulse duration** (0.5 s to 1 hour, 2 s by default) and then back. The button fills while the pulse runs. Click it again to end the pulse early.
 
 ![A pulse to TRUE](diagrams/relay-pulse.svg)
+
+### Sensor Module {#sensor-module}
+
+![The Inputs and outputs card](images/en/io.webp)
+
+The **Inputs and outputs** card appears when a TOWER Sensor Module is connected. The app recognizes its revision (R1.0 or R1.1) by itself and uses the first Sensor Module it finds. Through the Bridge Module it reaches three things:
+
+- **VDD** switches the supply voltage on terminal 3 on and off, for example to power a sensor wired to the module. Only an R1.1 has this switch.
+- **A** and **B** each choose a pull-up resistor for their terminal: **Off**, 4.7 kΩ or 56 Ω. A terminal never has both resistors on at once, so choosing one replaces the other.
+- **C** shows the level of terminal C, **High** or **Low**, once **Read input C** is switched on (see Input C below).
+
+Only the current state is shown: it is not stored in the history and has no chart. [MQTT](#mqtt), the [API](#api) and the [command line](#cli) report it too, and the outputs can be set through them. The outputs are static, not pulses like the relay's, so they stay as you set them when the app quits.
+
+**What does not work.** Terminals A and B cannot be read through the Bridge Module, neither as digital nor as analog inputs, and 1-Wire is not available: A and B are wired to the pins P4 and P5 of the module connector, and the Bridge Module leaves those two pins unconnected. The converters for the analog inputs and 1-Wire are on the Core Module, so reading A and B, analog values and 1-Wire need a Core Module instead of the Bridge Module. The card says so in a note that is always shown.
+
+**Terminals.** On an R1.1 the terminals are:
+
+| Terminal | Signal | Notes |
+|---|---|---|
+| 1 | A | The app switches its pull-up. |
+| 2 | GND | Ground. |
+| 3 | VDD | Supply voltage, on only while **VDD** is on. |
+| 4 | GND or C | Ground as delivered; input C after the change described below. |
+| 5 | B | The same as A. |
+
+An R1.0 has the terminals A, GND, GND and B: no switched VDD and no terminal C.
+
+**Input C.** Terminal 4 is ground as delivered, because the resistor R20 (0 Ω) joins it to ground. To use it as terminal C, remove R20 and fit a 0 Ω resistor as R21 instead. Then:
+
+- Terminal C needs a pull-up (or a source that drives the line both high and low). The pin of the Bridge Module has no pull-up or pull-down of its own, so an open line shows random levels. That is why **Read input C** is off by default; switch it on only when terminal C is wired.
+- The app must reach the Bridge Module directly over USB HID. On Linux the kernel driver hid_ft260 must not claim the bridge; docs/linux.md in the source code shows how; if the driver claims the bridge anyway, the card says so (see [Troubleshooting](#troubleshooting)). The outputs work either way.
+- The app looks at the input every 25 ms, so a change shows 25 to 50 ms after the edge, and a pulse shorter than about 50 ms can be missed. While the relay coil switches (about a third of a second), while the app searches for modules (once a minute, or every 2 seconds while no sensor is connected, and after **Rescan**), while it writes the NFC Tag and during short parts of each measurement, the input is not looked at; a pulse that falls entirely into such a pause is missed too.
+
+**Warning.** A 56 Ω pull-up on a terminal that is shorted to ground, or held low by a contact or an output, draws about 59 mA from the Bridge Module's supply through the module's switch for as long as that lasts. Use 56 Ω only where a stiff pull-up is needed and the line is not held low for long; otherwise choose 4.7 kΩ.
 
 ### CO₂ and VOC {#air}
 
@@ -146,13 +181,15 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 MQTT is off by default. Switched on, the app publishes every reading to your own MQTT broker, for example Mosquitto or the one in Home Assistant; it does not run a broker itself. Enter the **Broker address**, and the port, TLS and login if the broker needs them. Changes apply at once, and the app reconnects by itself when the broker goes away. The status under the switch says whether it is connected.
 
-Every reading is published as a retained message under the topic prefix (`tower` by default), with the I²C channel at the end: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` and `tower/altitude/0`. Sensors on channel 1 publish on `tower/temperature/1` and so on. A TOWER CO2 Module publishes on `tower/co2/0` (ppm), a VOC-LP Tag on `tower/voc/0` (ppb), and a TOWER GPS Module on `tower/gps/0/latitude`, `/longitude`, `/altitude` and `/satellites`. The relay state is published on `tower/relay/0` (the channel of the Relay Module) as `true`, `false` or `null` while it is unknown. `tower/status` says `online` while the app publishes and `offline` when it stops. Each sensor also publishes one level down, named by its chip and address, for example `tower/humidity/0/sht20-40` for a Humidity Tag next to the Climate Module; `tower/humidity/0` keeps the Climate Module's value.
+Every reading is published as a retained message under the topic prefix (`tower` by default), with the I²C channel at the end: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` and `tower/altitude/0`. Sensors on channel 1 publish on `tower/temperature/1` and so on. A TOWER CO2 Module publishes on `tower/co2/0` (ppm), a VOC-LP Tag on `tower/voc/0` (ppb), and a TOWER GPS Module on `tower/gps/0/latitude`, `/longitude`, `/altitude` and `/satellites`. The relay state is published on `tower/relay/0` (the channel of the Relay Module) as `true`, `false` or `null` while it is unknown. A TOWER Sensor Module publishes on `tower/io/0/vdd` (`true` or `false`, R1.1 only), `tower/io/0/a` and `tower/io/0/b` (`off`, `4k7` or `56r`) and, while **Read input C** is on and the input works, on `tower/io/0/c` (`true` for high, `false` for low); the number is the module's I²C channel. `tower/status` says `online` while the app publishes and `offline` when it stops. Each sensor also publishes one level down, named by its chip and address, for example `tower/humidity/0/sht20-40` for a Humidity Tag next to the Climate Module; `tower/humidity/0` keeps the Climate Module's value.
 
-With **Allow relay control** switched on, the relay accepts `true` or `false` on `tower/relay/0/set` and a pulse on `tower/relay/0/pulse`.
+With **Allow control of relay and outputs** switched on, the relay accepts `true` or `false` on `tower/relay/0/set` and a pulse on `tower/relay/0/pulse`, and the Sensor Module accepts `true` or `false` on `tower/io/0/vdd/set` and `off`, `4k7` or `56r` on `tower/io/0/a/set` and `tower/io/0/b/set`.
 
 ### API and MCP {#api}
 
-The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
+The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay, setting the outputs of the Sensor Module or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
+
+The Sensor Module is at `/api/v1/io`: `GET` reads its state and `PUT` sets `vdd`, `a` and `b`. The MCP server reports it in `get_device_status` and sets the outputs with the tool `set_io`; in the Prometheus metrics it is `tower_bridge_io_vdd`, `tower_bridge_io_pull_up` and `tower_bridge_io_input`.
 
 ### Updates {#updates}
 
@@ -172,11 +209,13 @@ About, at the end of the settings, shows the version, the result of the last che
 
 `tower-bridge-cli` is the headless sibling of this app, for a terminal or a computer without a desktop, such as a Raspberry Pi next to the bridge. It shares this app's settings and history:
 
-- `tower-bridge-cli` alone opens a dashboard in the terminal: the values with charts, the relay, GPS, NFC, alerts and the log;
-- `status`, `watch`, `relay`, `gps`, `nfc` and `export` print what the app shows, as text or as JSON for scripts;
+- `tower-bridge-cli` alone opens a dashboard in the terminal: the values with charts, the relay, GPS, NFC, the inputs and outputs while a Sensor Module is connected, alerts and the log;
+- `status`, `watch`, `relay`, `io`, `gps`, `nfc` and `export` print what the app shows, as text or as JSON for scripts;
 - `tower-bridge-cli run` does what this app does, without a window: it records the history, checks the alert limits, publishes to MQTT and serves the [API](#api).
 
-Only one of them runs at a time, because only one program can use the bridge. While this app runs, the commands go through its API server, so turn it on in [API and MCP](#api); switching the relay from there needs **Allow changes**. The full description is in docs/cli.md in the source code.
+`tower-bridge-cli io` shows the state of the Sensor Module. `io vdd true` and `io vdd false` switch VDD; `io a` and `io b` take `off`, `4k7` or `56r` to choose a pull-up.
+
+Only one of them runs at a time, because only one program can use the bridge. While this app runs, the commands go through its API server, so turn it on in [API and MCP](#api); switching the relay or the outputs from there needs **Allow changes**; `watch` and the dashboard ask the app only once a second, so a brief pulse on input C can be missed there. The full description is in docs/cli.md in the source code.
 
 ## Troubleshooting {#troubleshooting}
 
@@ -186,6 +225,7 @@ Only one of them runs at a time, because only one program can use the bridge. Wh
 - **No sensors found:** check that the modules and tags are seated properly and press **Rescan**. Leave the I²C channels on Automatic, or set the channel they are connected to.
 - **Two devices at one I²C address:** a Lux Meter Tag or Barometer Tag on the same channel as a Climate Module uses the same address as the module's sensor, and both give garbled values. Move the tag to the other channel. A Humidity Tag and a Temperature Tag can stay next to a Climate Module R2.
 - **Relay state unknown:** switch the relay once with Activate TRUE or Activate FALSE.
+- **Input C shows no level (Linux):** the note under **Read input C** says "Input C needs direct USB HID access to the Bridge Module (on Linux without the hid_ft260 driver)." The kernel driver hid_ft260 holds the bridge, and the app cannot read the input through it. Unload the driver now with `sudo modprobe -r hid_ft260` and blacklist it so that it is not loaded again (docs/linux.md in the source code describes how), then reconnect the bridge; the outputs work meanwhile.
 - **No notifications:** allow notifications for TOWER Bridge in the system settings and use **Send test**.
 
 ## About {#about}

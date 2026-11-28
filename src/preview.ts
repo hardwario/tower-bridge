@@ -7,6 +7,11 @@
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
+//                   &io=r1_1|r1_0 (a TOWER Sensor Module of that revision on channel 0; none without the parameter)
+//                   &ioc=high|low|off|unsupported (terminal C of the Sensor Module, read at that level; "off": not
+//                   read, "Read input C" is off; "unsupported": read on a backend without GPIO. The "Read input C"
+//                   switch moves between off and this state, from "off" to high. R1.0 has no terminal C whatever
+//                   this says)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
 //                   &collision=1 (a second device at the Climate Module's light sensor address, 0x44)
@@ -24,9 +29,11 @@ import type {
   DeviceState,
   GpsInfo,
   History,
+  IoChange,
   NfcInfo,
   Reading,
   RelayInfo,
+  SensorModuleInfo,
   SensorSource,
   Series,
   Settings,
@@ -37,6 +44,8 @@ import type {
 
 const params = new URLSearchParams(location.search);
 const mqttParam = params.get("mqtt");
+const ioParam = params.get("io");
+const iocParam = params.get("ioc");
 const DAY = 86_400_000;
 /** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
@@ -297,6 +306,8 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
+  // Terminal C is read unless ?ioc says "off" (or nothing): what the setting is when the module was set up.
+  io: { read_input_c: iocParam === "high" || iocParam === "low" || iocParam === "unsupported" },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -386,9 +397,32 @@ const gps: GpsInfo | null =
           time: null,
         };
 
+// ?io=r1_1|r1_0 shows a Sensor Module on channel 0; ?ioc says what its terminal C does (see the top).
+let readInputC = settings.io.read_input_c;
+/** Terminal C as the backend reports it: R1.0 has none, off when not read, unsupported without GPIO, else a level. */
+function inputC(revision: SensorModuleInfo["revision"], read: boolean): Pick<SensorModuleInfo, "c" | "c_status"> {
+  if (revision === "r1_0") return { c: null, c_status: "not_available" };
+  if (!read) return { c: null, c_status: "disabled" };
+  if (iocParam === "unsupported") return { c: null, c_status: "unsupported" };
+  return { c: iocParam !== "low", c_status: "ok" };
+}
+let io: SensorModuleInfo | null =
+  ioParam === "r1_0" || ioParam === "r1_1"
+    ? {
+        channel: 0,
+        address: 0x3e,
+        revision: ioParam,
+        vdd: ioParam === "r1_1" ? false : null,
+        a: "off",
+        b: "56r",
+        ...inputC(ioParam, readInputC),
+      }
+    : null;
+
 const snapshot: Snapshot = {
   device,
   relay,
+  io,
   nfc,
   gps,
   latest,
@@ -464,8 +498,19 @@ mockIPC(
             threshold: 30,
           },
         ];
-      case "save_settings":
-        return a.settings;
+      case "save_settings": {
+        const saved = a.settings as Settings;
+        // Like the backend: a changed "Read input C" reaches the module, which reports terminal C anew.
+        if (saved.io.read_input_c !== readInputC) {
+          readInputC = saved.io.read_input_c;
+          if (io) {
+            io = { ...io, ...inputC(io.revision, readInputC) };
+            // The state at that time: a set_io applied meanwhile must not be overwritten by an older copy.
+            setTimeout(() => void emit("io-state", io), 60);
+          }
+        }
+        return saved;
+      }
       case "set_open_at_login":
         return a.enabled;
       case "open_link":
@@ -499,6 +544,20 @@ mockIPC(
         }, ms);
         return new Promise((resolve) => setTimeout(() => resolve(relay), 300));
       }
+      case "set_io":
+        return new Promise((resolve, reject) =>
+          setTimeout(() => {
+            const change = a.change as IoChange;
+            if (!io) return reject({ code: "no_sensor_module", message: "Sensor Module not found" });
+            // Refused whole, as the backend does.
+            if (change.vdd !== undefined && io.revision === "r1_0") {
+              return reject({ code: "no_vdd_switch", message: "Sensor Module R1.0 cannot switch VDD" });
+            }
+            io = { ...io, vdd: change.vdd ?? io.vdd, a: change.a ?? io.a, b: change.b ?? io.b };
+            void emit("io-state", io);
+            resolve(io);
+          }, 150),
+        );
       case "open_map":
         return null;
       case "write_nfc_url":

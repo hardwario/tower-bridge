@@ -9,11 +9,13 @@ import type {
   ExportResult,
   GpsInfo,
   History,
+  IoChange,
   MqttState,
   NfcInfo,
   Reading,
   RelayInfo,
   RescanOutcome,
+  SensorModuleInfo,
   Settings,
   Snapshot,
   UpdateState,
@@ -37,6 +39,8 @@ export const api = {
   rescan: () => invoke<RescanOutcome>("rescan_device"),
   /** Switch the relay to true or false. */
   setRelay: (state: boolean) => invoke<RelayInfo>("set_relay", { state }),
+  /** Change the Sensor Module's outputs (only the fields given); resolves with its state afterwards. */
+  setIo: (change: IoChange) => invoke<SensorModuleInfo>("set_io", { change }),
   /** Write a URL to the NFC Tag; resolves with what the tag holds afterwards. */
   writeNfcUrl: (url: string) => invoke<NfcInfo>("write_nfc_url", { url }),
   /** Open a position on OpenStreetMap in the system browser. */
@@ -58,6 +62,7 @@ export interface Events {
   reading: Reading;
   "device-state": DeviceState;
   "relay-state": RelayInfo | null;
+  "io-state": SensorModuleInfo | null;
   "nfc-state": NfcInfo | null;
   "gps-state": GpsInfo | null;
   "settings-changed": Settings;

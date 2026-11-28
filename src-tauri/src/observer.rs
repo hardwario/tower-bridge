@@ -9,6 +9,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading, source_label};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_service::{ApiState, MqttState, Observer, ServiceState, Settings};
 
 use crate::format::{self, SettingsExt};
@@ -66,6 +67,10 @@ impl Observer for AppObserver {
 
     fn gps(&self, _: &ServiceState, gps: Option<&GpsInfo>) {
         let _ = self.app.emit("gps-state", gps);
+    }
+
+    fn io(&self, _: &ServiceState, io: Option<&SensorModuleInfo>) {
+        let _ = self.app.emit("io-state", io);
     }
 
     fn alert(&self, state: &ServiceState, ev: &AlertEvent) {

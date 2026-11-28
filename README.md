@@ -36,7 +36,8 @@ TOWER modules on the bridge, plug it into your computer, and the app:
 - shows the current value in the menu bar or tray, and every reading in its menu;
 - records the history and draws interactive charts;
 - notifies you when a value leaves its range;
-- switches a relay, shows a GPS position on a map and writes a URL to an NFC tag;
+- switches a relay, sets the outputs of a Sensor Module, shows a GPS position on a map and
+  writes a URL to an NFC tag;
 - shares the readings over MQTT, a REST API, Prometheus metrics and MCP.
 
 It runs on Windows, macOS and Linux. `tower-bridge-cli`, its headless sibling,
@@ -78,8 +79,11 @@ Windows and macOS need no driver. On Linux, install the udev rule (see
   </tr>
 </table>
 
-Also supported: the **TOWER VOC-LP Tag** (TVOC, humidity compensated) and the
-**TOWER NFC Tag** (a URL that phones open when they touch it).
+Also supported: the **TOWER VOC-LP Tag** (TVOC, humidity compensated), the
+**TOWER NFC Tag** (a URL that phones open when they touch it) and the **TOWER
+Sensor Module** (switch its supply and the pull-ups of terminals A and B, read
+its input C; its analog inputs and 1-Wire need a Core Module, since the Bridge
+Module does not connect those pins).
 
 ## Features
 
@@ -98,10 +102,13 @@ and a chart of the chosen span.
   <img src="docs/manual/images/en/chart.webp" width="460" alt="A temperature panel with two sensors, min, average and max lines, and the alert band">
 </picture>
 
-### Relay, GPS and NFC
+### Relay, Sensor Module, GPS and NFC
 
 - **Relay Module:** switch it to TRUE or FALSE, or pulse it for a set time, from
   the dashboard, REST, MCP or MQTT
+- **Sensor Module:** switch the supply on its VDD terminal and the pull-up of
+  terminal A and of B (off, 4.7 kΩ or 56 Ω), and read input C, from the
+  dashboard, the command line, REST, MCP or MQTT; live state only, not stored
 - **GPS Module:** fix, position on an offline map (with a link to
   OpenStreetMap), altitude and satellites
 - **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag
@@ -144,7 +151,8 @@ All optional and off by default:
 
 - **MQTT** to your own broker (Mosquitto, Home Assistant): every reading with
   its I²C channel (and one level down per sensor, `tower/humidity/0/sht20-40`),
-  relay commands, and the app's availability ([docs/mqtt.md](docs/mqtt.md))
+  relay and Sensor Module output commands, and the app's availability
+  ([docs/mqtt.md](docs/mqtt.md))
 
   ```text
   $ mosquitto_sub -h broker.local -t 'tower/#' -v
@@ -170,7 +178,7 @@ for a Raspberry Pi or a server ([docs/cli.md](docs/cli.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-dashboard.dark.webp">
-  <img src="docs/images/cli-dashboard.webp" alt="The tower-bridge-cli terminal dashboard: values per I²C channel with sparklines, a temperature chart, the relay, GPS and NFC, and the log">
+  <img src="docs/images/cli-dashboard.webp" alt="The tower-bridge-cli terminal dashboard: values per I²C channel with sparklines, a temperature chart, the relay, GPS, NFC and the Sensor Module's I/O, and the log">
 </picture>
 
 ```sh
@@ -178,6 +186,7 @@ tower-bridge-cli                         # the dashboard (in a terminal)
 tower-bridge-cli status                  # the bridge, its modules and the latest values
 tower-bridge-cli --json watch | jq .     # a line per reading, as NDJSON
 tower-bridge-cli relay pulse --ms 3000   # TRUE or FALSE for 3 s, then back
+tower-bridge-cli io a 56r                # a pull-up on the Sensor Module's terminal A
 tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli run                     # the service: history, alerts, MQTT, API
 ```

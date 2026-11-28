@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+use tower_bridge_core::sensor_module::Pull;
 
 use crate::cmd::toolbox::ToolboxArgs;
 
@@ -52,7 +53,7 @@ pub enum ColorMode {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Terminal dashboard: live values, charts, relay, GPS, NFC and alerts (the default in a terminal).
+    /// Terminal dashboard: live values, charts, relay, GPS, NFC, I/O and alerts (the default in a terminal).
     Dashboard,
     /// Run the service without a window: record history, check alerts, publish to MQTT, serve REST and MCP.
     Run,
@@ -68,6 +69,11 @@ pub enum Command {
     Relay {
         #[command(subcommand)]
         action: Option<RelayAction>,
+    },
+    /// Show the Sensor Module, or set its outputs VDD, A and B.
+    Io {
+        #[command(subcommand)]
+        action: Option<IoAction>,
     },
     /// Show the GPS position and fix.
     Gps,
@@ -122,6 +128,51 @@ pub enum RelayAction {
 pub enum RelayState {
     True,
     False,
+}
+
+#[derive(Subcommand)]
+pub enum IoAction {
+    /// Switch the supply on terminal VDD (not on Sensor Module R1.0).
+    Vdd {
+        /// `true` switches the supply on, `false` off.
+        // A bare `bool` is a flag in clap; this makes it a value.
+        #[arg(action = ArgAction::Set, value_parser = clap::value_parser!(bool))]
+        state: bool,
+    },
+    /// Set the pull-up of terminal A.
+    A {
+        #[arg(value_enum)]
+        pull: PullArg,
+    },
+    /// Set the pull-up of terminal B.
+    B {
+        #[arg(value_enum)]
+        pull: PullArg,
+    },
+}
+
+/// A pull-up as typed: the same words as the MQTT payloads and the JSON.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum PullArg {
+    /// No pull-up.
+    #[value(name = "off")]
+    Off,
+    /// 4.7 kΩ to VDD.
+    #[value(name = "4k7")]
+    PullUp4k7,
+    /// 56 Ω to VDD.
+    #[value(name = "56r")]
+    PullUp56r,
+}
+
+impl From<PullArg> for Pull {
+    fn from(p: PullArg) -> Self {
+        match p {
+            PullArg::Off => Pull::Off,
+            PullArg::PullUp4k7 => Pull::PullUp4k7,
+            PullArg::PullUp56r => Pull::PullUp56r,
+        }
+    }
 }
 
 #[derive(Subcommand)]
