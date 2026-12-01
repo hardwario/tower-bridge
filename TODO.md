@@ -121,6 +121,8 @@ A final independent review of the night's diff found one regression, fixed with 
 
 ## Deferred (the user decided to postpone)
 
+- Splitting `acquisition.rs` and `climate.rs` into smaller modules (from the code improvement review; postponed on 2026-11-28). Every open branch rewrites both files (pull request #3 adds 1310 and removes 296 lines of `climate.rs`, #4 416 and 50, #5 510 and 29 plus 79 in `acquisition.rs`, #6 947 and 18 in `acquisition.rs`, and the LCD Module branch 355 and 27), and git does not follow code moved into new files, so each branch would have to be applied again by hand. Do it after they are merged. The tests `steady_state_sequence_matches_drivers` and `slow_sensor_waits_are_lent_out_and_the_channel_restored` (in `climate.rs`) guard the measurement cycle while it is split.
+
 - More visuals for the README: photos of a real setup (a bridge with modules on both channels), of the VOC-LP Tag and the NFC Tag (the docs site has none), and a screenshot of the tray menu. Not wanted for now (the user, 2026-10-20).
 
 - Let the user name the channels (for example "Indoors" or "Outdoors") and show those names in the panels, legends, notifications and MCP output instead of the module names. Deferred on 2026-10-17.
