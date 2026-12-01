@@ -34,6 +34,7 @@ export const sk: Messages = {
     pressure: "Tlak",
     co2: "CO₂",
     voc: "VOC",
+    eco2: "eCO₂",
   },
   manual: { contents: "Obsah", close: "Zavrieť", notices: "Licencie tretích strán", back: "Späť na návod" },
   nav: {

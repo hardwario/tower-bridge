@@ -9,6 +9,7 @@ import {
   metricSource,
   moduleLines,
   modulesByChannel,
+  productName,
   relaySource,
   rememberSources,
   sourceText,
@@ -88,6 +89,7 @@ describe("data source", () => {
       ],
       co2: [],
       voc: [],
+      eco2: [],
     };
     expect(metricLines({ status: "searching" }, "pressure", history, [])).toEqual(["1"]);
     expect(lineName(ready, "temperature", "1")).toBe("Humidity Tag");
@@ -114,6 +116,22 @@ describe("data source", () => {
     );
   });
 
+  it("names the VOC Tag in full and short", () => {
+    i18n.set("en");
+    expect(productName("voc_tag")).toBe("TOWER VOC Tag");
+    expect(productName("voc_lp_tag")).toBe("TOWER VOC-LP Tag");
+    const tag = (metric: "voc" | "eco2") => ({
+      metric,
+      channel: 1,
+      module: "voc_tag" as const,
+      sensor: "SGP30",
+      address: 0x58,
+      id: "sgp30-58",
+      primary: true,
+    });
+    expect(describeModules([tag("voc"), tag("eco2")])).toBe("VOC Tag (channel 1)");
+  });
+
   it("merges channels from sources, readings and histories", () => {
     const empty = { avg: [null], min: [null], max: [null] };
     const h = (channels: number[], pressure: (number | null)[][]): History => ({
@@ -128,6 +146,7 @@ describe("data source", () => {
       pressure: pressure.map((avg) => ({ ...empty, avg })),
       co2: [],
       voc: [],
+      eco2: [],
     });
     const span = h([0, 1], [[1000], [1010]]);
     const zoomed = h([0], [[1000]]);
@@ -144,6 +163,7 @@ describe("data source", () => {
       altitude: null,
       co2: null,
       voc: null,
+      eco2: null,
     };
     expect(metricLines({ status: "searching" }, "humidity", null, [reading])).toEqual(["1"]);
     expect(metricLines({ status: "searching" }, "temperature", null, [reading])).toEqual(["0"]);
@@ -268,6 +288,7 @@ describe("data source", () => {
       pressure: [],
       co2: [],
       voc: [],
+      eco2: [],
     };
     expect(metricLines({ status: "searching" }, "humidity", history, [])).toEqual(["0", "0/sht20-40"]);
   });

@@ -2,8 +2,8 @@
 
 TOWER Bridge talks to the HARDWARIO **TOWER Bridge Module** over USB HID and
 reads the sensors of the **TOWER Climate Module**, the TOWER sensor tags
-(Humidity, Temperature, Lux Meter and Barometer Tag), the **TOWER CO2 Module**
-and the VOC-LP Tag over I2C, on both channels of the bridge's I2C switch. It
+(Humidity, Temperature, Lux Meter and Barometer Tag), the **TOWER CO2 Module**,
+the VOC-LP Tag and the VOC Tag over I2C, on both channels of the bridge's I2C switch. It
 also switches the **TOWER Relay Module**, reads the **TOWER GPS Module** and
 writes the **TOWER NFC Tag**. The protocol was
 ported from [hardwario/enmon](https://github.com/hardwario/enmon) (MIT) and the
@@ -399,6 +399,36 @@ read every hour (`20 15`), stored in `sgpc3-channel<N>.txt`, and written back
 twr-sdk measured every 30 s without leaving the default low-power mode, whose
 algorithm expects a measurement every 2 s.
 
+## TOWER VOC Tag
+
+A Sensirion SGP30 at `0x58`, the same address as the SGPC3 of the VOC-LP Tag
+(twr-sdk `twr_tag_voc.c` against `twr_tag_voc_lp.c`). The feature set (`20 2F`)
+tells them apart: the product type is in the top nibble of the answer, 0 for
+the SGP30 (`00 20` or `00 22`, feature set 0x20 or newer) and 1 for the SGPC3
+(`10 06`). Each driver takes only the chip with its own product type.
+
+The app starts the algorithm with `iaq_init` (`20 03`) and measures
+(`measure_iaq`, `20 08`, eCO₂ then TVOC) **every second**: Sensirion asks for
+that interval, or the dynamic baseline compensation does not work. A cycle of
+two channels takes about two seconds, so during a cycle the sensor is served
+in the waits for the slow sensors, and between cycles in the wait loop of the
+acquisition. A relay command may wait for one such measurement, up to about
+150 ms. For the first 15 s after `iaq_init` the chip reports a fixed 400 ppm
+and 0 ppb; the app drops those values. TVOC goes to the metric `voc`, eCO₂
+(an estimate from TVOC, not a measurement of CO₂) to `eco2`.
+
+The absolute humidity (`20 61`, 8.8 fixed point) is sent whenever it changes,
+from a thermometer and hygrometer on the same channel; 0 switches the
+compensation off. The baseline is read every hour (`20 15`, the words come
+as eCO₂, TVOC), the first time after 12 hours, since an earlier one is not
+mature, and stored in `sgp30-channel<N>.txt`. After a restart it is written
+back (`20 1E`, the words the other way round: TVOC first) if it is less than a
+week old, and then stored again after an hour.
+
+The VOC Tag and the VOC-LP Tag answer at one address, so a channel can have
+only one of them; with both, the bits of their answers are ANDed on the bus,
+the checksum fails and neither is found. `toolbox voc` finds either.
+
 ## TOWER GPS Module
 
 A u-blox SAM-M8Q at `0x42` (schematic rev 1.2) and a TCA9534 at `0x21`:
@@ -440,7 +470,7 @@ cargo run -p tower-bridge-cli -- toolbox led on
 cargo run -p tower-bridge-cli -- toolbox nfc-scan          # look for a TOWER NFC Tag at every address
 cargo run -p tower-bridge-cli -- toolbox co2               # find the TOWER CO2 Module, charge for a minute, measure 3 times
 cargo run -p tower-bridge-cli -- toolbox co2 --charge 5 --pressure 990 --state lp8.txt  # shorter charge, a pressure, a kept state
-cargo run -p tower-bridge-cli -- toolbox voc               # find the VOC-LP Tag; a value every 30 s once it has preheated (up to 5 minutes)
+cargo run -p tower-bridge-cli -- toolbox voc               # find a VOC Tag (TVOC and eCO₂ every second after 15 s) or VOC-LP Tag (every 30 s after up to 5 minutes)
 cargo run -p tower-bridge-cli -- toolbox gps               # find the TOWER GPS Module and print every report for 30 s
 cargo run -p tower-bridge-cli -- toolbox i2c-read 0x38 0x03 --len 1   # write a register, STOP, read
 cargo run -p tower-bridge-cli -- toolbox --channel 1 i2c-write 0x38 0x03 0xff   # write bytes (channel 0 by default)

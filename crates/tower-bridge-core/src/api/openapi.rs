@@ -15,7 +15,7 @@ pub fn document(info: &ApiInfo) -> Value {
     ]);
     let metric_param = json!({
         "name": "metric", "in": "path", "required": true,
-        "schema": { "type": "string", "enum": ["temperature", "humidity", "illuminance", "pressure", "co2", "voc"] }
+        "schema": { "type": "string", "enum": ["temperature", "humidity", "illuminance", "pressure", "co2", "voc", "eco2"] }
     });
     let control = "Requires \"Allow changes\" in the app settings.";
     let error = json!({ "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } });
@@ -34,7 +34,7 @@ pub fn document(info: &ApiInfo) -> Value {
             "title": "TOWER Bridge API",
             "version": info.version,
             "description": "Local API of the TOWER Bridge desktop app. Values are SI units: temperature °C, \
-    humidity %RH, illuminance lx, pressure Pa, altitude m; CO2 ppm and TVOC ppb. Timestamps are Unix milliseconds. Sensors can sit \
+    humidity %RH, illuminance lx, pressure Pa, altitude m; CO2 and eCO2 ppm and TVOC ppb. Timestamps are Unix milliseconds. Sensors can sit \
     on I2C channel 0 and 1 of the bridge; readings and alerts carry the channel. A further sensor of a quantity \
     the channel already measures (a Humidity Tag next to a Climate Module) has readings and alerts of its own, \
     with 'sensor' set to its part and I2C address (e.g. sht20-40).",
@@ -64,7 +64,8 @@ pub fn document(info: &ApiInfo) -> Value {
                         "illuminance": { "type": ["number", "null"] }, "pressure": { "type": ["number", "null"] },
                         "altitude": { "type": ["number", "null"] },
                         "co2": { "type": ["number", "null"], "description": "ppm" },
-                        "voc": { "type": ["number", "null"], "description": "ppb TVOC" }
+                        "voc": { "type": ["number", "null"], "description": "ppb TVOC" },
+                        "eco2": { "type": ["number", "null"], "description": "ppm eCO2, estimated from TVOC (TOWER VOC Tag)" }
                     }
                 },
                 "Latest": {

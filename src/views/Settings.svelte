@@ -270,6 +270,7 @@
           <option value="pressure">{t().metrics.pressure}</option>
           <option value="co2">{t().metrics.co2}</option>
           <option value="voc">{t().metrics.voc}</option>
+          <option value="eco2">{t().metrics.eco2}</option>
           <option value="">{st.iconOnly}</option>
         </select>
       </Field>

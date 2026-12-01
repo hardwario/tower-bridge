@@ -12,7 +12,8 @@
 //! tower/pressure/0       Pa
 //! tower/altitude/0       m
 //! tower/co2/0            ppm (TOWER CO2 Module)
-//! tower/voc/0            ppb TVOC (TOWER VOC-LP Tag)
+//! tower/voc/0            ppb TVOC (TOWER VOC-LP Tag or VOC Tag)
+//! tower/eco2/0           ppm eCO2, estimated from TVOC (TOWER VOC Tag)
 //! tower/relay/0          true | false | null (unknown); Relay Module, when present
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
@@ -610,7 +611,7 @@ pub fn topics(prefix: &str, r: &Reading, sources: &[SensorSource]) -> Vec<(Strin
 
 /// The topic name, metric (pressure for the altitude) and payload of each
 /// value of a reading.
-fn values(r: &Reading) -> [(&'static str, Metric, Option<String>); 7] {
+fn values(r: &Reading) -> [(&'static str, Metric, Option<String>); 8] {
     let v = &r.values;
     [
         (
@@ -640,6 +641,7 @@ fn values(r: &Reading) -> [(&'static str, Metric, Option<String>); 7] {
         ),
         ("co2", Metric::Co2, v.co2.map(|c| format!("{c:.0}"))),
         ("voc", Metric::Voc, v.voc.map(|c| format!("{c:.0}"))),
+        ("eco2", Metric::Eco2, v.eco2.map(|c| format!("{c:.0}"))),
     ]
 }
 
@@ -667,6 +669,7 @@ mod tests {
                 pressure: Some(98_765.25),
                 co2: None,
                 voc: None,
+                eco2: None,
             },
             altitude: Some(312.44),
         };
@@ -852,6 +855,32 @@ mod tests {
         let mut cleared = link.take();
         cleared.sort();
         assert_eq!(cleared, vec!["t/altitude/0=", "t/pressure/0=", "t/status="]);
+        Ok(())
+    }
+
+    #[test]
+    fn eco2_has_topics_per_channel_and_sensor() -> Result<(), MqttError> {
+        let (mut p, link) = fake("tower");
+        let mut r = reading(1);
+        r.values = Values {
+            eco2: Some(812.4),
+            ..Values::default()
+        };
+        r.altitude = None;
+        let tag = SensorSource {
+            module: crate::model::ModuleKind::VocTag,
+            ..source(Metric::Eco2, 1, "sgp30-58", true)
+        };
+        p.publish_reading(&r, std::slice::from_ref(&tag))?;
+        assert_eq!(
+            link.take(),
+            vec!["tower/eco2/1=812", "tower/eco2/1/sgp30-58=812"]
+        );
+        // The tag is unplugged: the retained topics go.
+        p.retain_sources(&[])?;
+        let mut cleared = link.take();
+        cleared.sort();
+        assert_eq!(cleared, vec!["tower/eco2/1/sgp30-58=", "tower/eco2/1="]);
         Ok(())
     }
 

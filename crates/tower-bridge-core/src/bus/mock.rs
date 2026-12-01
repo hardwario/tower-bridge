@@ -473,6 +473,107 @@ impl SimDevice for SimSgpc3Device {
     }
 }
 
+/// The Sensirion SGP30 of the TOWER VOC Tag (0x58).
+#[derive(Default)]
+pub struct SimSgp30 {
+    /// TVOC the next measurements report, in ppb.
+    pub tvoc: u16,
+    /// eCO2 the next measurements report, in ppm.
+    pub eco2: u16,
+    /// The baseline as `(eco2, tvoc)`, the order the chip reports it in;
+    /// setting it takes the words the other way round.
+    pub baseline: (u16, u16),
+    /// The last absolute humidity set (8.8 fixed point).
+    pub humidity: Option<u16>,
+    /// Commands received.
+    pub commands: Vec<[u8; 2]>,
+    /// Stops acknowledging, as if unplugged.
+    pub mute: bool,
+    /// When set, the time each `measure_iaq` arrived is recorded.
+    pub clock: Option<Arc<MockClock>>,
+    pub measured_at: Vec<Duration>,
+    last: [u8; 2],
+}
+
+/// Attach a simulated SGP30 and return its state.
+pub fn attach_sgp30(bus: &mut MockBus, channel: usize) -> Arc<Mutex<SimSgp30>> {
+    let sgp = Arc::new(Mutex::new(SimSgp30 {
+        tvoc: 35,
+        eco2: 420,
+        baseline: (0x8A12, 0x8B34),
+        ..SimSgp30::default()
+    }));
+    bus.attach(
+        channel,
+        crate::sensors::sgp30::ADDR,
+        Box::new(SimSgp30Device(sgp.clone())),
+    );
+    sgp
+}
+
+struct SimSgp30Device(Arc<Mutex<SimSgp30>>);
+
+impl SimDevice for SimSgp30Device {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        if s.mute {
+            return Err(BusError::AddrNack);
+        }
+        let [a, b, rest @ ..] = data else {
+            return Err(BusError::DataNack);
+        };
+        let (a, b) = (*a, *b);
+        if rest.len() % 3 != 0 {
+            return Err(BusError::DataNack);
+        }
+        let mut words = Vec::new();
+        for c in rest.chunks(3) {
+            if crc8(&c[..2], 0xFF) != c[2] {
+                return Err(BusError::DataNack);
+            }
+            words.push(u16::from_be_bytes([c[0], c[1]]));
+        }
+        match ([a, b], words.as_slice()) {
+            // Set the baseline: TVOC first, eCO2 second.
+            ([0x20, 0x1E], [tvoc, eco2]) => s.baseline = (*eco2, *tvoc),
+            ([0x20, 0x61], [h]) => s.humidity = Some(*h),
+            ([0x20, 0x08], []) => {
+                if let Some(clock) = s.clock.clone() {
+                    s.measured_at.push(clock.now());
+                }
+            }
+            _ => {}
+        }
+        s.last = [a, b];
+        s.commands.push([a, b]);
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        if s.mute {
+            return Err(BusError::AddrNack);
+        }
+        let words: Vec<u16> = match s.last {
+            [0x20, 0x2F] => vec![0x0022],
+            [0x20, 0x08] => vec![s.eco2, s.tvoc],
+            [0x20, 0x15] => vec![s.baseline.0, s.baseline.1],
+            _ => return Err(BusError::AddrNack),
+        };
+        let reply: Vec<u8> = words
+            .iter()
+            .flat_map(|w| {
+                let [hi, lo] = w.to_be_bytes();
+                [hi, lo, crc8(&[hi, lo], 0xFF)]
+            })
+            .collect();
+        for (b, r) in buf.iter_mut().zip(reply.iter()) {
+            *b = *r;
+        }
+        Ok(())
+    }
+}
+
 /// The u-blox receiver of the TOWER GPS Module (0x42): it answers a NAV-PVT
 /// poll with the position in [`SimGps`], and CFG-PRT with an acknowledgement.
 #[derive(Debug, Default)]
@@ -969,8 +1070,8 @@ impl SimDevice for SimCollision {
 /// without hardware: a Climate Module R2 with a Humidity Tag and a Temperature
 /// Tag next to it (each a series of its own), a Relay Module, a CO2 Module, a
 /// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// Barometer Tags (somewhere a bit cooler and brighter), a VOC Tag and a GPS
+/// Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -979,6 +1080,7 @@ pub struct SimulatedBridge {
     tags: SharedEnv,
     lp8: Arc<Mutex<SimLp8>>,
     sgp: Arc<Mutex<SimSgpc3>>,
+    iaq: Arc<Mutex<SimSgp30>>,
     gps: Arc<Mutex<SimGps>>,
     seed: u64,
 }
@@ -998,6 +1100,8 @@ impl SimulatedBridge {
         bus.attach(0, crate::nfc::ADDRESSES[0], Box::new(SimNtag::new()));
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
+        // Free at 0x58 on channel 1: one SGP30 or SGPC3 per channel.
+        let iaq = attach_sgp30(&mut bus, 1);
         let gps = attach_gps_module(&mut bus, 1);
         let mut s = Self {
             bus,
@@ -1006,6 +1110,7 @@ impl SimulatedBridge {
             tags,
             lp8,
             sgp,
+            iaq,
             gps,
             seed: 0x2545_F491_4F6C_DD1D,
         };
@@ -1045,17 +1150,22 @@ impl SimulatedBridge {
                 pressure: tags.pressure.map(|p| p + 12.0),
                 co2: None,
                 voc: None,
+                eco2: None,
             };
         }
         // People in the room during the day: more CO2 and VOC.
         let local = (wall + 7200.0) % 86_400.0 / 86_400.0 * std::f64::consts::TAU;
         let occupied = (local - 2.0).sin().max(0.0);
-        let (n1, n2, n3) = (self.noise(), self.noise(), self.noise());
+        let (n1, n2, n3, n4) = (self.noise(), self.noise(), self.noise(), self.noise());
         if let Ok(mut lp8) = self.lp8.lock() {
             lp8.ppm = (520.0 + 420.0 * occupied + 20.0 * n1) as i16;
         }
         if let Ok(mut sgp) = self.sgp.lock() {
             sgp.tvoc = (30.0 + 90.0 * occupied + 10.0 * n2).max(0.0) as u16;
+        }
+        if let Ok(mut iaq) = self.iaq.lock() {
+            iaq.tvoc = (25.0 + 70.0 * occupied + 8.0 * n4).max(0.0) as u16;
+            iaq.eco2 = (420.0 + 380.0 * occupied + 15.0 * n4).max(400.0) as u16;
         }
         if let Ok(mut gps) = self.gps.lock() {
             gps.position = Some((50.771168 + n3 * 2e-5, 15.056328 - n3 * 2e-5, 374.5 + n3));
@@ -1093,6 +1203,7 @@ pub fn simulated_values(wall: f64, noise: [f64; 4]) -> Values {
         pressure: Some(100_150.0 + 650.0 * weather + 40.0 * (wall / 7200.0).sin() + 3.0 * noise[3]),
         co2: None,
         voc: None,
+        eco2: None,
     }
 }
 

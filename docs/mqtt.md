@@ -48,7 +48,8 @@ connected to, `0` or `1`:
 | `tower/pressure/0` | `98765.25` | Pa |
 | `tower/altitude/0` | `312.4` | m |
 | `tower/co2/0` | `612` | ppm (TOWER CO2 Module) |
-| `tower/voc/0` | `74` | ppb TVOC (VOC-LP Tag) |
+| `tower/voc/0` | `74` | ppb TVOC (VOC-LP Tag or VOC Tag) |
+| `tower/eco2/0` | `812` | ppm eCO₂, estimated from TVOC (VOC Tag) |
 
 With sensors on both channels, for example a Climate Module on channel 0 and
 the Humidity, Lux Meter and Barometer Tags on channel 1, the tags' values come
@@ -78,7 +79,7 @@ differently (a Climate Module R1 or separate tags, see
 [hardware.md](hardware.md#naming-the-modules)). Sensor ids are the part in
 lower case and the address in hex: `sht30-45`, `sht30-44` (Humidity Tag R4),
 `sht20-40`, `tmp112-48`, `tmp112-49`, `opt3001-44`, `opt3001-45`,
-`mpl3115a2-60`, `lp8-4d` (CO2 Module), `sgpc3-58` (VOC-LP Tag).
+`mpl3115a2-60`, `lp8-4d` (CO2 Module), `sgpc3-58` (VOC-LP Tag), `sgp30-58` (VOC Tag).
 
 Useful subscriptions: `tower/temperature/+` gets every channel's
 temperature, `tower/temperature/0/+` every temperature sensor on channel 0,

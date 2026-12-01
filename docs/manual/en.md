@@ -15,7 +15,7 @@ You need:
   - **TOWER Barometer Tag**
 - Optionally a **TOWER Relay Module**, a latching relay you can switch from the app.
 - Optionally a **TOWER NFC Tag**, which hands a web address of your choice to a phone that touches it.
-- Optionally a **TOWER CO2 Module** (carbon dioxide), a **TOWER VOC-LP Tag** (volatile organic compounds) and a **TOWER GPS Module** (position).
+- Optionally a **TOWER CO2 Module** (carbon dioxide), a **TOWER VOC-LP Tag** or **TOWER VOC Tag** (volatile organic compounds) and a **TOWER GPS Module** (position).
 
 The app lives in the menu bar (macOS) or in the system tray (Windows, Linux). It keeps measuring when its window is closed.
 
@@ -87,14 +87,15 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 ![A pulse to TRUE](diagrams/relay-pulse.svg)
 
-### CO₂ and VOC {#air}
+### CO₂, eCO₂ and VOC {#air}
 
-CO₂ and VOC panels appear when a TOWER CO2 Module or a VOC-LP Tag is connected.
+CO₂, eCO₂ and VOC panels appear when a TOWER CO2 Module, a VOC-LP Tag or a VOC Tag is connected.
 
 - **CO₂** in ppm. The first value comes about a minute after the start, while the module charges its capacitor; then it is measured with every measurement, at most every 16 seconds. The value is noise filtered and corrected for air pressure with the barometer, if there is one. The sensor corrects its own baseline every 8 days, so let fresh air into the room now and then; after a new start the values settle within a few days.
-- **VOC** (total volatile organic compounds) in ppb, measured every 30 seconds. The first values come after about five minutes of warm-up. With a humidity sensor on the same channel, the value is corrected for humidity.
+- **VOC** (total volatile organic compounds) in ppb. The VOC-LP Tag measures every 30 seconds, and the first values come after about five minutes of warm-up. The VOC Tag measures every second, and the first values come after about 15 seconds. With a humidity sensor on the same channel, the value is corrected for humidity.
+- **eCO₂** in ppm, measured by the VOC Tag together with VOC. It is an estimate calculated from the VOC, not a measurement of CO₂: use a CO2 Module for that. A VOC Tag that starts without a stored baseline needs about 12 hours to learn it, so its values settle only after that.
 
-Both sensors keep what they learned when the app restarts.
+All three sensors keep what they learned when the app restarts. A channel can have only one VOC tag, a VOC Tag or a VOC-LP Tag, since both answer at the same address.
 
 ### GPS {#gps}
 
@@ -146,7 +147,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 MQTT is off by default. Switched on, the app publishes every reading to your own MQTT broker, for example Mosquitto or the one in Home Assistant; it does not run a broker itself. Enter the **Broker address**, and the port, TLS and login if the broker needs them. Changes apply at once, and the app reconnects by itself when the broker goes away. The status under the switch says whether it is connected.
 
-Every reading is published as a retained message under the topic prefix (`tower` by default), with the I²C channel at the end: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` and `tower/altitude/0`. Sensors on channel 1 publish on `tower/temperature/1` and so on. A TOWER CO2 Module publishes on `tower/co2/0` (ppm), a VOC-LP Tag on `tower/voc/0` (ppb), and a TOWER GPS Module on `tower/gps/0/latitude`, `/longitude`, `/altitude` and `/satellites`. The relay state is published on `tower/relay/0` (the channel of the Relay Module) as `true`, `false` or `null` while it is unknown. `tower/status` says `online` while the app publishes and `offline` when it stops. Each sensor also publishes one level down, named by its chip and address, for example `tower/humidity/0/sht20-40` for a Humidity Tag next to the Climate Module; `tower/humidity/0` keeps the Climate Module's value.
+Every reading is published as a retained message under the topic prefix (`tower` by default), with the I²C channel at the end: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` and `tower/altitude/0`. Sensors on channel 1 publish on `tower/temperature/1` and so on. A TOWER CO2 Module publishes on `tower/co2/0` (ppm), a VOC-LP Tag or VOC Tag on `tower/voc/0` (ppb), a VOC Tag also on `tower/eco2/0` (ppm), and a TOWER GPS Module on `tower/gps/0/latitude`, `/longitude`, `/altitude` and `/satellites`. The relay state is published on `tower/relay/0` (the channel of the Relay Module) as `true`, `false` or `null` while it is unknown. `tower/status` says `online` while the app publishes and `offline` when it stops. Each sensor also publishes one level down, named by its chip and address, for example `tower/humidity/0/sht20-40` for a Humidity Tag next to the Climate Module; `tower/humidity/0` keeps the Climate Module's value.
 
 With **Allow relay control** switched on, the relay accepts `true` or `false` on `tower/relay/0/set` and a pulse on `tower/relay/0/pulse`.
 

@@ -14,6 +14,25 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
+      "gps",
+      "nfc",
+    ]);
+  });
+
+  it("puts eCO₂ before the GPS card in an order saved without it", () => {
+    // Saved when the last metric panel was VOC: eCO₂ goes before the next
+    // default panel that is in the saved order (the GPS card).
+    const saved = ["relay", "temperature", "humidity", "illuminance", "pressure", "co2", "voc", "gps", "nfc"] as never[];
+    expect(mergeOrder(saved)).toEqual([
+      "relay",
+      "temperature",
+      "humidity",
+      "illuminance",
+      "pressure",
+      "co2",
+      "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);
@@ -28,6 +47,7 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);
@@ -39,6 +59,7 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);

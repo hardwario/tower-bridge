@@ -28,6 +28,7 @@ pub struct XlsxLabels {
     pub altitude: String,
     pub co2: String,
     pub voc: String,
+    pub eco2: String,
     /// A further sensor on the channel (empty for the channel's own row).
     pub sensor: String,
     /// The modules that measured the row's values.
@@ -60,7 +61,27 @@ fn sheet_name(base: &str, index: usize) -> String {
 struct Formats {
     header: Format,
     time: Format,
-    numbers: [Format; 7],
+    numbers: [Format; 8],
+}
+
+/// The header row, in the order of the columns of the sheet.
+fn headers(labels: &XlsxLabels) -> [String; 13] {
+    [
+        &labels.time,
+        &labels.device,
+        &labels.channel,
+        &labels.temperature,
+        &labels.humidity,
+        &labels.illuminance,
+        &labels.pressure,
+        &labels.altitude,
+        &labels.co2,
+        &labels.voc,
+        &labels.eco2,
+        &labels.sensor,
+        &labels.source,
+    ]
+    .map(Clone::clone)
 }
 
 fn start_sheet<'a>(
@@ -75,27 +96,14 @@ fn start_sheet<'a>(
     sheet
         .set_name(sheet_name(&labels.sheet, index))
         .map_err(xlsx_err)?;
-    let headers = [
-        &labels.time,
-        &labels.device,
-        &labels.channel,
-        &labels.temperature,
-        &labels.humidity,
-        &labels.illuminance,
-        &labels.pressure,
-        &labels.altitude,
-        &labels.co2,
-        &labels.voc,
-        &labels.sensor,
-        &labels.source,
-    ];
+    let headers = headers(labels);
     for (col, text) in headers.iter().enumerate() {
         sheet
             .write_string_with_format(0, col as u16, text.as_str(), &f.header)
             .map_err(xlsx_err)?;
     }
     for (col, width) in [
-        20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0, 14.0, 28.0,
+        20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0, 12.0, 14.0, 28.0,
     ]
     .iter()
     .enumerate()
@@ -131,6 +139,7 @@ pub fn export_xlsx_to_file(
             Format::new().set_num_format("0.0"),
             Format::new().set_num_format("0.00"),
             Format::new().set_num_format("0.0"),
+            Format::new().set_num_format("0"),
             Format::new().set_num_format("0"),
             Format::new().set_num_format("0"),
         ],
@@ -172,6 +181,7 @@ pub fn export_xlsx_to_file(
             p.map(|p| altitude(p, opts.sea_level_pa)),
             r.get::<_, Option<f64>>(7)?,
             r.get::<_, Option<f64>>(8)?,
+            r.get::<_, Option<f64>>(9)?,
         ];
 
         if let Some(local) = Local.timestamp_millis_opt(ts).single() {
@@ -193,13 +203,13 @@ pub fn export_xlsx_to_file(
         sheet
             .write_number(row, 2, f64::from(channel))
             .map_err(xlsx_err)?;
-        let sensor: String = r.get(9)?;
+        let sensor: String = r.get(10)?;
         let source = names.of(ts, channel, &sensor);
         if !sensor.is_empty() {
-            sheet.write_string(row, 10, &sensor).map_err(xlsx_err)?;
+            sheet.write_string(row, 11, &sensor).map_err(xlsx_err)?;
         }
         if !source.is_empty() {
-            sheet.write_string(row, 11, &source).map_err(xlsx_err)?;
+            sheet.write_string(row, 12, &source).map_err(xlsx_err)?;
         }
         for (i, v) in values.iter().enumerate() {
             if let Some(v) = v {
@@ -217,7 +227,7 @@ pub fn export_xlsx_to_file(
     last_row_per_sheet.push(row);
     for (i, last) in last_row_per_sheet.iter().enumerate() {
         if let Ok(s) = workbook.worksheet_from_index(i) {
-            let _ = s.autofilter(0, 0, (*last).max(1), 11);
+            let _ = s.autofilter(0, 0, (*last).max(1), 12);
         }
     }
 
@@ -257,6 +267,7 @@ mod tests {
             altitude: "Nadmořská výška (m)".into(),
             co2: "CO₂ (ppm)".into(),
             voc: "VOC (ppb)".into(),
+            eco2: "eCO₂ (ppm)".into(),
             sensor: "Čidlo".into(),
             source: "Zdroj".into(),
         }
@@ -283,6 +294,15 @@ mod tests {
         assert_eq!(&bytes[..2], b"PK", "xlsx is a zip archive");
         assert!(!dir.path().join("out.xlsx.part").exists());
         Ok(())
+    }
+
+    #[test]
+    fn eco2_has_a_column_before_the_sensor() {
+        let h = headers(&labels());
+        assert_eq!(h.len(), 13);
+        assert_eq!(h[10], "eCO₂ (ppm)");
+        assert_eq!(h[11], "Čidlo");
+        assert_eq!(h[12], "Zdroj");
     }
 
     #[test]

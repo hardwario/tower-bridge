@@ -379,6 +379,10 @@ mod tests {
             text.contains("tower_bridge_temperature_celsius{device=\"SN1\",channel=\"0\"} 23.456"),
             "{text}"
         );
+        assert!(
+            text.contains("tower_bridge_eco2_ppm{device=\"SN1\",channel=\"0\"} 812.4"),
+            "{text}"
+        );
         assert!(text.contains(
             "tower_bridge_alert_active{metric=\"temperature\",channel=\"0\",bound=\"high\"} 1"
         ));

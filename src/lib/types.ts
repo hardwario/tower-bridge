@@ -3,10 +3,10 @@
 import type { Lang, LanguagePref } from "./i18n/index.svelte";
 import type { ThemePref } from "./theme.svelte";
 
-export type Metric = "temperature" | "humidity" | "illuminance" | "pressure" | "co2" | "voc";
-export const METRICS: Metric[] = ["temperature", "humidity", "illuminance", "pressure", "co2", "voc"];
+export type Metric = "temperature" | "humidity" | "illuminance" | "pressure" | "co2" | "voc" | "eco2";
+export const METRICS: Metric[] = ["temperature", "humidity", "illuminance", "pressure", "co2", "voc", "eco2"];
 /** Shown only where a sensor measures them (the others always have a panel). */
-export const OPTIONAL_METRICS: Metric[] = ["co2", "voc"];
+export const OPTIONAL_METRICS: Metric[] = ["co2", "voc", "eco2"];
 
 export interface Values {
   temperature: number | null;
@@ -17,6 +17,8 @@ export interface Values {
   co2: number | null;
   /** ppb TVOC */
   voc: number | null;
+  /** ppm eCO₂, estimated from TVOC (TOWER VOC Tag) */
+  eco2: number | null;
 }
 
 /**
@@ -71,7 +73,8 @@ export type ModuleKind =
   | "lux_meter_tag"
   | "barometer_tag"
   | "co2_module"
-  | "voc_lp_tag";
+  | "voc_lp_tag"
+  | "voc_tag";
 
 /** The sensor behind one value: I²C channel, module, part and address. */
 export interface SensorSource {
@@ -256,6 +259,7 @@ export interface History {
   pressure: Series[];
   co2: Series[];
   voc: Series[];
+  eco2: Series[];
 }
 
 export interface AppInfo {

@@ -90,6 +90,9 @@ pub struct History {
     pub pressure: Vec<Series>,
     pub co2: Vec<Series>,
     pub voc: Vec<Series>,
+    /// Absent in the history of a build from before eCO2.
+    #[serde(default)]
+    pub eco2: Vec<Series>,
 }
 
 impl History {
@@ -122,6 +125,7 @@ impl History {
             Metric::Pressure => self.pressure.get(i),
             Metric::Co2 => self.co2.get(i),
             Metric::Voc => self.voc.get(i),
+            Metric::Eco2 => self.eco2.get(i),
         }
     }
 }
@@ -197,7 +201,8 @@ fn from_readings(table: Table) -> String {
         AVG(illuminance), MIN(illuminance), MAX(illuminance),
         AVG(pressure), MIN(pressure), MAX(pressure),
         AVG(co2), MIN(co2), MAX(co2),
-        AVG(voc), MIN(voc), MAX(voc)
+        AVG(voc), MIN(voc), MAX(voc),
+        AVG(eco2), MIN(eco2), MAX(eco2)
     FROM {readings} WHERE ts >= ?2 AND ts < ?3
     GROUP BY {group} ORDER BY {group}"
     )
@@ -209,12 +214,24 @@ fn from_readings(table: Table) -> String {
 /// `from_readings`. `?4` is the first whole hour, `?5` the end of the last;
 /// the edges are `[from, ?6)` and `[?7, to)`, two ranges SQLite looks up by
 /// the index (one condition with an OR inside made it scan the whole range).
+/// The summary of eCO2 is joined from its own table (see `hourly`); the
+/// further sensors have none.
 fn from_hours(table: Table) -> String {
     let (readings, hourly, key, group) =
         (table.readings(), table.hourly(), table.key(), table.group());
     let sensor = match table {
         Table::Channels => "",
         Table::Sensors => " sensor,",
+    };
+    let (eco2, eco2_join) = match table {
+        Table::Channels => (
+            "eco2_sum, eco2_n, eco2_min, eco2_max",
+            " LEFT JOIN readings_hourly_eco2 USING (hour, channel)",
+        ),
+        Table::Sensors => (
+            "NULL AS eco2_sum, 0 AS eco2_n, NULL AS eco2_min, NULL AS eco2_max",
+            "",
+        ),
     };
     format!(
         "SELECT (hour / ?1) * ?1 AS b, {key},
@@ -223,10 +240,11 @@ fn from_hours(table: Table) -> String {
         SUM(illuminance_sum) / SUM(illuminance_n), MIN(illuminance_min), MAX(illuminance_max),
         SUM(pressure_sum) / SUM(pressure_n), MIN(pressure_min), MAX(pressure_max),
         SUM(co2_sum) / SUM(co2_n), MIN(co2_min), MAX(co2_max),
-        SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max)
+        SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max),
+        SUM(eco2_sum) / SUM(eco2_n), MIN(eco2_min), MAX(eco2_max)
     FROM (
-        SELECT hour, channel,{sensor} temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max
-            FROM {hourly} WHERE hour >= ?4 AND hour < ?5
+        SELECT hour, channel,{sensor} temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max, {eco2}
+            FROM {hourly}{eco2_join} WHERE hour >= ?4 AND hour < ?5
         UNION ALL
         SELECT (ts / 3600000) * 3600000, channel,{sensor}
                 temperature, temperature IS NOT NULL, temperature, temperature,
@@ -234,7 +252,8 @@ fn from_hours(table: Table) -> String {
                 illuminance, illuminance IS NOT NULL, illuminance, illuminance,
                 pressure, pressure IS NOT NULL, pressure, pressure,
                 co2, co2 IS NOT NULL, co2, co2,
-                voc, voc IS NOT NULL, voc, voc
+                voc, voc IS NOT NULL, voc, voc,
+                eco2, eco2 IS NOT NULL, eco2, eco2
             FROM {readings} WHERE (ts >= ?2 AND ts < ?6) OR (ts >= ?7 AND ts < ?3)
     )
     GROUP BY {group} ORDER BY {group}"
@@ -377,6 +396,7 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
         pressure: empty(),
         co2: empty(),
         voc: empty(),
+        eco2: empty(),
     };
     let mut i = 0;
     for r in &rows {
@@ -396,6 +416,7 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
             &mut h.pressure,
             &mut h.co2,
             &mut h.voc,
+            &mut h.eco2,
         ]
         .into_iter()
         .enumerate()
@@ -456,6 +477,39 @@ mod tests {
                 h.series(Metric::Temperature, 0).map(|s| s.avg.len()),
                 Some(h.t.len())
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn eco2_reaches_short_and_long_histories() -> Result<()> {
+        use crate::model::Metric;
+        let mut s = Store::open_in_memory()?;
+        let mut batch = Vec::new();
+        for i in 0..(3 * 24 * 60) {
+            let mut r = reading(i * MINUTE, 20.0);
+            r.values.voc = Some(60.0);
+            r.values.eco2 = Some(600.0);
+            batch.push(r);
+        }
+        s.insert_many(&batch)?;
+        // Minutes from the readings, hours from the summary.
+        for span in [2 * HOUR, 3 * 24 * HOUR] {
+            let h = query(
+                s.conn(),
+                &HistoryQuery {
+                    from: 0,
+                    to: span,
+                    max_points: 100,
+                    sample_interval_ms: MINUTE,
+                },
+            )?;
+            let first = |metric| {
+                h.series(metric, 0)
+                    .and_then(|s| s.avg.iter().flatten().next().copied())
+            };
+            assert_eq!(first(Metric::Eco2), Some(600.0), "span {span}");
+            assert_eq!(first(Metric::Voc), Some(60.0), "span {span}");
         }
         Ok(())
     }

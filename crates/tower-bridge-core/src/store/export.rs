@@ -43,7 +43,7 @@ pub fn write_csv<W: Write>(
     };
     writeln!(
         out,
-        "timestamp,unix_ms,device,channel,{temp_col},humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,sensor,source"
+        "timestamp,unix_ms,device,channel,{temp_col},humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,eco2_ppm,sensor,source"
     )?;
     let names = super::SourceNames::load(conn, from, to)?;
     let mut stmt = conn.prepare(super::EXPORT_ROWS)?;
@@ -59,7 +59,8 @@ pub fn write_csv<W: Write>(
         let channel: u8 = r.get(6)?;
         let co2: Option<f64> = r.get(7)?;
         let voc: Option<f64> = r.get(8)?;
-        let sensor: String = r.get(9)?;
+        let eco2: Option<f64> = r.get(9)?;
+        let sensor: String = r.get(10)?;
         let source = names.of(ts, channel, &sensor);
         let stamp = Local
             .timestamp_millis_opt(ts)
@@ -73,7 +74,7 @@ pub fn write_csv<W: Write>(
         };
         writeln!(
             out,
-            "{stamp},{ts},{serial},{channel},{},{},{},{},{},{},{},{sensor},{}",
+            "{stamp},{ts},{serial},{channel},{},{},{},{},{},{},{},{},{sensor},{}",
             fmt(t, 2),
             fmt(h, 1),
             fmt(l, 1),
@@ -81,6 +82,7 @@ pub fn write_csv<W: Write>(
             fmt(p.map(|p| altitude(p, opts.sea_level_pa)), 1),
             fmt(co2, 0),
             fmt(voc, 0),
+            fmt(eco2, 0),
             csv_field(&source),
         )?;
         n += 1;
@@ -164,7 +166,7 @@ mod tests {
         assert_eq!(
             lines.next(),
             Some(
-                "timestamp,unix_ms,device,channel,temperature_c,humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,sensor,source"
+                "timestamp,unix_ms,device,channel,temperature_c,humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,eco2_ppm,sensor,source"
             )
         );
         let row: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
@@ -176,7 +178,38 @@ mod tests {
         assert_eq!(row[6], "");
         assert_eq!(row[7], "1000.00");
         assert_eq!(row[8], "110.9");
-        assert_eq!(&row[11..], ["", ""], "no further sensor, no source logged");
+        assert_eq!(&row[12..], ["", ""], "no further sensor, no source logged");
+        Ok(())
+    }
+
+    #[test]
+    fn eco2_follows_voc_before_the_sensor() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        let mut r = reading(1_700_000_000_000, 21.0);
+        r.values.voc = Some(61.0);
+        r.values.eco2 = Some(812.4);
+        s.insert(&r)?;
+        let mut buf = Vec::new();
+        write_csv(
+            s.conn(),
+            0,
+            i64::MAX,
+            CsvOptions {
+                fahrenheit: false,
+                sea_level_pa: 101_325.0,
+            },
+            &mut buf,
+            |_, _| true,
+        )?;
+        let text = String::from_utf8(buf).map_err(std::io::Error::other)?;
+        let mut lines = text.lines();
+        let header: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        assert_eq!(
+            &header[9..],
+            ["co2_ppm", "voc_ppb", "eco2_ppm", "sensor", "source"]
+        );
+        let row: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        assert_eq!(&row[9..], ["", "61", "812", "", ""]);
         Ok(())
     }
 
@@ -229,8 +262,8 @@ mod tests {
             .lines()
             .skip(1)
             .map(|l| {
-                let f: Vec<&str> = l.splitn(12, ',').collect();
-                format!("{} {} {}", f[1], f[4], f[11])
+                let f: Vec<&str> = l.splitn(13, ',').collect();
+                format!("{} {} {}", f[1], f[4], f[12])
             })
             .collect();
         assert_eq!(
