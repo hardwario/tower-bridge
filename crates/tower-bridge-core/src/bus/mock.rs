@@ -473,6 +473,107 @@ impl SimDevice for SimSgpc3Device {
     }
 }
 
+/// The Sensirion SGP30 of the TOWER VOC Tag (0x58).
+#[derive(Default)]
+pub struct SimSgp30 {
+    /// TVOC the next measurements report, in ppb.
+    pub tvoc: u16,
+    /// eCO2 the next measurements report, in ppm.
+    pub eco2: u16,
+    /// The baseline as `(eco2, tvoc)`, the order the chip reports it in;
+    /// setting it takes the words the other way round.
+    pub baseline: (u16, u16),
+    /// The last absolute humidity set (8.8 fixed point).
+    pub humidity: Option<u16>,
+    /// Commands received.
+    pub commands: Vec<[u8; 2]>,
+    /// Stops acknowledging, as if unplugged.
+    pub mute: bool,
+    /// When set, the time each `measure_iaq` arrived is recorded.
+    pub clock: Option<Arc<MockClock>>,
+    pub measured_at: Vec<Duration>,
+    last: [u8; 2],
+}
+
+/// Attach a simulated SGP30 and return its state.
+pub fn attach_sgp30(bus: &mut MockBus, channel: usize) -> Arc<Mutex<SimSgp30>> {
+    let sgp = Arc::new(Mutex::new(SimSgp30 {
+        tvoc: 35,
+        eco2: 420,
+        baseline: (0x8A12, 0x8B34),
+        ..SimSgp30::default()
+    }));
+    bus.attach(
+        channel,
+        crate::sensors::sgp30::ADDR,
+        Box::new(SimSgp30Device(sgp.clone())),
+    );
+    sgp
+}
+
+struct SimSgp30Device(Arc<Mutex<SimSgp30>>);
+
+impl SimDevice for SimSgp30Device {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        if s.mute {
+            return Err(BusError::AddrNack);
+        }
+        let [a, b, rest @ ..] = data else {
+            return Err(BusError::DataNack);
+        };
+        let (a, b) = (*a, *b);
+        if rest.len() % 3 != 0 {
+            return Err(BusError::DataNack);
+        }
+        let mut words = Vec::new();
+        for c in rest.chunks(3) {
+            if crc8(&c[..2], 0xFF) != c[2] {
+                return Err(BusError::DataNack);
+            }
+            words.push(u16::from_be_bytes([c[0], c[1]]));
+        }
+        match ([a, b], words.as_slice()) {
+            // Set the baseline: TVOC first, eCO2 second.
+            ([0x20, 0x1E], [tvoc, eco2]) => s.baseline = (*eco2, *tvoc),
+            ([0x20, 0x61], [h]) => s.humidity = Some(*h),
+            ([0x20, 0x08], []) => {
+                if let Some(clock) = s.clock.clone() {
+                    s.measured_at.push(clock.now());
+                }
+            }
+            _ => {}
+        }
+        s.last = [a, b];
+        s.commands.push([a, b]);
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        if s.mute {
+            return Err(BusError::AddrNack);
+        }
+        let words: Vec<u16> = match s.last {
+            [0x20, 0x2F] => vec![0x0022],
+            [0x20, 0x08] => vec![s.eco2, s.tvoc],
+            [0x20, 0x15] => vec![s.baseline.0, s.baseline.1],
+            _ => return Err(BusError::AddrNack),
+        };
+        let reply: Vec<u8> = words
+            .iter()
+            .flat_map(|w| {
+                let [hi, lo] = w.to_be_bytes();
+                [hi, lo, crc8(&[hi, lo], 0xFF)]
+            })
+            .collect();
+        for (b, r) in buf.iter_mut().zip(reply.iter()) {
+            *b = *r;
+        }
+        Ok(())
+    }
+}
+
 /// The u-blox receiver of the TOWER GPS Module (0x42): it answers a NAV-PVT
 /// poll with the position in [`SimGps`], and CFG-PRT with an acknowledgement.
 #[derive(Debug, Default)]
