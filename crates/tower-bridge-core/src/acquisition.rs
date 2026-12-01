@@ -490,7 +490,8 @@ impl Worker {
     }
 
     /// Between measurements: TVOC every 30 s (the VOC-LP Tag) or TVOC and
-    /// eCO2 every second (the VOC Tag), the GPS position every 5 s.
+    /// eCO2 every second (the VOC Tag, which a cycle also serves), the GPS
+    /// position every 5 s.
     /// Every job served moves its next time on, also when it fails; `Err`
     /// is a lost bridge.
     fn serve_background(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {

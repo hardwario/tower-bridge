@@ -38,8 +38,10 @@
 //! CO2 and TVOC keep their own pace: the LP8 is measured at the end of its
 //! channel's cycle once 16 s have passed since the last time, and the SGPC3
 //! every 30 s between the cycles ([`Sensors::service`]); a cycle reports
-//! their latest values. The SGP30 is served between the cycles too, every
-//! second.
+//! their latest values. The SGP30 wants a measurement every second, which a
+//! cycle of two channels leaves no room for between cycles: during a cycle
+//! the sensors are lent to the idle hook ([`Sensors::measure_with`]), which
+//! serves them in the waits for the slow sensors.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -65,6 +67,13 @@ const VOC_MAX_AGE: Duration = Duration::from_secs(90);
 /// The SGP30 measures every second; a sample older than this means it
 /// stalled, and shows as a missing value.
 const IAQ_MAX_AGE: Duration = Duration::from_secs(10);
+/// What serving an SGP30 inside a wait of a cycle takes at most (select the
+/// channel, `measure_iaq` with its 12 ms, read it: about four transfers of
+/// 25 ms over the FT260). A wait shorter than that is left alone, so the
+/// 10 ms pauses of the LP8 are never stretched.
+const IAQ_SERVE_TIME: Duration = Duration::from_millis(150);
+/// What the slower jobs (humidity, the hourly baseline) add to that.
+const IAQ_SLOW_TIME: Duration = Duration::from_millis(300);
 /// A sensor kept aside over a re-detection is taken over only when its
 /// algorithm kept running meanwhile, which it needs a measurement a second
 /// for; later it starts over (from its stored baseline).
@@ -419,7 +428,8 @@ pub struct ChannelSensors {
     parts: Vec<Part>,
     co2: Option<Co2Module>,
     voc: Option<Sgpc3>,
-    /// The SGP30 of a VOC Tag.
+    /// The SGP30 of a VOC Tag. During a cycle it is lent to the idle hook
+    /// (see [`Sensors::measure_with`]).
     iaq: Option<Sgp30>,
     /// How the parts at the Climate Module R1 addresses are named.
     r1: ClimateR1,
@@ -1211,6 +1221,7 @@ impl ChannelSensors {
             }
         }
         let now = clock.now();
+        // A VOC Tag is lent out for the cycle: filled in again by the caller.
         self.air_values(now, &mut values);
 
         self.parts.retain(|p| p.present());
@@ -1450,22 +1461,96 @@ impl Sensors {
     /// returns whether it did, and the switch channel is then selected
     /// again). `until` is in `clock` time. Parts that keep failing are
     /// dropped, and so are channels left without parts.
+    ///
+    /// The SGP30 of a VOC Tag wants `measure_iaq` at a steady second
+    /// (Sensirion: otherwise its baseline compensation does not work), and a
+    /// cycle takes about a second per channel, so serving it between the
+    /// cycles alone would leave it far behind. For the length of the cycle
+    /// the sensors are therefore lent out of their channels to the idle
+    /// hook, which serves them in the waits for the slow sensors and the
+    /// LP8, and handed back at its end. Passing them in a `Vec` rather than
+    /// sharing them keeps one owner at a time.
     pub fn measure_with(
         &mut self,
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
         idle: &mut dyn FnMut(&mut dyn I2cBus, Duration) -> bool,
     ) -> Result<Vec<(u8, CycleReport)>, BusError> {
+        // The climate of each channel is read from `last` before the
+        // sensors are taken out of the channels: both borrow `self`.
+        let climate: Vec<(u8, Option<(f64, f64)>)> = self
+            .channels
+            .iter()
+            .map(|c| {
+                let climate = self
+                    .last(c.channel)
+                    .and_then(|v| v.temperature.zip(v.humidity));
+                (c.channel, climate)
+            })
+            .collect();
+        let mut lent: Vec<Lent> = Vec::new();
+        for c in &mut self.channels {
+            if let Some(sensor) = c.iaq.take() {
+                let climate = climate
+                    .iter()
+                    .find(|(channel, _)| *channel == c.channel)
+                    .and_then(|(_, v)| *v);
+                lent.push(Lent { sensor, climate });
+            }
+        }
+        let mut fatal: Option<BusError> = None;
+        let mut failure: Option<BusError> = None;
         let mut reports = Vec::with_capacity(self.channels.len());
         for i in 0..self.channels.len() {
             // Pressure is the same throughout a building: any barometer.
             let pressure = self.last.iter().find_map(|(_, v)| v.pressure);
-            let sensors = &mut self.channels[i];
-            let report = sensors.measure_with(bus, clock, idle, pressure)?;
-            let channel = sensors.channel;
-            self.last.retain(|(c, _)| *c != channel);
-            self.last.push((channel, report.values));
-            reports.push((channel, report));
+            let measured = {
+                let mut hook = |bus: &mut dyn I2cBus, until: Duration| {
+                    serve_lent(&mut lent, bus, clock, until, &mut *idle, &mut fatal)
+                };
+                self.channels[i].measure_with(bus, clock, &mut hook, pressure)
+            };
+            match measured {
+                Ok(report) => {
+                    let channel = self.channels[i].channel;
+                    self.last.retain(|(c, _)| *c != channel);
+                    self.last.push((channel, report.values));
+                    reports.push((channel, report));
+                }
+                Err(e) => failure = Some(e),
+            }
+            if fatal.is_some() || failure.is_some() {
+                break;
+            }
+        }
+        // Back to their channels, also after an error.
+        for l in lent {
+            if l.sensor.gone() {
+                info!(
+                    "VOC Tag on channel {} stopped answering",
+                    l.sensor.channel()
+                );
+            } else if let Some(c) = self
+                .channels
+                .iter_mut()
+                .find(|c| c.channel == l.sensor.channel())
+            {
+                c.iaq = Some(l.sensor);
+            }
+        }
+        if let Some(e) = fatal.or(failure) {
+            return Err(e);
+        }
+        // The values of the VOC Tag, which was not there for the report.
+        let now = clock.now();
+        for (channel, report) in &mut reports {
+            let Some(c) = self.channels.iter().find(|c| c.channel == *channel) else {
+                continue;
+            };
+            c.air_values(now, &mut report.values);
+            if let Some((_, v)) = self.last.iter_mut().find(|(ch, _)| ch == channel) {
+                *v = report.values;
+            }
         }
         self.channels.retain(|c| !c.is_empty());
         // A channel no longer measured must not lend its pressure to the LP8.
@@ -1473,6 +1558,62 @@ impl Sensors {
         self.last
             .retain(|(c, _)| channels.iter().any(|ch| ch.channel == *c));
         Ok(reports)
+    }
+}
+
+/// An SGP30 lent to the idle hook for a cycle, with the climate of its
+/// channel from the cycle before (for the humidity compensation).
+struct Lent {
+    sensor: Sgp30,
+    climate: Option<(f64, f64)>,
+}
+
+/// The idle hook of a cycle: wait until `until` through `idle`, serving the
+/// lent sensors on their 1 s grid meanwhile. A sensor is served only when
+/// [`IAQ_SERVE_TIME`] still fits before `until` (counted from when it is
+/// due), so the short pauses of the LP8 are never stretched; the slow jobs
+/// need [`IAQ_SLOW_TIME`]. A lost bridge goes to `fatal`, for the caller to
+/// report once the sensors are back where they belong. Returns whether the
+/// bus was used.
+fn serve_lent(
+    lent: &mut [Lent],
+    bus: &mut dyn I2cBus,
+    clock: &dyn Clock,
+    until: Duration,
+    idle: &mut dyn FnMut(&mut dyn I2cBus, Duration) -> bool,
+    fatal: &mut Option<BusError>,
+) -> bool {
+    let mut used = false;
+    loop {
+        let next = lent.iter().map(|l| l.sensor.next()).min();
+        let at = next.map(|n| clock.now().max(n));
+        let Some(at) = at.filter(|at| fatal.is_none() && *at + IAQ_SERVE_TIME <= until) else {
+            return used | idle(bus, until);
+        };
+        used |= idle(bus, at);
+        for l in lent.iter_mut() {
+            if !l.sensor.due(clock.now()) {
+                continue;
+            }
+            let channel = l.sensor.channel();
+            match select_channel(bus, channel) {
+                Ok(()) => {
+                    let slow_ok = at + IAQ_SLOW_TIME <= until;
+                    if let Err(e) = l.sensor.service(bus, clock, l.climate, slow_ok) {
+                        *fatal = Some(e);
+                    }
+                }
+                Err(e) if e.is_fatal() => *fatal = Some(e),
+                Err(e) => {
+                    debug!("I2C switch did not accept channel {channel}: {e}");
+                    l.sensor.missed(clock.now());
+                }
+            }
+            used = true;
+            if fatal.is_some() {
+                break;
+            }
+        }
     }
 }
 
@@ -2959,6 +3100,34 @@ mod tests {
         f: impl Fn(&crate::bus::mock::SimSgp30) -> T,
     ) -> Option<T> {
         sim.lock().ok().map(|s| f(&s))
+    }
+
+    #[test]
+    fn voc_tag_measures_every_second_across_cycles() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        let sim = sgp30_on(&mut bus, 0, &clock);
+        attach_tags(&mut bus, 1, tag(21.0, 50.0));
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        assert!(modules(&sensors).contains(&(0, ModuleKind::VocTag)));
+        let until = clock.now() + Duration::from_secs(120);
+        run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        let at = sgp30_state(&sim, |s| s.measured_at.clone()).unwrap_or_default();
+        assert!(
+            (115..=121).contains(&at.len()),
+            "{} measurements in 120 s",
+            at.len()
+        );
+        let widest = at.windows(2).map(|w| w[1] - w[0]).max().unwrap_or_default();
+        assert!(widest <= Duration::from_secs(2), "a gap of {widest:?}");
+        Ok(())
     }
 
     #[test]
