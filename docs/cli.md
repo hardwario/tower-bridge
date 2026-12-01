@@ -152,7 +152,10 @@ dashboard. The other commands work like this:
   recorded or published. An instance that starts meanwhile waits for the
   bridge and takes it over when the command ends.
 - **An instance runs with its API server on:** they go through its API
-  server. Changes such as switching the relay need **Allow changes**.
+  server. Changes such as switching the relay need **Allow changes**. They
+  send the access token only to a server the instance has confirmed as its own
+  (see [api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md)),
+  never to another program that happens to listen on the same port.
 - **An instance runs without its API server:** they stop with exit code 3 and
   say what holds the bridge. Turn the API server on (in the app: Settings,
   API & MCP, Enable API server; for `run`: `config set api.enabled true`

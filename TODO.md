@@ -4,6 +4,12 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Code improvements** (branch `matej/code-improvements`, from `matej/issue-2-sensor-series`, 1.2.0 unreleased; nothing pushed yet). Eight small changes from the review, one local commit each, in this order:
+
+- Done: the access token goes only to an API server the instance has marked as its own.
+- Next: the Tauri capability, the Cross image digests with a 32-bit ARM build and the release dry run, retained MQTT topics after a restart, a UTC column in the XLSX export, Linux Open at Login in a folder with spaces, formatting an empty NFC Tag on write.
+- Waits for the user: the dashboard check of the narrowed capability, the push and pull request (CI, the Cross and Release workflows), the spare NFC Tag, the Windows machine.
+
 **GitHub issue #2: every sensor its own series; R1 or tags; address collisions** (Freelo task 33962636, asked for on 2026-11-23). Decided with the user: the channel's MQTT topic stays and every sensor also gets `{prefix}/{metric}/{channel}/{sensor}`; sensors are named by part and address (`sht20-40`); a Climate Module R1 needs all four parts, with a setting per channel for four tags. Done on branch `matej/issue-2-sensor-series` (version 1.2.0, unreleased). Checked on real hardware on 2026-11-23 (Linux, the bridge through the kernel's i2c-dev): the test setup of 2026-11-16 (Climate Module R2.1 with a Humidity Tag R3 and a Temperature Tag on channel 0, Lux Meter and Barometer Tag on channel 1) shows every sensor with its name on the Dashboard, in the log, `status`, MQTT, REST, Prometheus, the CSV export and alerts; a tag unplugged and back; a Humidity and Temperature Tag without a Climate Module are two tags (1.1.1 called them a Climate Module R1); a Climate Module R2 with a Lux Meter Tag (0x44) and with a Barometer Tag (0x60) on one channel were reported after four minutes; the clean setup stayed quiet for the eleven minutes watched, but warned five times in the hour after (see the first item). Still open:
 
 - From 2026-11-25: `cargo update -p cookie --precise 0.18.3`, `npm run notices`, and drop RUSTSEC-2026-0594 from `.cargo/audit.toml` (the fix was a day old on 2026-11-24, and updates skip versions younger than two days; the advisory does not apply to this build).
@@ -24,8 +30,8 @@ Waiting for the user:
 Open from the review (not fixed):
 
 - Pin the `cross` images by digest in Cross.toml (`image = "ghcr.io/cross-rs/<target>@sha256:..."`); the tag `0.2.5` can be moved. Try it in the Cross workflow first: unknown whether cross 0.2.5 takes a digest together with `pre-build`.
-- The CLI and the stdio bridge send the token to whatever listens on the configured port, also when the app is not running; on a computer shared with other users, another user's program there would get it. Fixing it needs a way to tell our server apart (for example the port and PID in the lock file).
 - Linux Open at Login: the auto-launch crate writes `Exec=` without quotes, so an AppImage in a folder with spaces does not start at login.
+- The server mark that lets the CLI send the token (1.2.0) does not rule out that, on Windows with *Allow network access*, another user binds `127.0.0.1:<port>` beside our `0.0.0.0:<port>` and is reached first; not checked. That `try_lock_shared` reports a held exclusive lock on Windows is checked only by CI on `windows-latest`.
 - MCP over HTTP: batches are accepted under every protocol version, and an unknown `MCP-Protocol-Version` header is not answered with 400. Left lenient on purpose: a strict answer could break a client that sends its own newer version with `initialize`.
 - Requests without a token may name `*.localhost` in `Host` (not in `Origin`); browsers and macOS resolve such names to loopback themselves, so DNS rebinding cannot use them.
 - The Data page keeps the previous table while a custom date is incomplete (exports are disabled); a hint would need a text in five languages.

@@ -24,6 +24,15 @@ moved to another port at any time; no restart is needed.
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
 
+`tower-bridge-cli` and the stdio bridge (below) send the token only to a server
+that the running instance has confirmed as its own. While its server listens,
+the instance holds a lock on `api-server-<port>.lock` in its data folder (a file
+only its user can open). A port without that lock may belong to any other
+program, which would otherwise receive the token, so the request goes without
+one: that works with *Allow network access* off and is refused with it on. A
+TOWER Bridge older than 1.2.0 makes no such lock; with network access on it
+needs an update before these two can use it.
+
 Requests without a token are accepted only if they come over loopback and their
 `Host` header names `localhost`, `127.0.0.1` or `[::1]`, and their `Origin`, if
 present, is an `http` or `https` page on one of those. That blocks web pages
@@ -179,7 +188,8 @@ Other clients: add an HTTP / Streamable HTTP MCP server with the URL
 These clients start the server as a local process. The TOWER Bridge executable
 acts as a bridge when started with `--mcp-stdio`. It needs the app running with
 the API server enabled, and reads the port and token from the app's settings.
-The settings page shows the exact snippet. On macOS:
+It sends the token only to a server the app has confirmed as its own (see
+[Access](#access)). The settings page shows the exact snippet. On macOS:
 
 ```json
 {

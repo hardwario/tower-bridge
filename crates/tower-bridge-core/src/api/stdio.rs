@@ -26,6 +26,9 @@ const FORWARD_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct StdioTarget {
     /// `None` when the API server is disabled.
     pub addr: Option<SocketAddr>,
+    /// Sent to `addr` as is, so the caller must leave it empty unless the
+    /// running instance has confirmed that `addr` is its own API server:
+    /// anything else may listen there and would get the token.
     pub token: String,
     pub allow_control: bool,
 }
@@ -241,6 +244,7 @@ fn forward(
     })?;
     match resp.status {
         202 => Ok(None),
+        401 if target.token.is_empty() => Err("TOWER Bridge asks for the access token, which this bridge sends only to an API server the running TOWER Bridge has confirmed as its own. Update TOWER Bridge to 1.2.0 or later; if it is up to date, its API server is not running and another program answers on its port.".into()),
         401 | 403 => Err("TOWER Bridge rejected the request (access token mismatch). Restart the MCP client to reload the settings.".into()),
         _ => match serde_json::from_slice::<Value>(&resp.body) {
             Ok(v) if v.get("jsonrpc").is_some() => Ok(Some(v)),
@@ -390,6 +394,108 @@ mod tests {
         assert_eq!(out[0]["error"]["code"], mcp::INVALID_REQUEST);
         assert_eq!(out[1]["error"]["code"], mcp::INVALID_REQUEST);
         assert_eq!(out[2]["id"], 2);
+        Ok(())
+    }
+
+    /// A server that answers one request with `reply` and hands back the
+    /// request it got (headers and body), for what the bridge sends.
+    fn answers_once(
+        reply: &'static str,
+    ) -> std::io::Result<(SocketAddr, std::thread::JoinHandle<String>)> {
+        use std::io::Read;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let join = std::thread::spawn(move || {
+            let Ok((mut conn, _)) = listener.accept() else {
+                return String::new();
+            };
+            let mut request = Vec::new();
+            let mut buf = [0u8; 1024];
+            // Headers, then as much body as they announce.
+            while let Ok(n) = conn.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                request.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&request).to_string();
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length = head
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                    })
+                    .unwrap_or(0);
+                if body.len() >= length {
+                    break;
+                }
+            }
+            let _ = conn.write_all(reply.as_bytes());
+            String::from_utf8_lossy(&request).to_string()
+        });
+        Ok((addr, join))
+    }
+
+    const CALL: &str = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_alerts","arguments":{}}}"#;
+
+    #[test]
+    fn no_token_is_sent_without_one() -> std::io::Result<()> {
+        let (addr, request) = answers_once(
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )?;
+        let target = StdioTarget {
+            addr: Some(addr),
+            token: String::new(),
+            allow_control: false,
+        };
+        let out = run_lines(target, &[serde_json::from_str(CALL)?])?;
+        let request = request
+            .join()
+            .map_err(|_| std::io::Error::other("server"))?;
+        assert!(
+            !request.to_ascii_lowercase().contains("authorization"),
+            "no header: {request}"
+        );
+        assert_eq!(out[0]["result"]["isError"], true);
+        let text = out[0]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(text.contains("1.2.0"), "tells what to do: {text}");
+        assert!(
+            !text.contains("mismatch"),
+            "not the token-mismatch text: {text}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_token_goes_to_the_given_address() -> std::io::Result<()> {
+        let (addr, request) = answers_once(
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )?;
+        let target = StdioTarget {
+            addr: Some(addr),
+            token: "secret-token".into(),
+            allow_control: false,
+        };
+        let out = run_lines(target, &[serde_json::from_str(CALL)?])?;
+        let request = request
+            .join()
+            .map_err(|_| std::io::Error::other("server"))?;
+        assert!(
+            request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer secret-token"),
+            "the header: {request}"
+        );
+        // A refusal even with the token is a mismatch, not a missing token.
+        let text = out[0]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(text.contains("mismatch"), "{text}");
         Ok(())
     }
 }

@@ -32,6 +32,15 @@ Every sensor gets its own series (GitHub issue #2).
   simulated bridge (`--simulate`) has a Humidity Tag and a Temperature Tag
   next to its Climate Module.
 - Dependencies: url 2.5.9 (RUSTSEC-2026-0592).
+- Access token: `tower-bridge-cli` and the MCP stdio bridge
+  (`tower-bridge-cli mcp`, `tower-bridge --mcp-stdio`) send the token only to
+  an API server that the running instance has marked as its own. While its
+  server listens, the instance holds a lock on `api-server-<port>.lock` in its
+  data folder. Where nothing confirms the port, because another program or
+  another user's listens there, the request goes without the token and the
+  message says why. A TOWER Bridge older than 1.2.0 makes no mark, so with
+  *Allow network access* on it needs an update before the CLI can use it; with
+  it off, requests need no token and nothing changes.
 
 ## 1.1.1 (2026-11-10)
 
