@@ -888,20 +888,31 @@ mod tests {
 
     /// A link that records what it is asked to do.
     #[derive(Clone, Default)]
-    struct FakeLink(Arc<Mutex<Vec<String>>>);
+    struct FakeLink {
+        sent: Arc<Mutex<Vec<String>>>,
+        /// The client's queue is full: nothing goes out, the call fails.
+        full: Arc<std::sync::atomic::AtomicBool>,
+    }
 
     impl FakeLink {
         fn take(&self) -> Vec<String> {
-            self.0
+            self.sent
                 .lock()
                 .map(|mut v| std::mem::take(&mut *v))
                 .unwrap_or_default()
+        }
+
+        fn set_full(&self, full: bool) {
+            self.full.store(full, std::sync::atomic::Ordering::Relaxed);
         }
     }
 
     impl Link for FakeLink {
         fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
-            if let Ok(mut v) = self.0.lock() {
+            if self.full.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(MqttError::Link("the queue is full".into()));
+            }
+            if let Ok(mut v) = self.sent.lock() {
                 v.push(format!("{topic}={payload}"));
             }
             Ok(())
@@ -1003,6 +1014,234 @@ mod tests {
                 "t/relay/1="
             ]
         );
+        Ok(())
+    }
+
+    /// A publisher that keeps its topic list in `file`, for a broker at
+    /// `broker:1883`.
+    fn fake_stored(prefix: &str, file: &std::path::Path) -> (Publisher, FakeLink) {
+        fake_stored_for(prefix, file, "broker:1883")
+    }
+
+    fn fake_stored_for(
+        prefix: &str,
+        file: &std::path::Path,
+        broker: &str,
+    ) -> (Publisher, FakeLink) {
+        let link = FakeLink::default();
+        let publisher = Publisher::new(Box::new(link.clone()), prefix.into())
+            .with_store(file.to_path_buf(), broker);
+        (publisher, link)
+    }
+
+    fn temperature(channel: u8) -> Reading {
+        Reading {
+            values: Values {
+                temperature: Some(21.5),
+                ..Default::default()
+            },
+            altitude: None,
+            ..reading(channel)
+        }
+    }
+
+    fn relay_on(channel: u8) -> RelayInfo {
+        RelayInfo {
+            channel,
+            address: 0x3B,
+            state: Some(true),
+            pulse_until: None,
+        }
+    }
+
+    fn gps_on(channel: u8, fix: bool) -> GpsInfo {
+        GpsInfo {
+            channel,
+            fix,
+            satellites: 7,
+            latitude: fix.then_some(50.0),
+            longitude: fix.then_some(15.0),
+            altitude: fix.then_some(300.0),
+            accuracy: None,
+            time: None,
+        }
+    }
+
+    fn sorted(mut v: Vec<String>) -> Vec<String> {
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn a_stored_topic_list_clears_the_sensors_that_left_while_the_app_was_off()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(TOPICS_FILE);
+        let thermometer0 = source(Metric::Temperature, 0, "tmp112-48", true);
+        let barometer1 = source(Metric::Pressure, 1, "mpl3115a2-60", true);
+        {
+            // The last run: a thermometer on channel 0, a barometer on 1.
+            let (mut p, _) = fake_stored("t", &file);
+            let both = [thermometer0.clone(), barometer1];
+            p.publish_reading(&temperature(0), &both)?;
+            p.publish_reading(&reading(1), &both)?;
+        }
+        // The barometer was unplugged while the app was off.
+        let (mut p, link) = fake_stored("t", &file);
+        assert!(link.take().is_empty(), "nothing goes out at the start");
+        p.retain_sources(std::slice::from_ref(&thermometer0))?;
+        assert_eq!(
+            sorted(link.take()),
+            [
+                "t/altitude/1/mpl3115a2-60=",
+                "t/altitude/1=",
+                "t/pressure/1/mpl3115a2-60=",
+                "t/pressure/1=",
+            ]
+        );
+        // Cleared once, also across another start.
+        let (mut p, link) = fake_stored("t", &file);
+        p.retain_sources(&[thermometer0])?;
+        assert!(link.take().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_stored_relay_or_gps_topic_goes_when_the_module_is_gone_or_moved()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(TOPICS_FILE);
+        let last_run = || -> Result<(), MqttError> {
+            let (mut p, _) = fake_stored("t", &file);
+            p.publish_relay(Some(&relay_on(1)))?;
+            p.publish_gps(Some(&gps_on(0, true)))
+        };
+        let position = [
+            "t/gps/0/altitude=",
+            "t/gps/0/latitude=",
+            "t/gps/0/longitude=",
+            "t/gps/0/satellites=",
+        ];
+
+        // Both modules are gone.
+        last_run()?;
+        let (mut p, link) = fake_stored("t", &file);
+        assert!(link.take().is_empty());
+        p.publish_relay(None)?;
+        assert_eq!(link.take(), ["t/relay/1="]);
+        p.publish_gps(None)?;
+        assert_eq!(sorted(link.take()), position);
+
+        // Both moved to the other channel.
+        last_run()?;
+        let (mut p, link) = fake_stored("t", &file);
+        p.publish_relay(Some(&relay_on(0)))?;
+        assert_eq!(link.take(), ["t/relay/1=", "t/relay/0=true"]);
+        p.publish_gps(Some(&gps_on(1, false)))?;
+        let sent = link.take();
+        assert_eq!(sorted(sent[..4].to_vec()), position);
+        assert_eq!(sent[4..], ["t/gps/1/satellites=7"]);
+
+        // The same channel, no fix yet: the stored position stays.
+        last_run()?;
+        let (mut p, link) = fake_stored("t", &file);
+        p.publish_gps(Some(&gps_on(0, false)))?;
+        assert_eq!(link.take(), ["t/gps/0/satellites=7"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_topic_list_round_trips_and_is_ignored_for_another_broker_or_prefix()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(TOPICS_FILE);
+        let barometer = [source(Metric::Pressure, 1, "mpl3115a2-60", true)];
+        {
+            let (mut p, _) = fake_stored("t", &file);
+            p.publish_status(true)?;
+            p.publish_reading(&reading(1), &barometer)?;
+        }
+        let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+        assert_eq!(
+            stored,
+            serde_json::json!({
+                "broker": "broker:1883",
+                "prefix": "t",
+                "topics": [
+                    "t/altitude/1",
+                    "t/altitude/1/mpl3115a2-60",
+                    "t/pressure/1",
+                    "t/pressure/1/mpl3115a2-60",
+                    "t/status"
+                ]
+            }),
+            "sorted, so that the file does not churn"
+        );
+        let files: Vec<_> = std::fs::read_dir(dir.path())?
+            .map(|e| e.map(|e| e.file_name()))
+            .collect::<Result<_, _>>()?;
+        assert_eq!(
+            files,
+            [std::ffi::OsString::from(TOPICS_FILE)],
+            "no temporary file"
+        );
+
+        // Another broker or another prefix: those topics are not ours here.
+        let (mut p, link) = fake_stored_for("t", &file, "other:1883");
+        p.retain_sources(&[])?;
+        assert!(link.take().is_empty(), "another broker");
+        let (mut p, link) = fake_stored("u", &file);
+        p.retain_sources(&[])?;
+        assert!(link.take().is_empty(), "another prefix");
+
+        // A damaged file, and topics that are not below the prefix.
+        std::fs::write(&file, "not json")?;
+        let (mut p, link) = fake_stored("t", &file);
+        p.retain_sources(&[])?;
+        assert!(link.take().is_empty(), "not json");
+        std::fs::write(
+            &file,
+            serde_json::json!({
+                "broker": "broker:1883",
+                "prefix": "t",
+                "topics": ["other/x", "tx/y", "t/pressure/1"]
+            })
+            .to_string(),
+        )?;
+        let (mut p, link) = fake_stored("t", &file);
+        p.retain_sources(&[])?;
+        assert_eq!(link.take(), ["t/pressure/1="]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_clear_that_is_not_queued_is_tried_again() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(TOPICS_FILE);
+        let barometer = [source(Metric::Pressure, 1, "mpl3115a2-60", true)];
+        let (mut p, link) = fake_stored("t", &file);
+        p.publish_reading(&reading(1), &barometer)?;
+        link.take();
+        // The client's queue is full: the clears do not go out.
+        link.set_full(true);
+        assert!(p.retain_sources(&[]).is_err());
+        let stored = std::fs::read_to_string(&file)?;
+        assert!(
+            stored.contains("t/pressure/1\"") && stored.contains("t/altitude/1\""),
+            "still listed, so that they are cleared later: {stored}"
+        );
+        link.set_full(false);
+        p.retain_sources(&[])?;
+        assert_eq!(
+            sorted(link.take()),
+            [
+                "t/altitude/1/mpl3115a2-60=",
+                "t/altitude/1=",
+                "t/pressure/1/mpl3115a2-60=",
+                "t/pressure/1="
+            ]
+        );
+        assert!(!std::fs::read_to_string(&file)?.contains("t/pressure/1"));
         Ok(())
     }
 
@@ -1150,6 +1389,21 @@ mod tests {
         ),
         MqttError,
     > {
+        client_with(port, prefix, None)
+    }
+
+    fn client_with(
+        port: u16,
+        prefix: &str,
+        topics_file: Option<std::path::PathBuf>,
+    ) -> Result<
+        (
+            Publisher,
+            crossbeam_channel::Receiver<MqttCommand>,
+            crossbeam_channel::Receiver<LinkEvent>,
+        ),
+        MqttError,
+    > {
         let (commands, received) = crossbeam_channel::unbounded();
         let (events_tx, events) = crossbeam_channel::unbounded();
         let publisher = connect(
@@ -1162,7 +1416,7 @@ mod tests {
                 commands: true,
             },
             prefix,
-            None,
+            topics_file,
             commands,
             events_tx,
         )?;
@@ -1199,6 +1453,45 @@ mod tests {
         let text = String::from_utf8_lossy(c);
         assert!(text.contains("tower-bridge-test"));
         assert!(text.contains("ext/status") && text.contains("offline"));
+        Ok(())
+    }
+
+    #[test]
+    fn the_client_clears_stored_topics_on_the_broker() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(TOPICS_FILE);
+        let broker = test_broker()?;
+        // What the last run left on this broker.
+        std::fs::write(
+            &file,
+            serde_json::json!({
+                "broker": format!("127.0.0.1:{}", broker.port),
+                "prefix": "ext",
+                "topics": ["ext/temperature/0", "ext/relay/1", "ext/gps/0/latitude"]
+            })
+            .to_string(),
+        )?;
+        let (mut publisher, _received, events) = client_with(broker.port, "ext", Some(file))?;
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(5))?,
+            LinkEvent::Connected
+        );
+        // The sensors, the relay and the GPS Module are found to be gone.
+        publisher.retain_sources(&[])?;
+        publisher.publish_relay(None)?;
+        publisher.publish_gps(None)?;
+        std::thread::sleep(Duration::from_millis(300));
+        let seen = broker.seen.lock().map_err(|_| "lock")?;
+        let mut cleared: Vec<_> = seen.published.clone();
+        cleared.sort();
+        assert_eq!(
+            cleared,
+            vec![
+                ("ext/gps/0/latitude".into(), String::new(), true),
+                ("ext/relay/1".into(), String::new(), true),
+                ("ext/temperature/0".into(), String::new(), true),
+            ]
+        );
         Ok(())
     }
 
