@@ -379,16 +379,16 @@ fn source_records(
 }
 
 /// The rows of an export: `ts, serial, temperature, humidity, illuminance,
-/// pressure, channel, co2, voc, sensor` (`sensor` empty for a channel's
+/// pressure, channel, co2, voc, eco2, sensor` (`sensor` empty for a channel's
 /// own row), ordered by time, channel and sensor.
-pub(crate) const EXPORT_ROWS: &str = "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, '' AS sensor
+pub(crate) const EXPORT_ROWS: &str = "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, r.eco2, '' AS sensor
          FROM readings r JOIN devices d ON d.id = r.device_id
          WHERE r.ts >= ?1 AND r.ts < ?2
      UNION ALL
-     SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, r.sensor
+     SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, r.eco2, r.sensor
          FROM sensor_readings r JOIN devices d ON d.id = r.device_id
          WHERE r.ts >= ?1 AND r.ts < ?2
-     ORDER BY 1, 7, 10";
+     ORDER BY 1, 7, 11";
 
 /// Names the modules behind the rows of an export, from the source log.
 pub(crate) struct SourceNames {

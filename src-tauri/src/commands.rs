@@ -303,6 +303,7 @@ pub async fn export_xlsx(
             altitude: format!("{} (m)", tr.altitude),
             co2: format!("{} (ppm)", tr.metric(Metric::Co2)),
             voc: format!("{} (ppb)", tr.metric(Metric::Voc)),
+            eco2: format!("{} (ppm)", tr.metric(Metric::Eco2)),
             sensor: tr.xlsx_sensor.into(),
             source: tr.xlsx_source.into(),
         };
