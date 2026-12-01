@@ -132,6 +132,15 @@ CASES.push([
   ],
 ]);
 CASES.push(["lang=cs&co2=1&gps=nofix&theme=dark", [["tab", "data"]]]);
+// A VOC Tag on channel 1: the VOC panel with two lines and the eCO₂ panel.
+CASES.push([
+  "lang=de&co2=1&voctag=1&theme=dark",
+  [
+    ["tab", "data"],
+    ["tab", "alerts"],
+    ["tab", "settings"],
+  ],
+]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);

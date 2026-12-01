@@ -7,6 +7,7 @@
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
+//                   &voctag=1 (a VOC Tag on channel 1, measuring TVOC and eCO₂)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
 //                   &collision=1 (a second device at the Climate Module's light sensor address, 0x44)
@@ -42,6 +43,8 @@ const DAY = 86_400_000;
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
 const AIR = params.get("co2") === "1";
+/** ?voctag=1: a VOC Tag (TVOC and eCO₂) on channel 1. */
+const VOCTAG = params.get("voctag") === "1" && CHANNELS.includes(1);
 /** ?sensors=1: a Humidity Tag (SHT20) and a Temperature Tag (TMP112) next to the Climate Module. */
 const BESIDE = params.get("sensors") === "1";
 /** The series: each channel's own, and the further sensors on channel 0. */
@@ -78,14 +81,16 @@ function values(ts: number, channel = 0, sensor: string | null = null): Mocked {
   if (channel === 1) {
     // The tags are somewhere a bit cooler, damper and brighter.
     const v = values(ts - 1_800_000);
+    const day1 = (((ts / 1000 + 7200) % 86400) / 86400) * Math.PI * 2;
     return {
       temperature: v.temperature - 3.5,
       humidity: Math.min(100, v.humidity + 9),
       illuminance: v.illuminance * 1.8,
       pressure: v.pressure + 12,
       co2: null,
-      voc: null,
-      eco2: null,
+      // The VOC Tag: people in the room during the day.
+      voc: VOCTAG ? Math.round(60 + 40 * Math.max(0, Math.sin(day1 - 2.4)) + 5 * Math.random()) : null,
+      eco2: VOCTAG ? Math.round(450 + 250 * Math.max(0, Math.sin(day1 - 2.4)) + 10 * Math.random()) : null,
     };
   }
   const wall = ts / 1000;
@@ -220,6 +225,12 @@ const BASE: Part[] = [
           sensor: "MPL3115A2",
           address: 0x60,
         },
+      ] satisfies Part[])
+    : []),
+  ...(VOCTAG
+    ? ([
+        { metric: "voc", channel: 1, module: "voc_tag", sensor: "SGP30", address: 0x58 },
+        { metric: "eco2", channel: 1, module: "voc_tag", sensor: "SGP30", address: 0x58 },
       ] satisfies Part[])
     : []),
 ];

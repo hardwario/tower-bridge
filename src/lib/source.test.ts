@@ -9,6 +9,7 @@ import {
   metricSource,
   moduleLines,
   modulesByChannel,
+  productName,
   relaySource,
   rememberSources,
   sourceText,
@@ -113,6 +114,22 @@ describe("data source", () => {
     expect(describeModules(ready.status === "ready" ? ready.sources : [])).toBe(
       "Climate Module R1 (channel 0), Humidity Tag, Lux Meter Tag (channel 1)",
     );
+  });
+
+  it("names the VOC Tag in full and short", () => {
+    i18n.set("en");
+    expect(productName("voc_tag")).toBe("TOWER VOC Tag");
+    expect(productName("voc_lp_tag")).toBe("TOWER VOC-LP Tag");
+    const tag = (metric: "voc" | "eco2") => ({
+      metric,
+      channel: 1,
+      module: "voc_tag" as const,
+      sensor: "SGP30",
+      address: 0x58,
+      id: "sgp30-58",
+      primary: true,
+    });
+    expect(describeModules([tag("voc"), tag("eco2")])).toBe("VOC Tag (channel 1)");
   });
 
   it("merges channels from sources, readings and histories", () => {
