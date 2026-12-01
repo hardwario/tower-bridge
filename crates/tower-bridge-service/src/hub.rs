@@ -24,6 +24,10 @@ use crate::state::{MqttState, ServiceState};
 
 const RETENTION_EVERY: Duration = Duration::from_secs(3600);
 const DEVICE_LOST_AFTER: Duration = Duration::from_secs(60);
+/// How long after the bridge first answered a GPS Module that has not shown
+/// is taken as absent: it is reported only once its receiver acknowledges the
+/// setup, which takes a second or so, in at most five tries 5 s apart.
+const GPS_ABSENT_AFTER: Duration = Duration::from_secs(60);
 
 pub enum HubMsg {
     /// Apply initial settings (MQTT, retention) once the service is set up.
@@ -91,6 +95,51 @@ impl Presence {
     }
 }
 
+/// What is known of the optional modules whose topics the broker may still
+/// hold from the last run. A relay or a GPS Module that is not there sends no
+/// event, so "absent" has to be concluded, and only once the bridge has had
+/// the chance to show them: clearing a stored topic before that would wipe a
+/// module that is only slow to appear.
+#[derive(Debug, Default)]
+struct Modules {
+    /// When the bridge first answered, with sensors or without (the relay is
+    /// looked for before the first detection).
+    probed: Option<Instant>,
+    /// The relay is known to be there or absent.
+    relay: bool,
+    /// The GPS Module is known to be there or, a minute after the bridge
+    /// answered, absent.
+    gps: bool,
+}
+
+impl Modules {
+    /// A new device state; returns whether it is the first answer of the
+    /// bridge, after which a missing relay is known to be missing.
+    fn device(&mut self, d: &DeviceState, now: Instant) -> bool {
+        if matches!(d, DeviceState::Ready { .. } | DeviceState::NoModule { .. })
+            && self.probed.is_none()
+        {
+            self.probed = Some(now);
+            self.relay = true;
+            return true;
+        }
+        false
+    }
+
+    /// Returns whether a GPS Module that has not shown by now is taken as
+    /// absent (once).
+    fn tick(&mut self, now: Instant) -> bool {
+        let due = !self.gps
+            && self
+                .probed
+                .is_some_and(|t| now.duration_since(t) >= GPS_ABSENT_AFTER);
+        if due {
+            self.gps = true;
+        }
+        due
+    }
+}
+
 /// The connection to the user's MQTT broker.
 struct MqttClient {
     config: ClientConfig,
@@ -112,6 +161,7 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+    modules: Modules,
 }
 
 /// The series measured from `sources`: each metric of a channel, and of
@@ -142,6 +192,7 @@ pub fn spawn(
                 mqtt_commands,
                 last_retention: None,
                 presence: Presence::default(),
+                modules: Modules::default(),
             };
             // A panic must not silently end storage, alerts and MQTT while
             // the front end looks alive.
@@ -292,7 +343,9 @@ impl Hub {
     }
 
     fn on_device(&mut self, d: DeviceState) {
-        let back = self.presence.device(&d, Instant::now());
+        let now = Instant::now();
+        let back = self.presence.device(&d, now);
+        let first_answer = self.modules.device(&d, now);
         // A metric no longer measured on a channel (a sensor gone, or the
         // last module unplugged) has no current value, alert or MQTT topic
         // any more. While the bridge itself is away nothing is known.
@@ -325,6 +378,11 @@ impl Hub {
             }
         }
         *self.state.device.write() = d.clone();
+        // The relay, if there is one, has been reported by now: a stored
+        // relay topic for a relay that is not there can go.
+        if first_answer {
+            self.publish_relay();
+        }
         if back {
             self.state.observer().bridge_back(&self.state);
         }
@@ -334,6 +392,7 @@ impl Hub {
 
     fn on_relay(&mut self, relay: Option<RelayInfo>) {
         *self.state.relay.write() = relay;
+        self.modules.relay = true;
         self.publish_relay();
         self.state.observer().relay(&self.state, relay.as_ref());
     }
@@ -345,12 +404,18 @@ impl Hub {
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {
         *self.state.gps.write() = gps.clone();
+        self.modules.gps = true;
         self.publish_gps();
         self.state.observer().gps(&self.state, gps.as_ref());
     }
 
     fn publish_gps(&mut self) {
         let gps = self.state.gps.read().clone();
+        // No module and no word yet whether there will be one: the topics of
+        // the last run stay.
+        if gps.is_none() && !self.modules.gps {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_gps(gps.as_ref())
         {
@@ -360,6 +425,9 @@ impl Hub {
 
     fn publish_relay(&mut self) {
         let relay = *self.state.relay.read();
+        if relay.is_none() && !self.modules.relay {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_relay(relay.as_ref())
         {
@@ -436,7 +504,16 @@ impl Hub {
     fn start_mqtt(&mut self, config: ClientConfig, prefix: &str) {
         let address = format!("{}:{}", config.host, config.port);
         let (tx, events) = crossbeam_channel::unbounded();
-        match mqtt::connect(&config, prefix, self.mqtt_commands.clone(), tx) {
+        // The topics of the last run, so that those of sensors, a relay or a
+        // GPS Module gone since can be cleared.
+        let topics_file = self.state.paths.data_dir.join(mqtt::TOPICS_FILE);
+        match mqtt::connect(
+            &config,
+            prefix,
+            Some(topics_file),
+            self.mqtt_commands.clone(),
+            tx,
+        ) {
             Ok(publisher) => {
                 self.mqtt = Some(MqttClient {
                     config,
@@ -467,6 +544,10 @@ impl Hub {
             .tick(Instant::now(), settings.notify_device_lost)
         {
             self.state.observer().bridge_lost(&self.state);
+        }
+        // A GPS Module that has not shown a minute after the bridge answered.
+        if self.modules.tick(Instant::now()) {
+            self.publish_gps();
         }
         if self
             .last_retention
@@ -648,5 +729,55 @@ mod tests {
         let mut p = Presence::default();
         p.device(&gone(), t0);
         assert!(!p.tick(t0 + DEVICE_LOST_AFTER * 2, true));
+    }
+
+    #[test]
+    fn nothing_is_known_before_the_bridge_answers() {
+        let t0 = Instant::now();
+        let mut m = Modules::default();
+        assert!(!m.device(&gone(), t0), "an error says nothing");
+        assert!(!m.device(&DeviceState::Searching, t0));
+        assert!(!m.relay, "a stored relay topic must wait");
+        assert!(!m.tick(t0 + GPS_ABSENT_AFTER * 10), "no probe, no wait");
+        assert!(!m.gps);
+    }
+
+    #[test]
+    fn a_missing_relay_is_known_once_the_bridge_answers() {
+        let t0 = Instant::now();
+        let mut m = Modules::default();
+        assert!(m.device(&ready(), t0));
+        assert!(m.relay);
+        assert!(
+            !m.device(&ready(), t0 + Duration::from_secs(2)),
+            "only once"
+        );
+        // With no sensor at all the bridge has answered too.
+        let mut m = Modules::default();
+        assert!(m.device(&DeviceState::NoModule { device: info() }, t0));
+        assert!(m.relay);
+    }
+
+    #[test]
+    fn a_missing_gps_module_is_known_a_minute_later() {
+        let t0 = Instant::now();
+        let mut m = Modules::default();
+        m.device(&ready(), t0);
+        assert!(!m.gps);
+        assert!(!m.tick(t0 + GPS_ABSENT_AFTER - Duration::from_secs(1)));
+        assert!(m.tick(t0 + GPS_ABSENT_AFTER));
+        assert!(m.gps);
+        assert!(!m.tick(t0 + GPS_ABSENT_AFTER * 2), "once");
+    }
+
+    #[test]
+    fn a_reported_gps_module_needs_no_wait() {
+        let t0 = Instant::now();
+        let mut m = Modules::default();
+        m.device(&ready(), t0);
+        // The receiver answered: the module is known, there is nothing to
+        // take as absent.
+        m.gps = true;
+        assert!(!m.tick(t0 + GPS_ABSENT_AFTER * 2));
     }
 }

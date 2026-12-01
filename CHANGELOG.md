@@ -51,6 +51,14 @@ Every sensor gets its own series (GitHub issue #2).
   and the release start under QEMU before they pack it. The release's draft
   stage and a dry run both check the nine Linux files, with their checksums
   and the architecture of each binary.
+- MQTT: the retained topics of a sensor, a Relay Module or a GPS Module that
+  was unplugged while the app was closed are cleared from the broker after
+  the next start. The app keeps the list of its topics in `mqtt-topics.json`
+  in the data folder (for one broker and prefix) and clears those whose module
+  the Bridge Module no longer shows: sensors and relay when it answers, the
+  GPS Module a minute later. Other topics on the broker are never touched, and
+  topics left by versions before 1.2.0 have to be removed by hand. A clear
+  that the client could not queue is tried again.
 
 ## 1.1.1 (2026-11-10)
 
