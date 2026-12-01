@@ -162,8 +162,8 @@ pub fn document(info: &ApiInfo) -> Value {
                 "get": { "summary": "TOWER NFC Tag: I2C channel and address, chip, the URL on it (null when none), whether it is NDEF formatted",
                     "responses": guarded(json!({ "200": { "description": "NFC Tag" },
                         "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() } })) },
-                "put": { "summary": "Write a URL to the NFC Tag, which phones open when they touch it; https:// is added when the \
-    address has no scheme; at most 240 bytes", "description": control,
+                "put": { "summary": "Write a URL to the NFC Tag, which phones open when they touch it; an empty tag is formatted first; \
+    https:// is added when the address has no scheme; at most 240 bytes", "description": control,
                     "requestBody": { "required": true, "content": { "application/json": { "schema": {
                         "type": "object", "required": ["url"],
                         "properties": { "url": { "type": "string",
@@ -171,7 +171,6 @@ pub fn document(info: &ApiInfo) -> Value {
                     "responses": guarded(json!({ "200": { "description": "What the tag holds afterwards" },
                         "400": { "description": "No URL given, or longer than 240 bytes", "content": error["content"].clone() },
                         "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
-                        "409": { "description": "The tag is not NDEF formatted (code not_formatted); format it with a phone app first", "content": error["content"].clone() },
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },

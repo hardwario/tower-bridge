@@ -378,6 +378,8 @@ pub(crate) mod testing {
             let tag = nfc
                 .as_mut()
                 .ok_or_else(|| ApiError::Unavailable("no NFC Tag".into()))?;
+            // As the real one: writing to an empty tag formats it.
+            tag.formatted = true;
             tag.url = Some(url);
             Ok(tag.clone())
         }
