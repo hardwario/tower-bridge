@@ -104,7 +104,7 @@ Die GPS-Karte erscheint, wenn ein TOWER GPS Module angeschlossen ist. Sie zeigt,
 
 ### TOWER NFC Tag {#nfc}
 
-Der TOWER NFC Tag enthält eine Webadresse. Ein Telefon, das ihn berührt, öffnet sie, zum Beispiel eine Seite über den Raum oder das Gerät. Die Karte erscheint, wenn der Tag angeschlossen ist, und zeigt die Adresse auf dem Tag. Geben Sie eine neue ein und drücken Sie **Schreiben**; ohne `https://` wird es ergänzt. Adressen bis 240 Zeichen passen.
+Der TOWER NFC Tag enthält eine Webadresse. Ein Telefon, das ihn berührt, öffnet sie, zum Beispiel eine Seite über den Raum oder das Gerät. Die Karte erscheint, wenn der Tag angeschlossen ist, und zeigt die Adresse auf dem Tag. Geben Sie eine neue ein und drücken Sie **Schreiben**; ohne `https://` wird es ergänzt. Adressen bis 240 Zeichen passen. Ein neuer, leerer Tag wird beim ersten Schreiben formatiert; die Karte weist darauf hin.
 
 ### TOWER Bridge Module {#bridge}
 

@@ -104,7 +104,7 @@ The GPS card appears when a TOWER GPS Module is connected. It shows whether the 
 
 ### TOWER NFC Tag {#nfc}
 
-The TOWER NFC Tag holds a web address. A phone that touches it opens the address, for example a page about the room or the device. The card appears when the tag is connected and shows the address on the tag. Type a new one and press **Write**; without `https://` it is added for you. Addresses up to 240 characters fit.
+The TOWER NFC Tag holds a web address. A phone that touches it opens the address, for example a page about the room or the device. The card appears when the tag is connected and shows the address on the tag. Type a new one and press **Write**; without `https://` it is added for you. Addresses up to 240 characters fit. A new, empty tag is formatted by the first write; the card says so.
 
 ### TOWER Bridge Module {#bridge}
 

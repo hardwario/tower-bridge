@@ -315,16 +315,62 @@ about 5 ms of EEPROM programming, during which the chip does not acknowledge.
 
 | Block | Content |
 |---|---|
-| `0x00` | I²C address (reads back as the NXP ID `0x04`), serial number, static locks, capability container `E1 10 6D 00` |
+| `0x00` | I²C address and serial number, static locks, capability container (the bytes below) |
 | `0x01` to `0x37` | user memory: the NDEF message as a TLV, `03 <length> <message> FE` |
 | `0x38` and up | dynamic locks and configuration |
 
-The app never writes block 0 (a wrong byte there moves the chip to another
-address or locks it for good) and nothing past the user memory. A URL is
+Block 0 byte by byte:
+
+| Byte | Content |
+|---|---|
+| 0 | the I²C address: read, it is the NXP manufacturer ID `0x04`; written, it sets the address (as the address shifted left by one, `0x10` for `0x08`) |
+| 1 to 6 | the rest of the serial number |
+| 7 to 9 | internal |
+| 10 and 11 | the static lock bytes |
+| 12 to 15 | the capability container: `E1 10 6D 00` once formatted (NDEF, version 1.0, a data area of 0x6D * 8 = 872 bytes, read and write access) |
+
+The app writes block 0 only to format an empty tag (below), and nothing past
+the user memory. A URL is
 written as one URI record (`D1 01 <length> 55 <prefix code> <rest>`, prefix
 codes as in the NFC Forum URI record type, at most 240 bytes) and read back to
 verify. A tag reads, for example: block 1 `03 12 D1 01 0E 55 02 62 69 67 63 6C
 6F 77 6E 2E`, block 2 `63 6F 6D 2F FE`, which is `https://www.bigclown.com/`.
+
+### Formatting an empty tag
+
+A tag that was never NDEF formatted has no capability container (bytes 12 to
+15 of block 0 are not `E1 ..`). The app formats it when a URL is written to it
+(there is no separate action):
+
+1. Block 0 is read twice and must read the same, and be the tag that was found
+   (the same manufacturer ID and serial number).
+2. An empty NDEF message `03 00 FE` is written to block 1 and read back.
+3. Block 0 is written: as it was read, except byte 0, which becomes the
+   address shifted left (the chip reads `0x04` there, so a plain
+   read-modify-write would move it to address `0x02`), and bytes 12 to 15,
+   which become `E1 10 6D 00`. The serial number and the lock bytes are
+   written back as they were read, whatever they are; what the chip does with a
+   changed byte there has not been checked, which is why they are not touched.
+4. Block 0 is read back from the same address and checked.
+
+Then the URL is written as above. An interruption leaves the tag empty, or
+formatted with an empty message, never formatted with leftovers a phone would
+open. The capability container is the same for the 1k and the 2k part
+(AN11786), and 872 bytes hold the longest URL many times over. A tag that
+turns out to be formatted already (a phone did it meanwhile) is not touched.
+
+Keep phones away from the tag while it is formatted: the datasheet's errata
+(ES_NT3H2111_2211) say that the RF field during an I²C access can turn a read
+into a write, which is why block 0 is read twice and checked afterwards.
+Sources: the NT3H2111_2211 data sheet Rev. 3.6 (8.3.2, 8.3.6, 8.3.8), that
+errata sheet, AN11786 and twr-sdk's `twr_tag_nfc_init`, which formats the same
+way.
+
+Should a tag stop answering at its address after a format, look for it with
+`tower-bridge-cli toolbox nfc-scan`. A wrong byte 0 would have put it at
+address `0x02`: `toolbox i2c-read 0x02 0x00 --len 16` reads block 0 there, and
+`toolbox i2c-write` puts the right byte 0 (the address shifted left) back
+with the other bytes as read.
 
 ## TOWER CO2 Module
 

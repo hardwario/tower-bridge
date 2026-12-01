@@ -70,6 +70,11 @@ Every sensor gets its own series (GitHub issue #2).
   unquoted, so it did not start at login. The app now writes it quoted, and
   corrects an existing entry at its next start. A percent sign in the path
   still does not work: GLib refuses such an entry.
+- NFC Tag: writing a URL to an empty tag (not NDEF formatted) formats it
+  first, in the app, `tower-bridge-cli nfc write`, the CLI dashboard and
+  `PUT /api/v1/nfc`; the I²C address and the lock bytes stay as they were.
+  The card, the CLI and its dashboard say that the tag is empty and that the
+  write formats it. The REST API no longer answers 409 `not_formatted`.
 
 ## 1.1.1 (2026-11-10)
 

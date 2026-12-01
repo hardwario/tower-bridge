@@ -104,7 +104,7 @@ and a chart of the chosen span.
   the dashboard, REST, MCP or MQTT
 - **GPS Module:** fix, position on an offline map (with a link to
   OpenStreetMap), altitude and satellites
-- **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag
+- **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag; a new, empty tag is formatted by the first write
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/manual/images/en/relay.dark.webp">

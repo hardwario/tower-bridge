@@ -66,7 +66,7 @@ tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
-tower-bridge-cli nfc write hardwario.com/tower
+tower-bridge-cli nfc write hardwario.com/tower  # an empty tag is formatted first
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv
@@ -127,7 +127,7 @@ The keys are listed in the footer:
 | p | Pulse the relay (the opposite state, for the configured length) |
 | i | Blink the LED on the bridge |
 | r | Look for modules again |
-| n | Write a URL to the NFC Tag (Enter writes, Esc cancels) |
+| n | Write a URL to the NFC Tag (Enter writes, and formats an empty tag first; Esc cancels) |
 | q, Esc, F10, Ctrl+C | Quit |
 
 The dashboard needs a terminal of at least 60 by 16 characters.
