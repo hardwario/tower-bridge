@@ -290,6 +290,7 @@ pub async fn export_xlsx(
             datetime_format: xlsx_datetime_format(datetime_format),
             sheet: tr.xlsx_sheet.into(),
             time: tr.xlsx_time.into(),
+            time_utc: tr.xlsx_time_utc.into(),
             device: tr.xlsx_device.into(),
             channel: tr.xlsx_channel.into(),
             temperature: format!(
