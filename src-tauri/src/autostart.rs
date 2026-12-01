@@ -3,6 +3,8 @@
 //! elsewhere, and for development builds, the plugin's launch agent, Run
 //! key or desktop entry.
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 
@@ -14,6 +16,10 @@ use tauri_plugin_autostart::ManagerExt;
 use tracing::{info, warn};
 
 use crate::state::AppState;
+
+/// What the login item starts the app with, so that it knows it was started
+/// at login.
+pub const ARG: &str = "--autostart";
 
 /// A development instance (simulated bridge or another data folder) must
 /// never become the login item: at the next login it would start in place of
@@ -106,10 +112,22 @@ pub fn refresh(app: &AppHandle) {
         }
         return;
     }
-    match app.autolaunch().enable() {
+    match enable_agent(app) {
         Ok(()) => remember(app, Some(&program)),
         Err(e) => warn!("cannot refresh login item: {e}"),
     }
+}
+
+/// Turn the plugin's registration on. On Linux the plugin writes the program's
+/// path into the desktop entry as it is, which breaks at login when it holds
+/// a space: the line is quoted afterwards.
+fn enable_agent(app: &AppHandle) -> Result<(), String> {
+    app.autolaunch().enable().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    if let Some(program) = program() {
+        linux::quote_exec(app, &program);
+    }
+    Ok(())
 }
 
 fn remember(app: &AppHandle, program: Option<&Path>) {
@@ -139,12 +157,11 @@ fn translocated() -> bool {
 
 /// Turn Open at login on or off with the plugin.
 fn set_agent(app: &AppHandle, enabled: bool) -> Result<(), String> {
-    let r = if enabled {
-        app.autolaunch().enable()
+    if enabled {
+        enable_agent(app)
     } else {
-        app.autolaunch().disable()
-    };
-    r.map_err(|e| e.to_string())
+        app.autolaunch().disable().map_err(|e| e.to_string())
+    }
 }
 
 /// Turn Open at login on or off with the login item, falling back to the

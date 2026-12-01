@@ -65,6 +65,11 @@ Every sensor gets its own series (GitHub issue #2).
   one to the right: a program that reads the file by position must be
   adjusted; one that reads it by header is not affected. The CSV already has
   the UTC offset in `timestamp` and `unix_ms`, and does not change.
+- Linux: Open at Login works for an AppImage in a folder whose path has
+  spaces (or other special characters). The desktop entry had the path
+  unquoted, so it did not start at login. The app now writes it quoted, and
+  corrects an existing entry at its next start. A percent sign in the path
+  still does not work: GLib refuses such an entry.
 
 ## 1.1.1 (2026-11-10)
 

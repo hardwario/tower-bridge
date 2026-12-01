@@ -31,7 +31,7 @@ pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let simulated = args.iter().any(|a| a == "--simulate")
         || std::env::var_os("TOWER_BRIDGE_SIMULATE").is_some();
-    let autostarted = args.iter().any(|a| a == "--autostart");
+    let autostarted = args.iter().any(|a| a == autostart::ARG);
     if args.iter().any(|a| a == "--mcp-stdio") {
         // MCP bridge for clients that launch a local process; no GUI.
         std::process::exit(mcp_stdio(simulated));
@@ -51,7 +51,7 @@ pub fn run() {
     let app = builder
         .plugin(
             tauri_plugin_autostart::Builder::new()
-                .args(["--autostart"])
+                .args([autostart::ARG])
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
