@@ -34,6 +34,7 @@ export const de: Messages = {
     pressure: "Luftdruck",
     co2: "CO₂",
     voc: "VOC",
+    eco2: "eCO₂",
   },
   manual: { contents: "Inhalt", close: "Schließen", notices: "Lizenzen von Drittanbietern", back: "Zurück zum Handbuch" },
   nav: {

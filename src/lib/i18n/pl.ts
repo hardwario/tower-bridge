@@ -34,6 +34,7 @@ export const pl: Messages = {
     pressure: "Ciśnienie",
     co2: "CO₂",
     voc: "VOC",
+    eco2: "eCO₂",
   },
   manual: { contents: "Spis treści", close: "Zamknij", notices: "Licencje stron trzecich", back: "Powrót do instrukcji" },
   nav: {
