@@ -101,6 +101,11 @@ impl Service {
                 None
             }
         };
+        if full {
+            // Marks left by an instance that crashed confirm nothing; the
+            // lock says that no other instance runs.
+            crate::lock::clear_marks(&paths.data_dir);
+        }
         info!(
             "{} {} starting (data: {}{}{})",
             config.program,
@@ -371,6 +376,60 @@ mod tests {
             !dir.path().join("tower-bridge.db").exists(),
             "nothing recorded"
         );
+        Ok(())
+    }
+
+    fn free_port() -> std::io::Result<u16> {
+        Ok(std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port())
+    }
+
+    fn serve_api_on(dir: &std::path::Path, port: u16) -> std::io::Result<()> {
+        let mut settings = Settings::default();
+        settings.api.enabled = true;
+        settings.api.port = port;
+        settings.save(&dir.join("settings.json"))
+    }
+
+    #[test]
+    fn the_api_server_marks_its_port() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let port = free_port()?;
+        serve_api_on(dir.path(), port)?;
+        let service = Service::start(config(dir.path(), Mode::Full))?;
+        assert!(matches!(*service.api.read(), ApiState::Running { .. }));
+        assert_eq!(crate::lock::confirmed_port(dir.path()), Some(port));
+
+        service.update_settings(|s| s.api.enabled = false)?;
+        assert_eq!(
+            crate::lock::confirmed_port(dir.path()),
+            None,
+            "a stopped server confirms nothing"
+        );
+        service.update_settings(|s| s.api.enabled = true)?;
+        assert_eq!(crate::lock::confirmed_port(dir.path()), Some(port));
+
+        service.shutdown(Duration::from_secs(2));
+        assert_eq!(crate::lock::confirmed_port(dir.path()), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_taken_port_is_not_marked() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let taken = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let port = taken.local_addr()?.port();
+        serve_api_on(dir.path(), port)?;
+        // What a crashed instance leaves behind.
+        let stale = dir.path().join(format!("api-server-{port}.lock"));
+        std::fs::write(&stale, "tower-bridge 1")?;
+        let service = Service::start(config(dir.path(), Mode::Full))?;
+        assert!(matches!(*service.api.read(), ApiState::Error { .. }));
+        assert_eq!(crate::lock::confirmed_port(dir.path()), None);
+        assert!(!stale.exists(), "the leftover is cleared at the start");
+        service.shutdown(Duration::from_secs(2));
+        drop(taken);
         Ok(())
     }
 }
