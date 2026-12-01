@@ -294,7 +294,8 @@ impl NfcTag {
             return Err(NfcError::Changed);
         }
         // Formatted meanwhile (by a phone): nothing to do but learn its size.
-        if b[12] == 0xE1 {
+        // A container without a data area is no tag a URL fits on.
+        if b[12] == 0xE1 && b[14] > 0 {
             self.capacity = (usize::from(b[14]) * 8).min(USER_BYTES);
             return Ok(());
         }
@@ -327,10 +328,11 @@ impl NfcTag {
             &frame(0, &format_block0(self.address, &b)),
         )?;
         // At the same address: a chip that moved or went away answers nothing.
+        // Any other error is just that (a timeout says nothing about the chip).
         let r = match read_block_settled(bus, clock, self.address, 0) {
             Ok(r) => r,
-            Err(e) if e.is_fatal() => return Err(e.into()),
-            Err(_) => return Err(NfcError::Lost),
+            Err(BusError::AddrNack) => return Err(NfcError::Lost),
+            Err(e) => return Err(e.into()),
         };
         if r[0] != 0x04 || r[1..12] != b[1..12] || r[12..16] != CC {
             return Err(NfcError::FormatFailed);
@@ -946,6 +948,72 @@ mod tests {
             Err(NfcError::FormatFailed)
         ));
         assert!(!nfc.info().formatted, "still empty as far as it knows");
+        Ok(())
+    }
+
+    /// Fails every read once block 0 has been written, with `Timeout`: the
+    /// chip is there, the transfer is not.
+    struct TimesOutAfterBlock0 {
+        bus: MockBus,
+        written: bool,
+    }
+
+    impl I2cBus for TimesOutAfterBlock0 {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            self.bus.write(addr, data)?;
+            if addr == ADDRESSES[0] && data.len() == BLOCK + 1 && data[0] == 0 {
+                self.written = true;
+            }
+            Ok(())
+        }
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            if self.written {
+                return Err(BusError::Timeout);
+            }
+            self.bus.read(addr, buf)
+        }
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.bus.write_read(addr, wr, rd)
+        }
+        fn recover(&mut self) -> Result<(), BusError> {
+            Ok(())
+        }
+        fn info(&self) -> &crate::model::DeviceInfo {
+            self.bus.info()
+        }
+    }
+
+    #[test]
+    fn a_read_error_after_the_format_is_not_called_lost() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let (bus, mut nfc) = empty_tag(SimNtag::unformatted(), ADDRESSES[0])?;
+        let mut flaky = TimesOutAfterBlock0 {
+            bus,
+            written: false,
+        };
+        // A timeout says nothing about the chip having moved: it is reported
+        // as what it is, not as a tag to go looking for.
+        assert!(matches!(
+            nfc.write_url(&mut flaky, &MockClock::new(), "https://x.io"),
+            Err(NfcError::Bus(BusError::Timeout))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_container_without_a_data_area_is_formatted() -> Result<(), Box<dyn std::error::Error>> {
+        // Magic and version, but a data area of zero bytes: not a tag a URL
+        // fits on, so not "formatted meanwhile".
+        let tag = SimNtag::unformatted();
+        let (trace, memory) = (tag.trace(), tag.memory());
+        if let Ok(mut m) = memory.lock() {
+            m[12..16].copy_from_slice(&[0xE1, 0x10, 0x00, 0x00]);
+        }
+        let (mut bus, mut nfc) = empty_tag(tag, ADDRESSES[0])?;
+        nfc.write_url(&mut bus, &MockClock::new(), "https://x.io")?;
+        assert_eq!(trace_of(&trace).block0_writes.len(), 1);
+        assert!(nfc.info().formatted);
+        assert_eq!(nfc.info().url.as_deref(), Some("https://x.io"));
         Ok(())
     }
 
