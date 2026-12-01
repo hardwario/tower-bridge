@@ -1070,8 +1070,8 @@ impl SimDevice for SimCollision {
 /// without hardware: a Climate Module R2 with a Humidity Tag and a Temperature
 /// Tag next to it (each a series of its own), a Relay Module, a CO2 Module, a
 /// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// Barometer Tags (somewhere a bit cooler and brighter), a VOC Tag and a GPS
+/// Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -1080,6 +1080,7 @@ pub struct SimulatedBridge {
     tags: SharedEnv,
     lp8: Arc<Mutex<SimLp8>>,
     sgp: Arc<Mutex<SimSgpc3>>,
+    iaq: Arc<Mutex<SimSgp30>>,
     gps: Arc<Mutex<SimGps>>,
     seed: u64,
 }
@@ -1099,6 +1100,8 @@ impl SimulatedBridge {
         bus.attach(0, crate::nfc::ADDRESSES[0], Box::new(SimNtag::new()));
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
+        // Free at 0x58 on channel 1: one SGP30 or SGPC3 per channel.
+        let iaq = attach_sgp30(&mut bus, 1);
         let gps = attach_gps_module(&mut bus, 1);
         let mut s = Self {
             bus,
@@ -1107,6 +1110,7 @@ impl SimulatedBridge {
             tags,
             lp8,
             sgp,
+            iaq,
             gps,
             seed: 0x2545_F491_4F6C_DD1D,
         };
@@ -1152,12 +1156,16 @@ impl SimulatedBridge {
         // People in the room during the day: more CO2 and VOC.
         let local = (wall + 7200.0) % 86_400.0 / 86_400.0 * std::f64::consts::TAU;
         let occupied = (local - 2.0).sin().max(0.0);
-        let (n1, n2, n3) = (self.noise(), self.noise(), self.noise());
+        let (n1, n2, n3, n4) = (self.noise(), self.noise(), self.noise(), self.noise());
         if let Ok(mut lp8) = self.lp8.lock() {
             lp8.ppm = (520.0 + 420.0 * occupied + 20.0 * n1) as i16;
         }
         if let Ok(mut sgp) = self.sgp.lock() {
             sgp.tvoc = (30.0 + 90.0 * occupied + 10.0 * n2).max(0.0) as u16;
+        }
+        if let Ok(mut iaq) = self.iaq.lock() {
+            iaq.tvoc = (25.0 + 70.0 * occupied + 8.0 * n4).max(0.0) as u16;
+            iaq.eco2 = (420.0 + 380.0 * occupied + 15.0 * n4).max(400.0) as u16;
         }
         if let Ok(mut gps) = self.gps.lock() {
             gps.position = Some((50.771168 + n3 * 2e-5, 15.056328 - n3 * 2e-5, 374.5 + n3));

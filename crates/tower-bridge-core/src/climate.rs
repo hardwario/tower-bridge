@@ -13,6 +13,8 @@
 //! - MPL3115A2 @0x60: pressure (Climate Module, Barometer Tag)
 //! - LP8 behind an SC16IS740 @0x4D: CO2 (CO2 Module, see [`crate::co2`])
 //! - SGPC3 @0x58: TVOC (VOC-LP Tag)
+//! - SGP30 @0x58: TVOC and eCO2 (VOC Tag; told from the SGPC3 by its product
+//!   type, so one of them per channel)
 //!
 //! Every channel is probed part by part, at every address a part can have,
 //! and every part found is measured. The parts are then put together into
@@ -36,7 +38,8 @@
 //! CO2 and TVOC keep their own pace: the LP8 is measured at the end of its
 //! channel's cycle once 16 s have passed since the last time, and the SGPC3
 //! every 30 s between the cycles ([`Sensors::service`]); a cycle reports
-//! their latest values.
+//! their latest values. The SGP30 is served between the cycles too, every
+//! second.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -50,6 +53,7 @@ use crate::co2::{self, Co2Module};
 use crate::model::{
     BusWarning, BusWarningKind, Metric, ModuleKind, SensorSource, Values, sensor_id,
 };
+use crate::sensors::sgp30::{self, Sgp30};
 use crate::sensors::sgpc3::{self, Sgpc3};
 use crate::sensors::{SensorError, mpl3115a2, opt3001, sht20, sht30, tmp112};
 
@@ -58,6 +62,13 @@ use crate::sensors::{SensorError, mpl3115a2, opt3001, sht20, sht30, tmp112};
 const CO2_MAX_AGE: Duration = Duration::from_secs(60);
 /// The SGPC3 measures every 30 s.
 const VOC_MAX_AGE: Duration = Duration::from_secs(90);
+/// The SGP30 measures every second; a sample older than this means it
+/// stalled, and shows as a missing value.
+const IAQ_MAX_AGE: Duration = Duration::from_secs(10);
+/// A sensor kept aside over a re-detection is taken over only when its
+/// algorithm kept running meanwhile, which it needs a measurement a second
+/// for; later it starts over (from its stored baseline).
+const SPARE_GAP: Duration = Duration::from_secs(10);
 
 /// I2C switch on the Bridge Module (one bit per downstream channel).
 pub const SWITCH_ADDR: u8 = 0x70;
@@ -408,6 +419,8 @@ pub struct ChannelSensors {
     parts: Vec<Part>,
     co2: Option<Co2Module>,
     voc: Option<Sgpc3>,
+    /// The SGP30 of a VOC Tag.
+    iaq: Option<Sgp30>,
     /// How the parts at the Climate Module R1 addresses are named.
     r1: ClimateR1,
     /// All four parts of a Climate Module R1 were seen together (see
@@ -423,7 +436,8 @@ pub struct ChannelSensors {
     /// it learnt since its baseline was stored).
     spare_co2: Option<Co2Module>,
     spare_voc: Option<Sgpc3>,
-    /// Where the LP8 and SGPC3 keep their state between runs.
+    spare_iaq: Option<Sgp30>,
+    /// Where the LP8, SGPC3 and SGP30 keep their state between runs.
     state_dir: Option<PathBuf>,
 }
 
@@ -434,11 +448,13 @@ impl ChannelSensors {
             parts: Vec::new(),
             co2: None,
             voc: None,
+            iaq: None,
             r1,
             r1_seen: false,
             watched: Vec::new(),
             spare_co2: None,
             spare_voc: None,
+            spare_iaq: None,
             state_dir,
         }
     }
@@ -454,7 +470,10 @@ impl ChannelSensors {
     }
 
     pub fn is_empty(&self) -> bool {
-        !(self.parts.iter().any(|p| p.present()) || self.co2.is_some() || self.voc.is_some())
+        !(self.parts.iter().any(|p| p.present())
+            || self.co2.is_some()
+            || self.voc.is_some()
+            || self.iaq.is_some())
     }
 
     /// The index of `kind` at `addr`, when present.
@@ -516,7 +535,11 @@ impl ChannelSensors {
             self.add(SensorKind::Mpl3115a2, Slot::Uninit, mpl3115a2::ADDR);
             found = true;
         }
-        if self.voc.is_none() && sgpc3::probe(bus)?.is_some() {
+        // One chip answers at 0x58: the SGPC3 of a VOC-LP Tag or the SGP30
+        // of a VOC Tag. A sensor of the other kind kept aside is not the one
+        // that is there now.
+        if self.voc.is_none() && self.iaq.is_none() && sgpc3::probe(bus)?.is_some() {
+            self.spare_iaq = None;
             self.voc = match self.spare_voc.take() {
                 Some(voc) => Some(voc),
                 None => {
@@ -525,6 +548,23 @@ impl ChannelSensors {
                 }
             };
             found |= self.voc.is_some();
+        }
+        if self.voc.is_none() && self.iaq.is_none() && sgp30::probe(bus)? {
+            self.spare_voc = None;
+            // Kept aside only while its algorithm would still have been
+            // running on a measurement a second.
+            let spare = self
+                .spare_iaq
+                .take()
+                .filter(|iaq| clock.now() <= iaq.next() + SPARE_GAP);
+            self.iaq = match spare {
+                Some(iaq) => Some(iaq),
+                None => {
+                    let store = self.state_file("sgp30");
+                    answered(Sgp30::start(bus, clock, self.channel, store))?
+                }
+            };
+            found |= self.iaq.is_some();
         }
         if self.co2.is_none() && Co2Module::probe(bus)? {
             self.co2 = match self.spare_co2.take() {
@@ -672,6 +712,19 @@ impl ChannelSensors {
                 primary: true,
             });
         }
+        if self.iaq.is_some() {
+            for metric in [Metric::Voc, Metric::Eco2] {
+                out.push(SensorSource {
+                    metric,
+                    channel: self.channel,
+                    module: ModuleKind::VocTag,
+                    sensor: "SGP30".into(),
+                    address: sgp30::ADDR,
+                    id: sensor_id("SGP30", sgp30::ADDR),
+                    primary: true,
+                });
+            }
+        }
         out
     }
 
@@ -690,6 +743,14 @@ impl ChannelSensors {
                 self.voc = None;
             }
         }
+        if let Some(iaq) = self.iaq.as_mut() {
+            // Between cycles there is time for the slow jobs.
+            iaq.service(bus, clock, climate, true)?;
+            if iaq.gone() {
+                info!("VOC Tag on channel {} stopped answering", self.channel);
+                self.iaq = None;
+            }
+        }
         Ok(())
     }
 
@@ -702,6 +763,25 @@ impl ChannelSensors {
                 self.voc = None;
             }
         }
+        if let Some(iaq) = self.iaq.as_mut() {
+            iaq.missed(now);
+            if iaq.gone() {
+                info!("VOC Tag on channel {} stopped answering", self.channel);
+                self.iaq = None;
+            }
+        }
+    }
+
+    /// CO2, TVOC and eCO2 as the channel's modules last measured them.
+    fn air_values(&self, now: Duration, values: &mut Values) {
+        values.co2 = self.co2.as_ref().and_then(|c| c.value(now, CO2_MAX_AGE));
+        let iaq = self.iaq.as_ref().and_then(|i| i.value(now, IAQ_MAX_AGE));
+        values.voc = self
+            .voc
+            .as_ref()
+            .and_then(|v| v.value(now, VOC_MAX_AGE))
+            .or(iaq.map(|i| i.tvoc));
+        values.eco2 = iaq.map(|i| i.eco2);
     }
 
     /// A measurement of part `i` succeeded: its failures in a row start over.
@@ -1131,8 +1211,7 @@ impl ChannelSensors {
             }
         }
         let now = clock.now();
-        values.co2 = self.co2.as_ref().and_then(|c| c.value(now, CO2_MAX_AGE));
-        values.voc = self.voc.as_ref().and_then(|v| v.value(now, VOC_MAX_AGE));
+        self.air_values(now, &mut values);
 
         self.parts.retain(|p| p.present());
         self.tidy_watched(now);
@@ -1171,7 +1250,7 @@ pub struct Sensors {
     state_dir: Option<PathBuf>,
     /// The latest values of each channel.
     last: Vec<(u8, Values)>,
-    /// CO2 and VOC modules of channels forgotten by [`forget`](Self::forget).
+    /// CO2 modules and VOC tags of channels forgotten by [`forget`](Self::forget).
     spares: Vec<ChannelSensors>,
 }
 
@@ -1187,7 +1266,7 @@ impl Sensors {
         }
     }
 
-    /// Where the LP8 and SGPC3 keep their state between runs.
+    /// Where the LP8, SGPC3 and SGP30 keep their state between runs.
     pub fn with_state_dir(mut self, dir: Option<PathBuf>) -> Self {
         self.state_dir = dir;
         self
@@ -1211,15 +1290,25 @@ impl Sensors {
     pub fn next_service(&self) -> Option<Duration> {
         self.channels
             .iter()
-            .filter_map(|c| c.voc.as_ref().map(Sgpc3::next))
+            .flat_map(|c| {
+                c.voc
+                    .as_ref()
+                    .map(Sgpc3::next)
+                    .into_iter()
+                    .chain(c.iaq.as_ref().map(Sgp30::next))
+            })
             .min()
     }
 
-    /// Measure TVOC on the channels where it is due (between cycles).
+    /// Measure TVOC and eCO2 on the channels where it is due (between
+    /// cycles).
     pub fn service(&mut self, bus: &mut dyn I2cBus, clock: &dyn Clock) -> Result<(), BusError> {
         let now = clock.now();
         for i in 0..self.channels.len() {
-            if !self.channels[i].voc.as_ref().is_some_and(|v| v.due(now)) {
+            let c = &self.channels[i];
+            if !(c.voc.as_ref().is_some_and(|v| v.due(now))
+                || c.iaq.as_ref().is_some_and(|v| v.due(now)))
+            {
                 continue;
             }
             let channel = self.channels[i].channel;
@@ -1267,11 +1356,12 @@ impl Sensors {
         self.spares = self
             .channels
             .drain(..)
-            .filter(|c| c.co2.is_some() || c.voc.is_some())
+            .filter(|c| c.co2.is_some() || c.voc.is_some() || c.iaq.is_some())
             .map(|c| {
                 let mut spare = ChannelSensors::new(c.channel, c.state_dir.clone(), c.r1);
                 spare.spare_co2 = c.co2;
                 spare.spare_voc = c.voc;
+                spare.spare_iaq = c.iaq;
                 spare
             })
             .collect();
@@ -2821,6 +2911,223 @@ mod tests {
             .find(|c| c.0 == [0x20, 0x1E])
             .and_then(|c| c.1);
         assert_eq!(restored, Some(0x8123));
+        Ok(())
+    }
+
+    /// What the wait loop of the acquisition does: a cycle every `interval`
+    /// of clock time, and between the cycles a sleep in steps up to the next
+    /// background job, which is then served. Returns every report with the
+    /// time its cycle ended.
+    fn run_like_acquisition(
+        sensors: &mut Sensors,
+        bus: &mut MockBus,
+        clock: &MockClock,
+        interval: Duration,
+        until: Duration,
+    ) -> Result<Vec<(Duration, u8, Values)>, BusError> {
+        let mut out = Vec::new();
+        let mut tick = clock.now();
+        while clock.now() < until {
+            for (channel, report) in sensors.measure(bus, clock)? {
+                out.push((clock.now(), channel, report.values));
+            }
+            tick += interval;
+            while clock.now() < tick.min(until) {
+                let wake = sensors.next_service().map_or(tick, |n| n.min(tick));
+                clock.sleep_until(wake);
+                sensors.service(bus, clock)?;
+            }
+        }
+        Ok(out)
+    }
+
+    /// A simulated SGP30 that records when it is measured.
+    fn sgp30_on(
+        bus: &mut MockBus,
+        channel: usize,
+        clock: &Arc<MockClock>,
+    ) -> Arc<Mutex<crate::bus::mock::SimSgp30>> {
+        let sim = crate::bus::mock::attach_sgp30(bus, channel);
+        if let Ok(mut s) = sim.lock() {
+            s.clock = Some(clock.clone());
+        }
+        sim
+    }
+
+    fn sgp30_state<T>(
+        sim: &Arc<Mutex<crate::bus::mock::SimSgp30>>,
+        f: impl Fn(&crate::bus::mock::SimSgp30) -> T,
+    ) -> Option<T> {
+        sim.lock().ok().map(|s| f(&s))
+    }
+
+    #[test]
+    fn voc_tag_and_voc_lp_tag_are_told_apart() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::new();
+        crate::bus::mock::attach_sgpc3(&mut bus, 0);
+        sgp30_on(&mut bus, 1, &clock);
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        let sources: Vec<_> = sensors
+            .sources()
+            .into_iter()
+            .map(|s| (s.channel, s.metric, s.module, s.id))
+            .collect();
+        assert_eq!(
+            sources,
+            vec![
+                (0, Metric::Voc, ModuleKind::VocLpTag, "sgpc3-58".to_string()),
+                (1, Metric::Voc, ModuleKind::VocTag, "sgp30-58".to_string()),
+                (1, Metric::Eco2, ModuleKind::VocTag, "sgp30-58".to_string()),
+            ]
+        );
+        let until = clock.now() + Duration::from_secs(20);
+        let reports = run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        let last = |channel| {
+            reports
+                .iter()
+                .rev()
+                .find(|(_, c, _)| *c == channel)
+                .map(|(_, _, v)| *v)
+                .unwrap_or_default()
+        };
+        assert_eq!(last(1).voc, Some(35.0));
+        assert_eq!(last(1).eco2, Some(420.0));
+        assert_eq!(last(0).eco2, None);
+        Ok(())
+    }
+
+    #[test]
+    fn voc_tag_values_wait_for_the_init_phase() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        sgp30_on(&mut bus, 0, &clock);
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        let start = clock.now();
+        let until = start + Duration::from_secs(30);
+        let reports = run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        let early: Vec<_> = reports
+            .iter()
+            .filter(|(t, _, _)| *t < start + Duration::from_secs(14))
+            .collect();
+        assert!(!early.is_empty());
+        assert!(
+            early
+                .iter()
+                .all(|(_, _, v)| v.voc.is_none() && v.eco2.is_none()),
+            "{early:?}"
+        );
+        let late: Vec<_> = reports
+            .iter()
+            .filter(|(t, _, _)| *t > start + Duration::from_secs(18))
+            .collect();
+        assert!(!late.is_empty());
+        assert!(
+            late.iter()
+                .all(|(_, _, v)| v.voc == Some(35.0) && v.eco2 == Some(420.0)),
+            "{late:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn voc_tag_humidity_from_its_channel() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        let sim = sgp30_on(&mut bus, 0, &clock);
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        let until = clock.now() + Duration::from_secs(20);
+        run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        assert_eq!(
+            sgp30_state(&sim, |s| s.humidity),
+            Some(Some(crate::sensors::sgpc3::absolute_humidity(23.5, 41.0)))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn voc_tag_survives_rescan() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::new();
+        let sim = sgp30_on(&mut bus, 1, &clock);
+        let inits = |sim: &Arc<Mutex<crate::bus::mock::SimSgp30>>| {
+            sgp30_state(sim, |s| {
+                s.commands.iter().filter(|c| **c == [0x20, 0x03]).count()
+            })
+        };
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        let until = clock.now() + Duration::from_secs(20);
+        run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        assert_eq!(inits(&sim), Some(1));
+        // Found again at once: the running algorithm goes on.
+        sensors.forget();
+        assert!(sensors.detect(&mut bus, &*clock)?);
+        assert_eq!(inits(&sim), Some(1), "no second iaq_init");
+        let until = clock.now() + Duration::from_secs(5);
+        run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(2),
+            until,
+        )?;
+        // Away for a minute without a measurement: it starts again.
+        sensors.forget();
+        clock.sleep(Duration::from_secs(60));
+        assert!(sensors.detect(&mut bus, &*clock)?);
+        assert_eq!(inits(&sim), Some(2));
+        Ok(())
+    }
+
+    #[test]
+    fn a_co2_module_still_measures_next_to_a_voc_tag() -> Result<(), BusError> {
+        let clock = Arc::new(MockClock::new());
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        crate::bus::mock::attach_co2_module(&mut bus, 0);
+        sgp30_on(&mut bus, 0, &clock);
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &*clock)?;
+        let kinds = modules(&sensors);
+        assert!(kinds.contains(&(0, ModuleKind::Co2Module)), "{kinds:?}");
+        assert!(kinds.contains(&(0, ModuleKind::VocTag)), "{kinds:?}");
+        let until = clock.now() + Duration::from_secs(130);
+        let reports = run_like_acquisition(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(20),
+            until,
+        )?;
+        assert_eq!(reports.last().and_then(|(_, _, v)| v.co2), Some(650.0));
+        assert_eq!(reports.last().and_then(|(_, _, v)| v.voc), Some(35.0));
         Ok(())
     }
 }

@@ -489,7 +489,8 @@ impl Worker {
         Ok(())
     }
 
-    /// Between measurements: TVOC every 30 s, the GPS position every 5 s.
+    /// Between measurements: TVOC every 30 s (the VOC-LP Tag) or TVOC and
+    /// eCO2 every second (the VOC Tag), the GPS position every 5 s.
     /// Every job served moves its next time on, also when it fails; `Err`
     /// is a lost bridge.
     fn serve_background(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {
@@ -1001,8 +1002,8 @@ impl Worker {
                         }
                     }
                     // No value is a failure only when parts or the switch
-                    // said so: a CO2 Module still charging or a VOC-LP Tag
-                    // still warming up has nothing to report yet.
+                    // said so: a CO2 Module still charging or a VOC-LP Tag or
+                    // VOC Tag still warming up has nothing to report yet.
                     if measured_any || errors == 0 {
                         failed_cycles = 0;
                     } else {
@@ -1012,7 +1013,7 @@ impl Worker {
                 Err(e) => return Exit::Lost(e),
             }
             // Parts that stopped answering were dropped, here or between
-            // the cycles (a VOC-LP Tag served in the background).
+            // the cycles (a VOC tag served in the background).
             if !sensors.is_empty()
                 && (self.last_state.as_ref().map(DeviceState::sources)
                     != Some(&sensors.sources()[..])
@@ -1950,6 +1951,78 @@ mod tests {
             }
         }
         assert!(dropped, "the sources no longer list the VOC-LP Tag");
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_voc_tag_alone_reports_tvoc_and_eco2() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let opens = Arc::new(AtomicUsize::new(0));
+        let count = opens.clone();
+        let opener: Opener = Box::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            let mut bus = MockBus::new();
+            crate::bus::mock::attach_sgp30(&mut bus, 1);
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        // The waits run on the sensor clock added to real time: at 4 times
+        // speed the value of a lone tag is not older than a cycle.
+        let (acq, rx) = spawn_fast(opener, 4);
+        // 15 s of start values at 4 times speed, and the cycles around it.
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut reading = None;
+        while reading.is_none() && Instant::now() < deadline {
+            if let Ok(AcqEvent::Reading(r)) = rx.recv_timeout(Duration::from_millis(100))
+                && r.values.voc.is_some()
+                && r.values.eco2.is_some()
+            {
+                reading = Some(r);
+            }
+        }
+        assert!(
+            reading.is_some(),
+            "TVOC and eCO2 after the 15 s of start values"
+        );
+        assert_eq!(opens.load(Ordering::Relaxed), 1, "never reopened");
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_voc_tag_dropped_leaves_the_sources() {
+        use crate::model::Metric;
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let g = gone.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            let sgp = crate::bus::mock::attach_sgp30(&mut bus, 1);
+            let g = g.clone();
+            std::thread::spawn(move || {
+                while !g.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                if let Ok(mut s) = sgp.lock() {
+                    s.mute = true;
+                }
+            });
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_fast(opener, 4);
+        let with = |e: &AcqEvent, present: bool| {
+            matches!(e, AcqEvent::Device(DeviceState::Ready { sources, .. })
+                if sources.iter().any(|s| s.metric == Metric::Voc) == present
+                    && sources.iter().any(|s| s.metric == Metric::Eco2) == present)
+        };
+        assert!(recv_until(&rx, |e| with(e, true)).is_some());
+        gone.store(true, std::sync::atomic::Ordering::Relaxed);
+        // Ten failed seconds, 2.5 s of real time at 4 times speed.
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut dropped = false;
+        while Instant::now() < deadline && !dropped {
+            if let Ok(ev) = rx.recv_timeout(Duration::from_millis(100)) {
+                dropped = with(&ev, false);
+            }
+        }
+        assert!(dropped, "the sources no longer list the VOC Tag");
         acq.shutdown(Duration::from_secs(2));
     }
 

@@ -86,6 +86,22 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
+fn the_simulated_bridge_has_a_voc_tag_on_channel_1() {
+    let d = data();
+    cli(&d)
+        .args(["--simulate", "toolbox", "--channel", "1", "i2c-identify"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("SGP30"));
+    // Known at once; the values follow after the 15 s of start values.
+    cli(&d)
+        .args(["--simulate", "status"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("TOWER VOC Tag"));
+}
+
+#[test]
 fn status_relay_and_nfc_on_the_simulated_bridge() {
     let d = data();
     cli(&d)
