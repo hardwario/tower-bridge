@@ -201,7 +201,7 @@ Get the [latest release](https://github.com/hardwario/tower-bridge/releases/late
 | Windows 10/11 (x64) | `tower-bridge-<version>-windows-x64-portable.exe` |
 | macOS 11+ with Safari 16.2+ (Apple silicon and Intel) | `tower-bridge-<version>-macos-universal.dmg` |
 | Linux (x86_64) | `tower-bridge-<version>-linux-x86_64.AppImage` |
-| Command line, every platform (Linux also on 64-bit ARM) | `tower-bridge-cli-<version>-<target>.tar.gz` (`.zip` on Windows), see [docs/cli.md](docs/cli.md) |
+| Command line, every platform (Linux also on 64-bit and 32-bit ARM) | `tower-bridge-cli-<version>-<target>.tar.gz` (`.zip` on Windows), see [docs/cli.md](docs/cli.md) |
 
 ### First run
 

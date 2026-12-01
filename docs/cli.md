@@ -24,6 +24,7 @@ Windows) hold the binary, this file, the license and the third-party notices
 |---|---|
 | `x86_64-unknown-linux-gnu` | Linux on PCs (glibc 2.28 or newer) |
 | `aarch64-unknown-linux-gnu` | 64-bit Raspberry Pi OS and other 64-bit ARM Linux |
+| `armv7-unknown-linux-gnueabihf` | 32-bit Raspberry Pi OS on a Raspberry Pi 2 or newer, and other ARMv7 hard-float Linux (glibc 2.28 or newer); not the Pi 1 and Zero |
 | `universal-apple-darwin` | macOS 11 or newer, Apple silicon and Intel |
 | `x86_64-pc-windows-msvc` | Windows 10 and 11 |
 

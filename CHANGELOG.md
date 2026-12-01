@@ -44,6 +44,13 @@ Every sensor gets its own series (GitHub issue #2).
 - The dashboard window is granted only what it uses of Tauri, listening to
   the app's events, instead of the whole `core:default` set (the app's own
   commands need no permission). Nothing changes on screen.
+- Release builds: the `cross` images of the Linux CLI builds are pinned by
+  digest, so a moved tag cannot change what builds the release. There is a
+  CLI for 32-bit Raspberry Pi OS (`armv7-unknown-linux-gnueabihf`, a
+  Raspberry Pi 2 or newer; not the Pi 1 and Zero), which the Cross workflow
+  and the release start under QEMU before they pack it. The release's draft
+  stage and a dry run both check the nine Linux files, with their checksums
+  and the architecture of each binary.
 
 ## 1.1.1 (2026-11-10)
 

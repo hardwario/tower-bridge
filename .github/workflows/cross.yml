@@ -3,7 +3,8 @@ name: Cross
 # The Linux release builds of tower-bridge-cli run in the old `cross`
 # images (Ubuntu 16.04) for a low glibc floor. They compile C and assembly
 # (aws-lc, ring, SQLite, hidapi), so try them whenever what they build from
-# changes, not first on release day.
+# changes, not first on release day. The 32-bit ARM build also starts under
+# QEMU, since no runner has that hardware.
 on:
   push:
     branches: [main]
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu, armv7-unknown-linux-gnueabihf]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +40,20 @@ jobs:
           toolchain: stable
       - run: cargo install cross --version 0.2.5 --locked
       - run: cross build --release --locked -p tower-bridge-cli --target ${{ matrix.target }}
+      # Not `cross run`: cross 0.2.5 would first register binfmt from a
+      # privileged, unpinned ubuntu:16.04 container. The image cross built
+      # has qemu-arm and the target's libudev.
+      - name: Smoke test under QEMU
+        if: matrix.target == 'armv7-unknown-linux-gnueabihf'
+        run: |
+          set -euo pipefail
+          target="${{ matrix.target }}"
+          image=$(docker images --filter "label=org.cross-rs.for-cross-target=$target" --format '{{.Repository}}:{{.Tag}}' | grep '^cross-custom-' | head -n 1)
+          [ -n "$image" ] || { echo "::error::the image cross built for $target was not found"; exit 1; }
+          run() { timeout 300 docker run --rm -v "$PWD/target/$target/release:/b:ro" "$image" /linux-runner armv7 /b/tower-bridge-cli "$@"; }
+          run --version
+          run --data-dir /tmp/smoke --simulate status | tee status.txt
+          grep -q "TOWER Climate Module" status.txt
 
   # The Intel half of the universal macOS binary also compiles aws-lc.
   macos-intel:
