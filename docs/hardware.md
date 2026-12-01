@@ -353,11 +353,15 @@ A tag that was never NDEF formatted has no capability container (bytes 12 to
    changed byte there has not been checked, which is why they are not touched.
 4. Block 0 is read back from the same address and checked.
 
-Then the URL is written as above. An interruption leaves the tag empty, or
-formatted with an empty message, never formatted with leftovers a phone would
-open. The capability container is the same for the 1k and the 2k part
-(AN11786), and 872 bytes hold the longest URL many times over. A tag that
-turns out to be formatted already (a phone did it meanwhile) is not touched.
+Then the URL is written as above. An interruption between two writes leaves
+the tag empty, or formatted with an empty message, never formatted with
+leftovers a phone would open. A power loss during the 5 ms in which block 0
+itself is programmed is not covered: whether the chip protects that block
+against a torn write is not known. The capability container is the same for the
+1k and the 2k part (AN11786), and 872 bytes hold the longest URL many times
+over; a 2k part formatted this way reports itself as a 1k part afterwards, since
+the app tells them apart by byte 14 of the container. A tag that turns out to
+be formatted already (a phone did it meanwhile) is not touched.
 
 Keep phones away from the tag while it is formatted: the datasheet's errata
 (ES_NT3H2111_2211) say that the RF field during an I²C access can turn a read

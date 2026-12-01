@@ -34,8 +34,8 @@ workflow. Started on a branch it skips the signing; started on a release tag
 it signs too, but still publishes nothing. The Linux files are checked in a
 dry run too (the `linux-files` job: the nine files, their checksums and the
 architecture of each archive's binary), and the 32-bit ARM binary is started
-under QEMU. Files are named with the branch (`matej-code-improvements`)
-instead of a version.
+under QEMU. Files are named with the branch name (a `/` becomes `-`) instead
+of a version.
 
 ## Files
 
