@@ -116,14 +116,22 @@ impl Modules {
     /// A new device state; returns whether it is the first answer of the
     /// bridge, after which a missing relay is known to be missing.
     fn device(&mut self, d: &DeviceState, now: Instant) -> bool {
-        if matches!(d, DeviceState::Ready { .. } | DeviceState::NoModule { .. })
-            && self.probed.is_none()
-        {
-            self.probed = Some(now);
-            self.relay = true;
-            return true;
+        match d {
+            DeviceState::Ready { .. } | DeviceState::NoModule { .. } if self.probed.is_none() => {
+                self.probed = Some(now);
+                self.relay = true;
+                true
+            }
+            // The bridge is gone: a receiver that has not reported yet has had
+            // no minute to do it in, which starts over when the bridge is back.
+            DeviceState::Searching | DeviceState::Error { .. } => {
+                if !self.gps {
+                    self.probed = None;
+                }
+                false
+            }
+            _ => false,
         }
-        false
     }
 
     /// Returns whether a GPS Module that has not shown by now is taken as
@@ -768,6 +776,24 @@ mod tests {
         assert!(m.tick(t0 + GPS_ABSENT_AFTER));
         assert!(m.gps);
         assert!(!m.tick(t0 + GPS_ABSENT_AFTER * 2), "once");
+    }
+
+    #[test]
+    fn the_minute_for_a_gps_module_starts_over_when_the_bridge_is_lost() {
+        let t0 = Instant::now();
+        let mut m = Modules::default();
+        m.device(&ready(), t0);
+        // Unplugged ten seconds in, plugged in again after the minute: the
+        // receiver has had no minute to report in.
+        m.device(&gone(), t0 + Duration::from_secs(10));
+        assert!(!m.tick(t0 + GPS_ABSENT_AFTER), "the bridge was away");
+        let back = t0 + Duration::from_secs(100);
+        m.device(&ready(), back);
+        assert!(!m.tick(back + GPS_ABSENT_AFTER - Duration::from_secs(1)));
+        assert!(m.tick(back + GPS_ABSENT_AFTER));
+        // Once taken as absent it stays so across a loss.
+        m.device(&gone(), back + GPS_ABSENT_AFTER * 2);
+        assert!(!m.tick(back + GPS_ABSENT_AFTER * 4));
     }
 
     #[test]
