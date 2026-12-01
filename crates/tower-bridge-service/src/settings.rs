@@ -225,6 +225,7 @@ pub struct ChartStyles {
     pub pressure: ChartStyle,
     pub co2: ChartStyle,
     pub voc: ChartStyle,
+    pub eco2: ChartStyle,
 }
 
 impl Default for ChartStyles {
@@ -242,12 +243,13 @@ impl Default for ChartStyles {
             pressure: colored(ChartColor::Violet, ChartColor::Green),
             co2: colored(ChartColor::Green, ChartColor::Pink),
             voc: colored(ChartColor::Teal, ChartColor::Orange),
+            eco2: colored(ChartColor::Blue, ChartColor::Gold),
         }
     }
 }
 
 impl ChartStyles {
-    fn each(&mut self) -> [(&mut ChartStyle, ChartStyle); 6] {
+    fn each(&mut self) -> [(&mut ChartStyle, ChartStyle); 7] {
         let d = Self::default();
         [
             (&mut self.temperature, d.temperature),
@@ -256,6 +258,7 @@ impl ChartStyles {
             (&mut self.pressure, d.pressure),
             (&mut self.co2, d.co2),
             (&mut self.voc, d.voc),
+            (&mut self.eco2, d.eco2),
         ]
     }
 
@@ -1112,6 +1115,27 @@ mod tests {
         assert_eq!(s.alerts.co2.cooldown_ms, 1_800_000);
         assert_eq!(s.alerts.co2.max, Some(1000.0), "the rest of the rule stays");
         assert_eq!(s.version, SETTINGS_VERSION);
+        Ok(())
+    }
+
+    #[test]
+    fn a_version_6_file_without_eco2_gets_its_defaults() -> std::io::Result<()> {
+        let (s, dir) = load_json(
+            "v6eco2",
+            r#"{"version": 6, "alerts": {"co2": {"enabled": true, "max": 900}},
+                "charts": {"voc": {"show_max": true}}}"#,
+        )?;
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(s.version, 6);
+        assert!(!s.alerts.eco2.enabled);
+        assert_eq!(s.alerts.eco2.max, Some(1200.0));
+        assert_eq!(s.alerts.eco2.hysteresis, 50.0);
+        assert_eq!(s.charts.eco2.colors, ChartStyles::default().eco2.colors);
+        assert_eq!(
+            s.charts.eco2.colors,
+            vec![ChartColor::Blue, ChartColor::Gold]
+        );
+        assert_eq!(s.alerts.co2.max, Some(900.0), "the saved rules stay");
         Ok(())
     }
 

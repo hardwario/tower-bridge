@@ -308,6 +308,7 @@ fn friendly_key(m: Metric) -> &'static str {
         Metric::Pressure => "pressure_hpa",
         Metric::Co2 => "co2_ppm",
         Metric::Voc => "voc_ppb",
+        Metric::Eco2 => "eco2_ppm",
     }
 }
 
@@ -317,7 +318,7 @@ fn friendly_unit(m: Metric) -> &'static str {
         Metric::Humidity => "%",
         Metric::Illuminance => "lx",
         Metric::Pressure => "hPa",
-        Metric::Co2 => "ppm",
+        Metric::Co2 | Metric::Eco2 => "ppm",
         Metric::Voc => "ppb",
     }
 }
@@ -328,7 +329,7 @@ fn friendly(m: Metric, v: f64) -> f64 {
         Metric::Temperature => round(v, 2),
         Metric::Humidity | Metric::Illuminance => round(v, 1),
         Metric::Pressure => round(v / 100.0, 2),
-        Metric::Co2 | Metric::Voc => round(v, 0),
+        Metric::Co2 | Metric::Voc | Metric::Eco2 => round(v, 0),
     }
 }
 

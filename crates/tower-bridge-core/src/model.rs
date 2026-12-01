@@ -15,18 +15,21 @@ pub enum Metric {
     Pressure,
     /// Carbon dioxide (TOWER CO2 Module).
     Co2,
-    /// Total volatile organic compounds (TOWER VOC-LP Tag).
+    /// Total volatile organic compounds (TOWER VOC-LP Tag, VOC Tag).
     Voc,
+    /// CO2 equivalent estimated from TVOC (TOWER VOC Tag).
+    Eco2,
 }
 
 impl Metric {
-    pub const ALL: [Metric; 6] = [
+    pub const ALL: [Metric; 7] = [
         Metric::Temperature,
         Metric::Humidity,
         Metric::Illuminance,
         Metric::Pressure,
         Metric::Co2,
         Metric::Voc,
+        Metric::Eco2,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -37,6 +40,7 @@ impl Metric {
             Metric::Pressure => "pressure",
             Metric::Co2 => "co2",
             Metric::Voc => "voc",
+            Metric::Eco2 => "eco2",
         }
     }
 
@@ -48,6 +52,7 @@ impl Metric {
             Metric::Pressure => "Pressure",
             Metric::Co2 => "CO2",
             Metric::Voc => "VOC",
+            Metric::Eco2 => "eCO2",
         }
     }
 }
@@ -79,6 +84,7 @@ impl Values {
             Metric::Pressure => self.pressure,
             Metric::Co2 => self.co2,
             Metric::Voc => self.voc,
+            Metric::Eco2 => self.eco2,
         }
     }
 
@@ -90,6 +96,7 @@ impl Values {
             Metric::Pressure => self.pressure = value,
             Metric::Co2 => self.co2 = value,
             Metric::Voc => self.voc = value,
+            Metric::Eco2 => self.eco2 = value,
         }
     }
 
@@ -155,6 +162,7 @@ pub enum ModuleKind {
     BarometerTag,
     Co2Module,
     VocLpTag,
+    VocTag,
 }
 
 impl ModuleKind {
@@ -169,6 +177,7 @@ impl ModuleKind {
             ModuleKind::BarometerTag => "Barometer Tag",
             ModuleKind::Co2Module => "CO2 Module",
             ModuleKind::VocLpTag => "VOC-LP Tag",
+            ModuleKind::VocTag => "VOC Tag",
         }
     }
 

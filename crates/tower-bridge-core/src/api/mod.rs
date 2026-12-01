@@ -314,6 +314,7 @@ pub(crate) mod testing {
                 pressure: vec![series(100_000.0), Series::default()],
                 co2: Vec::new(),
                 voc: Vec::new(),
+                eco2: Vec::new(),
             })
         }
         fn csv(&self, _from: i64, _to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {
