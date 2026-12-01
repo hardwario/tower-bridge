@@ -16,6 +16,9 @@ use crate::sensors::crc::crc8;
 pub trait SimDevice: Send {
     fn write(&mut self, data: &[u8]) -> Result<(), BusError>;
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError>;
+    /// Told the address the device was attached at, for one whose behaviour
+    /// depends on it (the NFC Tag's block 0).
+    fn attached(&mut self, _addr: u8) {}
 }
 
 /// Logged bus transaction.
@@ -60,7 +63,8 @@ impl MockBus {
         }
     }
 
-    pub fn attach(&mut self, channel: usize, addr: u8, dev: Box<dyn SimDevice>) {
+    pub fn attach(&mut self, channel: usize, addr: u8, mut dev: Box<dyn SimDevice>) {
+        dev.attached(addr);
         self.channels[channel].insert(addr, dev);
     }
 
@@ -654,13 +658,50 @@ impl SimDevice for SimSht30 {
     }
 }
 
+/// What a write to the NFC Tag's block 0 did wrong, which a real chip would
+/// punish: moved to another I2C address, or lost its lock bytes or serial
+/// number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NtagFault {
+    /// Byte 0 was not the address shifted left: the chip now answers at this
+    /// address (and no longer at the old one).
+    Moved(u8),
+    /// Bytes 1 to 11 (serial number, lock bytes) were not written back as
+    /// they were read.
+    Clobbered,
+}
+
+/// Every write to block 0 of a [`SimNtag`], and the first thing that went
+/// wrong with one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NtagTrace {
+    pub block0_writes: Vec<[u8; 16]>,
+    pub fault: Option<NtagFault>,
+}
+
 /// The NFC Tag's NTAG I2C plus: 16-byte blocks, block 0 with the NXP
 /// manufacturer ID and a capability container, user memory from block 1 (a
 /// fresh tag holds an empty NDEF message). The memory is shared, so a test
 /// can look at it.
+///
+/// Block 0 behaves as the datasheet says: it reads 0x04 in byte 0 whatever was
+/// written, but byte 0 written sets the I2C address (as `address << 1`), so
+/// writing back what was read moves the chip. The bytes after the serial
+/// number (7 to 15) are kept; a write that does not keep bytes 1 to 11 as
+/// they were is a [`NtagFault::Clobbered`]. [`SimNtag::trace`] shows what
+/// happened.
 pub struct SimNtag {
     memory: Arc<Mutex<Vec<u8>>>,
     pointer: u8,
+    /// Where it was attached (see [`SimDevice::attached`]).
+    address: u8,
+    trace: Arc<Mutex<NtagTrace>>,
+    /// Block 0 writes are acknowledged but not kept.
+    ignores_block_0: bool,
+    /// The chip stops answering once block 0 has been written.
+    silent_after_block_0: bool,
+    /// Gone: moved to another address, or silent.
+    gone: bool,
 }
 
 impl SimNtag {
@@ -675,6 +716,11 @@ impl SimNtag {
         Self {
             memory: Arc::new(Mutex::new(memory)),
             pointer: 0,
+            address: 0,
+            trace: Arc::default(),
+            ignores_block_0: false,
+            silent_after_block_0: false,
+            gone: false,
         }
     }
 
@@ -688,8 +734,72 @@ impl SimNtag {
         tag
     }
 
+    /// Another tag: bytes 1 to 6 of block 0 are its serial number.
+    #[must_use]
+    pub fn with_uid(self, uid: [u8; 6]) -> Self {
+        if let Ok(mut m) = self.memory.lock() {
+            m[1..7].copy_from_slice(&uid);
+        }
+        self
+    }
+
+    /// Bytes 10 and 11 of block 0, the static lock bytes.
+    #[must_use]
+    pub fn with_lock_bytes(self, lock: [u8; 2]) -> Self {
+        if let Ok(mut m) = self.memory.lock() {
+            m[10..12].copy_from_slice(&lock);
+        }
+        self
+    }
+
+    /// A tag whose block 0 does not take a write (acknowledged, not kept).
+    #[must_use]
+    pub fn ignoring_block_0(mut self) -> Self {
+        self.ignores_block_0 = true;
+        self
+    }
+
+    /// A tag that stops answering when block 0 has been written (a phone
+    /// came close, the chip moved, or it is gone for another reason).
+    #[must_use]
+    pub fn silent_after_block_0(mut self) -> Self {
+        self.silent_after_block_0 = true;
+        self
+    }
+
     pub fn memory(&self) -> Arc<Mutex<Vec<u8>>> {
         self.memory.clone()
+    }
+
+    pub fn trace(&self) -> Arc<Mutex<NtagTrace>> {
+        self.trace.clone()
+    }
+
+    fn write_block_0(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let Ok(mut trace) = self.trace.lock() else {
+            return Err(BusError::DataNack);
+        };
+        let mut written = [0u8; 16];
+        written.copy_from_slice(data);
+        trace.block0_writes.push(written);
+        if data[0] != self.address << 1 {
+            trace.fault.get_or_insert(NtagFault::Moved(data[0] >> 1));
+            self.gone = true;
+            return Ok(());
+        }
+        let Ok(mut m) = self.memory.lock() else {
+            return Err(BusError::DataNack);
+        };
+        if data[1..12] != m[1..12] {
+            trace.fault.get_or_insert(NtagFault::Clobbered);
+        }
+        if !self.ignores_block_0 {
+            m[7..16].copy_from_slice(&data[7..16]);
+        }
+        if self.silent_after_block_0 {
+            self.gone = true;
+        }
+        Ok(())
     }
 }
 
@@ -700,7 +810,14 @@ impl Default for SimNtag {
 }
 
 impl SimDevice for SimNtag {
+    fn attached(&mut self, addr: u8) {
+        self.address = addr;
+    }
+
     fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        if self.gone {
+            return Err(BusError::AddrNack);
+        }
         let (&block, rest) = data.split_first().ok_or(BusError::DataNack)?;
         if usize::from(block) >= Self::BLOCKS {
             return Err(BusError::DataNack);
@@ -708,7 +825,8 @@ impl SimDevice for SimNtag {
         self.pointer = block;
         match rest.len() {
             0 => Ok(()),
-            16 if block > 0 => {
+            16 if block == 0 => self.write_block_0(rest),
+            16 => {
                 let start = usize::from(block) * 16;
                 if let Ok(mut m) = self.memory.lock() {
                     m[start..start + 16].copy_from_slice(rest);
@@ -720,6 +838,9 @@ impl SimDevice for SimNtag {
     }
 
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        if self.gone {
+            return Err(BusError::AddrNack);
+        }
         let start = usize::from(self.pointer) * 16;
         if let Ok(m) = self.memory.lock() {
             copy_out(buf, &m[start..start + 16]);
@@ -1130,5 +1251,104 @@ impl I2cBus for SimulatedBridge {
 
     fn info(&self) -> &DeviceInfo {
         self.bus.info()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::climate::select_channel;
+
+    fn bus_with(tag: SimNtag, addr: u8) -> Result<MockBus, BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, addr, Box::new(tag));
+        select_channel(&mut bus, 0)?;
+        Ok(bus)
+    }
+
+    fn read_block(bus: &mut MockBus, addr: u8, block: u8) -> Result<[u8; 16], BusError> {
+        let mut data = [0u8; 16];
+        bus.write(addr, &[block])?;
+        bus.read(addr, &mut data)?;
+        Ok(data)
+    }
+
+    fn write_block(
+        bus: &mut MockBus,
+        addr: u8,
+        block: u8,
+        data: &[u8; 16],
+    ) -> Result<(), BusError> {
+        let mut frame = vec![block];
+        frame.extend_from_slice(data);
+        bus.write(addr, &frame)
+    }
+
+    /// The trap of the NTAG's block 0: byte 0 reads the manufacturer ID
+    /// (0x04) but sets the I2C address (as address << 1) when written, so a
+    /// plain read-modify-write moves the chip away.
+    #[test]
+    fn a_plain_read_modify_write_of_block_0_moves_the_tag() -> Result<(), BusError> {
+        let tag = SimNtag::new();
+        let trace = tag.trace();
+        let mut bus = bus_with(tag, 0x08)?;
+        let read = read_block(&mut bus, 0x08, 0)?;
+        assert_eq!(read[0], 0x04);
+        write_block(&mut bus, 0x08, 0, &read)?;
+        assert_eq!(
+            trace.lock().map(|t| t.fault.clone()).unwrap_or_default(),
+            Some(NtagFault::Moved(0x02))
+        );
+        // It answers at 0x02 now, and nothing at 0x08.
+        assert!(matches!(
+            read_block(&mut bus, 0x08, 0),
+            Err(BusError::AddrNack)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn changed_lock_bytes_are_recorded() -> Result<(), BusError> {
+        let tag = SimNtag::new();
+        let trace = tag.trace();
+        let mut bus = bus_with(tag, 0x08)?;
+        let mut block = read_block(&mut bus, 0x08, 0)?;
+        block[0] = 0x08 << 1;
+        // A write that leaves the lock bytes alone raises no fault.
+        write_block(&mut bus, 0x08, 0, &block)?;
+        assert_eq!(
+            trace.lock().map(|t| t.fault.clone()).unwrap_or_default(),
+            None
+        );
+        // One that sets them (a lock for good on a real chip) does.
+        block[10] = 0xFF;
+        block[11] = 0xFF;
+        write_block(&mut bus, 0x08, 0, &block)?;
+        let t = trace.lock().map(|t| t.clone()).unwrap_or_default();
+        assert_eq!(t.fault, Some(NtagFault::Clobbered));
+        assert_eq!(t.block0_writes.len(), 2, "both writes are recorded");
+        assert_eq!(t.block0_writes[1][10..12], [0xFF, 0xFF]);
+        Ok(())
+    }
+
+    #[test]
+    fn block_0_reads_04_whatever_was_written() -> Result<(), BusError> {
+        // The factory address 0x55 is 0xAA when written.
+        let tag = SimNtag::unformatted();
+        let trace = tag.trace();
+        let mut bus = bus_with(tag, 0x55)?;
+        let mut block = read_block(&mut bus, 0x55, 0)?;
+        block[0] = 0x55 << 1;
+        block[12..16].copy_from_slice(&[0xE1, 0x10, 0x6D, 0x00]);
+        write_block(&mut bus, 0x55, 0, &block)?;
+        assert_eq!(
+            trace.lock().map(|t| t.fault.clone()).unwrap_or_default(),
+            None
+        );
+        let read = read_block(&mut bus, 0x55, 0)?;
+        assert_eq!(read[0], 0x04, "not the byte that was written");
+        assert_eq!(read[12..16], [0xE1, 0x10, 0x6D, 0x00]);
+        assert_eq!(read[1..12], block[1..12]);
+        Ok(())
     }
 }
