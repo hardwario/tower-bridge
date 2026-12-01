@@ -45,14 +45,30 @@ describe("repository", () => {
     const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8"));
     expect([...capability.permissions].sort()).toEqual(["core:event:allow-listen", "core:event:allow-unlisten"]);
 
-    const used = new Set<string>();
+    // Names, not just modules: `emit` needs a permission of its own, a plugin package has its own
+    // permissions, and a bare import or a dynamic one is not seen by a pattern for named imports.
+    const named = new Map<string, Set<string>>();
     const files = repoFiles().filter(
       (f) => f.startsWith("src/") && /\.(ts|svelte)$/.test(f) && f !== "src/preview.ts" && !/\.test\.ts$/.test(f),
     );
     for (const file of files) {
-      for (const m of readFileSync(file, "utf8").matchAll(/["']@tauri-apps\/api\/([\w-]+)["']/g)) used.add(m[1]);
+      const text = readFileSync(file, "utf8");
+      const mentions = text.match(/["']@tauri-apps\/[^"']+["']/g) ?? [];
+      const imports = [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](@tauri-apps\/[^"']+)["']/g)];
+      expect(imports.length, `${file}: every use of @tauri-apps must be a named import`).toBe(mentions.length);
+      for (const [, list, module] of imports) {
+        const names = named.get(module) ?? new Set<string>();
+        for (const part of list.split(",")) {
+          const name = part.trim();
+          if (name && !name.startsWith("type ")) names.add(name.split(/\s+as\s+/)[0]);
+        }
+        named.set(module, names);
+      }
     }
-    // `invoke` (app commands need no permission) and `listen` with `unlisten`.
-    expect([...used].sort()).toEqual(["core", "event"]);
+    // `invoke` (app commands need no permission) and `listen`, which brings `unlisten`.
+    expect(Object.fromEntries([...named].map(([module, names]) => [module, [...names].sort()]))).toEqual({
+      "@tauri-apps/api/core": ["invoke"],
+      "@tauri-apps/api/event": ["listen"],
+    });
   });
 });
