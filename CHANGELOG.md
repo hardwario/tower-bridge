@@ -59,6 +59,12 @@ Every sensor gets its own series (GitHub issue #2).
   GPS Module a minute later. Other topics on the broker are never touched, and
   topics left by versions before 1.2.0 have to be removed by hand. A clear
   that the client could not queue is tried again.
+- XLSX export: a new column **Time (UTC)** follows the time column, so the hour
+  that repeats at the end of daylight saving time can be told apart (the time
+  column is local time and reads the same twice). The columns after it move
+  one to the right: a program that reads the file by position must be
+  adjusted; one that reads it by header is not affected. The CSV already has
+  the UTC offset in `timestamp` and `unix_ms`, and does not change.
 
 ## 1.1.1 (2026-11-10)
 
