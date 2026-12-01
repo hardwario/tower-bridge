@@ -31,9 +31,9 @@ pub const HEADER_MISMATCH: i64 = -32020;
 pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
 const INSTRUCTIONS: &str = "Readings from HARDWARIO TOWER sensors (a Climate Module, sensor tags, a CO2 \
-Module, a VOC-LP Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
+Module, a VOC-LP Tag, a VOC Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
 humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm) and total volatile organic compounds \
-(TVOC, ppb). Sensors can sit on I2C channel 0 and 1, for example one indoors and one outdoors, so readings \
+(TVOC, ppb) and eCO2 (ppm, estimated from TVOC). Sensors can sit on I2C channel 0 and 1, for example one indoors and one outdoors, so readings \
 come per channel with the module that measured them. When a channel has more than one sensor of a quantity \
 (a Humidity Tag next to a Climate Module), each further sensor comes as a reading of its own, named by \
 'sensor' (its part and I2C address, e.g. sht20-40) and 'source' (its module). Use get_current_readings for the present state, \
@@ -125,7 +125,8 @@ fn metric_enum() -> Value {
         "illuminance",
         "pressure",
         "co2",
-        "voc"
+        "voc",
+        "eco2"
     ])
 }
 
@@ -137,7 +138,7 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "get_current_readings",
             "title": "Current readings",
             "description": "Latest temperature (°C), relative humidity (%), illuminance (lx), barometric \
-        pressure (hPa), estimated altitude (m), CO2 (ppm) and TVOC (ppb) of each I2C channel, as far as \
+        pressure (hPa), estimated altitude (m), CO2 (ppm), TVOC (ppb) and eCO2 (ppm) of each I2C channel, as far as \
         measured there, and of each further sensor on a channel ('sensor'), with the measuring module, \
         the measurement time and any active alerts.",
             "inputSchema": empty_schema(),
@@ -189,7 +190,7 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "set_alert_threshold",
             "title": "Set alert limits",
             "description": "Change the alert limits for one metric. Units: temperature °C, humidity %, \
-illuminance lx, pressure hPa, CO2 ppm, VOC ppb. Omitted fields keep their current value; null removes a \
+illuminance lx, pressure hPa, CO2 ppm, VOC ppb, eCO2 ppm. Omitted fields keep their current value; null removes a \
 limit.",
             "inputSchema": {
                 "type": "object",
@@ -914,7 +915,7 @@ impl McpServer {
             .and_then(Value::as_str)
             .and_then(metric_from_str)
             .ok_or(
-                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc",
+                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc, eco2",
             )?;
         let mut rule = self.backend.alert_rules().get(metric).clone();
         let number = |key: &str| -> Result<Option<Option<f64>>, String> {
@@ -1132,6 +1133,22 @@ mod tests {
             result(&r)["_meta"][META_SERVER_INFO]["title"],
             "TOWER Bridge"
         );
+    }
+
+    #[test]
+    fn metrics_include_eco2() {
+        let (s, _) = server(false);
+        assert!(
+            metric_enum()
+                .as_array()
+                .is_some_and(|m| m.contains(&json!("eco2")))
+        );
+        assert_eq!(friendly_key(Metric::Eco2), "eco2_ppm");
+        assert_eq!(friendly_unit(Metric::Eco2), "ppm");
+        assert_eq!(friendly(Metric::Eco2, 812.4), 812.0);
+        let r = s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"get_current_readings","arguments":{}}}));
+        assert!(result(&r).to_string().contains("eco2_ppm"), "{r:?}");
     }
 
     #[test]
