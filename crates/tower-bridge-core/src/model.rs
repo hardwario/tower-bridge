@@ -53,7 +53,7 @@ impl Metric {
 }
 
 /// Values produced by one measurement cycle, in SI units: °C, %RH, lux, Pa;
-/// CO2 in ppm and TVOC in ppb. `None` means the sensor is absent or the
+/// CO2 and eCO2 in ppm and TVOC in ppb. `None` means the sensor is absent or the
 /// measurement failed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,6 +66,8 @@ pub struct Values {
     pub co2: Option<f64>,
     #[serde(default)]
     pub voc: Option<f64>,
+    #[serde(default)]
+    pub eco2: Option<f64>,
 }
 
 impl Values {

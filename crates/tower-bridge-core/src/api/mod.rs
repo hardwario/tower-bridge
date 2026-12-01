@@ -270,6 +270,7 @@ pub(crate) mod testing {
                         pressure: Some(100_322.0),
                         co2: None,
                         voc: None,
+                        eco2: Some(812.4),
                     },
                     altitude: Some(83.2),
                 },

@@ -1146,6 +1146,7 @@ impl SimulatedBridge {
                 pressure: tags.pressure.map(|p| p + 12.0),
                 co2: None,
                 voc: None,
+                eco2: None,
             };
         }
         // People in the room during the day: more CO2 and VOC.
@@ -1194,6 +1195,7 @@ pub fn simulated_values(wall: f64, noise: [f64; 4]) -> Values {
         pressure: Some(100_150.0 + 650.0 * weather + 40.0 * (wall / 7200.0).sin() + 3.0 * noise[3]),
         co2: None,
         voc: None,
+        eco2: None,
     }
 }
 

@@ -1445,6 +1445,7 @@ mod tests {
             pressure: Some(98_765.25),
             co2: None,
             voc: None,
+            eco2: None,
         }))
     }
 
@@ -1698,6 +1699,7 @@ mod tests {
             pressure: Some(98_000.0),
             co2: None,
             voc: None,
+            eco2: None,
         }));
         let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, env());
         attach_tags(&mut bus, 1, outdoor);

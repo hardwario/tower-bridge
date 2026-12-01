@@ -667,6 +667,7 @@ mod tests {
                 pressure: Some(98_765.25),
                 co2: None,
                 voc: None,
+                eco2: None,
             },
             altitude: Some(312.44),
         };

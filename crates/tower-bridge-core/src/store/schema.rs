@@ -111,6 +111,22 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_source_log_ts ON source_log(ts);
     ALTER TABLE alert_log ADD COLUMN sensor TEXT;",
+    // 6: eCO2 (ppm, TOWER VOC Tag). Builds up to 1.1.1 name their columns
+    // when they insert a reading, so `readings` can take the column. They
+    // fill `readings_hourly` with an `INSERT ... SELECT` that names none,
+    // in the transaction of every reading and when they open the database:
+    // a column more there and they would run without history. The hourly
+    // summary of eCO2 therefore has a table of its own (see hourly.rs).
+    // `sensor_readings` gets the column so the same statements serve both
+    // tables; a further sensor never measures eCO2.
+    "ALTER TABLE readings ADD COLUMN eco2 REAL;
+    ALTER TABLE sensor_readings ADD COLUMN eco2 REAL;
+    CREATE TABLE readings_hourly_eco2 (
+        hour INTEGER NOT NULL,
+        channel INTEGER NOT NULL,
+        eco2_sum REAL, eco2_n INTEGER NOT NULL, eco2_min REAL, eco2_max REAL,
+        PRIMARY KEY (hour, channel)
+    ) WITHOUT ROWID;",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -204,7 +220,7 @@ mod tests {
                  VALUES (3600000, 'humidity', 'high', 'triggered', 80.0, 60.0, 1);",
         )?;
         migrate(&conn)?;
-        assert_eq!(version(&conn)?, 5);
+        assert_eq!(version(&conn)?, 6);
         let readings: i64 = conn.query_row("SELECT COUNT(*) FROM readings", [], |r| r.get(0))?;
         assert_eq!(readings, 2, "the channels' history is where it was");
         let sensor: Option<String> =
@@ -221,6 +237,57 @@ mod tests {
             "INSERT INTO sensor_readings (ts, device_id, channel, sensor, humidity)
                  VALUES (3620000, 1, 0, 'sht20-40', 55.0);",
         )?;
+        Ok(())
+    }
+
+    /// The summary an `INSERT ... SELECT` of builds up to 1.1.1 writes: 24
+    /// columns, and no column list on the table it inserts into.
+    const SUMMARY_1_1_1: &str =
+        "SUM(temperature), COUNT(temperature), MIN(temperature), MAX(temperature),
+        SUM(humidity), COUNT(humidity), MIN(humidity), MAX(humidity),
+        SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
+        SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
+        SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
+        SUM(voc), COUNT(voc), MIN(voc), MAX(voc)";
+
+    #[test]
+    fn version_6_leaves_the_statements_of_older_builds_working() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate_to(&conn, 5)?;
+        conn.execute_batch(
+            "INSERT INTO devices (id, serial, first_seen) VALUES (1, 'SN1', 0);
+             INSERT INTO readings (ts, device_id, channel, temperature) VALUES (3600000, 1, 0, 20.0);",
+        )?;
+        migrate(&conn)?;
+        assert_eq!(version(&conn)?, 6);
+        // What a released build runs for every reading: the insert with its
+        // columns named, then the summary of the hour without any.
+        conn.execute_batch(
+            "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
+                 VALUES (3610000, 1, 0, 22.0, 41.0, NULL, NULL, 800.0, NULL);
+             DELETE FROM readings_hourly WHERE hour = 3600000 AND channel = 0;",
+        )?;
+        conn.execute(
+            &format!(
+                "INSERT INTO readings_hourly SELECT ?1, channel, {SUMMARY_1_1_1}
+                 FROM readings WHERE ts >= ?1 AND ts < ?1 + 3600000 AND channel = 0
+                 GROUP BY channel"
+            ),
+            [3_600_000],
+        )?;
+        let (sum, n): (f64, i64) = conn.query_row(
+            "SELECT temperature_sum, temperature_n FROM readings_hourly WHERE hour = 3600000",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        assert_eq!((sum, n), (42.0, 2));
+        // Its readings have no eCO2, and nothing of them in its summary.
+        let eco2: i64 = conn.query_row("SELECT COUNT(eco2) FROM readings", [], |r| r.get(0))?;
+        assert_eq!(eco2, 0);
+        let hours: i64 = conn.query_row("SELECT COUNT(*) FROM readings_hourly_eco2", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(hours, 0);
         Ok(())
     }
 
