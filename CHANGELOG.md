@@ -28,6 +28,30 @@ Every sensor gets its own series (GitHub issue #2).
   with the advice to move the tag to the other channel.
 - CSV and XLSX exports have two more columns at the end, `sensor` and
   `source` (the modules that measured the row).
+
+The TOWER VOC Tag. Not yet tried on hardware.
+
+- The TOWER VOC Tag (Sensirion SGP30) is found and told apart from the
+  VOC-LP Tag, which answers at the same address. It measures TVOC (the
+  existing VOC quantity) and eCO₂ every second after 15 s of start values,
+  keeps its baseline in the data folder and continues from it after a
+  restart.
+- eCO₂ is a new quantity, an estimate from TVOC and not a measurement of CO₂
+  (the CO2 Module does that). It has its own panel on the Dashboard, history,
+  Data page columns, alert rule (off by default, limit 1200 ppm), tray
+  metric, MQTT topics `tower/eco2/<channel>`, REST and MCP readings
+  (`eco2_ppm`), Prometheus gauge `tower_bridge_eco2_ppm` and CSV and XLSX
+  column `eco2_ppm`, placed after `voc_ppb` so the columns of 1.1.1 keep
+  their positions.
+- The database schema is now 6: the readings have a column for eCO₂, and its
+  hourly summary a table of its own. The existing tables keep their columns,
+  so an older build next to this one (a CLI archive, or an old file of the
+  app still set to open at login) keeps recording to the same database.
+- A CLI of version 1.1.1 or older next to this app cannot read the status
+  while a VOC Tag is connected (its sensor names the new quantity `eco2` and
+  the module `voc_tag`, which that version does not know), and an older build
+  that finds eCO₂ chosen as the tray metric falls back to temperature. Use the
+  CLI of the same version as the app.
 - `tower-bridge-cli status` and `watch` list the further sensors; the
   simulated bridge (`--simulate`) has a Humidity Tag and a Temperature Tag
   next to its Climate Module.

@@ -86,32 +86,32 @@ With the simulated bridge (`tower-bridge-cli --simulate`), 100 by 30 characters:
 ```text
  TOWER Bridge  ● connected over USB   interval 20 s   via this process
 ┌ Values ──────────────────────────────┐┌ Temperature (°C) · last hour ────────────────────────────┐
-│I²C 0  CO2 Module, Climate Module R2  ││22.6  │┌─────┐                                            │
-│       VOC-LP Tag                     ││      ││I²C 0│⢄⣀⣀⣀⣀⡀                                      │
-│▸Temperature      21.1 °C  █▇█▇▅▅▄▄▃▁ ││      ││I²C 1│     ⠈⠉⠉⠉⠉⠒⠑⠒⠒⠒⠤⠤⠤⠤⣀⣀⣀⣀⡀                    │
-│ Humidity          47.8 %  ▇▄█▅▄▇▄▄▁▂ ││      │└─────┘                      ⠈⠈⠉⠉⠉⠒⠒⠢⠤⠤⠤⠤⣀⣀⣀⡀      │
-│ Illuminance        26 lx  ▅▁▅▄▂▃█▄▇▆ ││      │                                            ⠈⠉⠉⠉⠒⠒⠒│
-│ Pressure       998.2 hPa  ▄▆▇█▅▅▄▁▃▅ ││      │                                                   │
-│ CO₂                    …             ││      │                                                   │
-│ VOC                    …             ││20.2  │                                                   │
-│I²C 1  Barometer Tag, Humidity Tag    ││      │                                                   │
-│       Lux Meter Tag                  ││      │                                                   │
-│ Temperature      18.2 °C  ████▇▆▃▂▁▁ ││      │⢀⣀⣀⣀⢀⣀⣀⣀⡀⣀⡀⡀⡀⣀                                     │
-│ Humidity          57.5 %  ▆▃██▆█▇▂▅▁ ││      │    ⠁⠈  ⠈ ⠈⠉⠈ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠉⠒⠒⠒⠒⠒⠒⠴⠤⠤⠤⠤⢄⢄⣀⣀⡀⣀⡀       │
-│ Illuminance        41 lx  ▂▄▁▅▃▇▁█▃█ ││      │                                         ⠈ ⠈⠉⠉⠉⠑⠒⠒⠒│
-│ Pressure       998.5 hPa  ▆█▇▃▆▁▁▆▃▁ ││17.7  │                                                   │
-│                                      ││      └───────────────────────────────────────────────────│
-│                                      ││-60 min                      -30 min                   now│
+│I²C 0  CO2 Module, Climate Module R2  ││25.3  │┌─────┐                                            │
+│       Humidity Tag, Temperature Tag  ││      ││I²C 0│⠤⢄⣀⣀⣀⣀⣀⣀⢀                                   │
+│       VOC-LP Tag                     ││      ││I²C 1│        ⠁⠉⠉⠉⠑⠑⠒⠒⠒⠒⠤⠤⠤⠤⣄⣀⣀⣀⡀                 │
+│▸Temperature      23.9 °C  █▇▇▆▅▅▃▃▁▂ ││      │└─────┘                          ⠈⠉⠉⠉⠉⠒⠒⠒⠢⠤⠤⠤⡤⣀⣀⣀  │
+│   Temperature Tag     25.3 °C        ││      │                                                 ⠉⠉│
+│   Humidity Tag     25.3 °C           ││      │                                                   │
+│ Humidity          39.2 %  ▇▅▄▂█▅▅▅▃▁ ││      │                                                   │
+│   Humidity Tag      34.7 %           ││22.9  │                                                   │
+│ Illuminance       290 lx  █▇▇▅▅▂▃▁▃▂ ││      │                                                   │
+│ Pressure      1006.2 hPa  ▃█▃▃▅▂▂▂▇▁ ││      │                                                   │
+│ CO₂              761 ppm  ▄          ││      │                                                   │
+│ VOC               87 ppb  ▁█         ││      │⠔⠤⠔⠔⠤⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠖⠒⠒⠒⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄⣀⣀⣀⣀⣀⣀ ⡀        │
+│I²C 1  Barometer Tag, Humidity Tag    ││      │                                         ⠉⠈⠉⠉⠉⠊⠒⠒⠒⠒│
+│       Lux Meter Tag, VOC Tag         ││20.5  │                                                   │
+│ Temperature      21.0 °C  █▄▄▄▃▂▂▁▂▂ ││      └───────────────────────────────────────────────────│
+│ Humidity          49.2 %  █▄▇▄▅█▄▅▁▁ ││-60 min                      -30 min                   now│
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 ┌ Relay ────────────────────────┐┌ GPS ───────────────────────────┐┌ NFC ──────────────────────────┐
-│● TRUE                         ││50.77118, 15.05632              ││No URL                         │
+│● TRUE                         ││50.77116, 15.05633              ││No URL                         │
 │t TRUE  f FALSE  p pulse       ││±2 m, 9 satellites              ││n write a URL                  │
 └───────────────────────────────┘└────────────────────────────────┘└───────────────────────────────┘
 ┌ Log ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│21:04:09  INFO bridge connected over USB                                                          │
-│21:04:13  INFO GPS receiver on channel 1 ready                                                    │
-│21:04:17  INFO relay switched true                                                                │
-│21:04:18  INFO TOWER GPS Module found on I2C channel 1                                            │
+│16:13:53  INFO bridge connected over USB                                                          │
+│16:13:57  INFO GPS receiver on channel 1 ready                                                    │
+│16:13:57  INFO TOWER GPS Module found on I2C channel 1                                            │
+│16:13:57  INFO relay switched true                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓  value  1 2 3  span  t f p  relay  i  identify  r  rescan  n  NFC  q  quit
 ```
@@ -298,7 +298,7 @@ modules. They open the bridge directly, without the service:
 | `i2c-scan` | List the I²C addresses that answer, per channel |
 | `i2c-identify` | Name the chips of the modules and tags on each channel |
 | `i2c-read`, `i2c-write` | Raw transfers, e.g. `i2c-read 0x38 0x00 --len 2` |
-| `co2`, `voc`, `gps` | Measure with one module directly |
+| `co2`, `voc`, `gps` | Measure with one module directly (`voc`: a VOC Tag or a VOC-LP Tag) |
 | `nfc-scan` | Look for an NFC Tag at every address |
 
 `--channel auto|0|1`, `--backend auto|hid|i2c-dev` and `--trace` (every FT260
