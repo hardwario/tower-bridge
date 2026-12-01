@@ -138,6 +138,29 @@ fn shows_values_devices_and_keys() {
 }
 
 #[test]
+fn an_empty_nfc_tag_says_so_and_takes_a_url() {
+    let mut app = App::new("this terminal".into(), TemperatureUnit::Celsius);
+    let mut snap = snapshot();
+    if let Some(nfc) = snap.nfc.as_mut() {
+        nfc.url = None;
+        nfc.formatted = false;
+    }
+    app.set_snapshot(snap);
+    let screen = render(&app, 120, 40);
+    assert!(screen.contains("Empty tag"), "{screen}");
+    // Typing a URL is offered, and says that the write formats the tag.
+    app.handle_key(key(KeyCode::Char('n')));
+    let screen = render(&app, 120, 40);
+    assert!(screen.contains("Enter format and write"), "{screen}");
+    // A formatted tag only writes.
+    let mut app = App::new("this terminal".into(), TemperatureUnit::Celsius);
+    app.set_snapshot(snapshot());
+    app.handle_key(key(KeyCode::Char('n')));
+    let screen = render(&app, 120, 40);
+    assert!(screen.contains("Enter write  Esc cancel"), "{screen}");
+}
+
+#[test]
 fn a_small_terminal_asks_for_room() {
     let app = App::new("this terminal".into(), TemperatureUnit::Celsius);
     assert!(render(&app, 50, 12).contains("Make the terminal at least"));

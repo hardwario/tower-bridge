@@ -8,6 +8,7 @@ use serde::Serialize;
 use tower_bridge_core::model::{
     Backend, DeviceErrorKind, DeviceState, Metric, ModuleKind, SensorSource, celsius_to_fahrenheit,
 };
+use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_service::settings::TemperatureUnit;
 
 use crate::cli::ColorMode;
@@ -273,9 +274,36 @@ pub fn parse_time(s: &str) -> Option<i64> {
     .and_then(local)
 }
 
+/// What an NFC Tag holds, in words: for `status`, `watch` and `nfc`.
+pub fn nfc_text(n: &NfcInfo) -> String {
+    match (&n.url, n.formatted) {
+        (Some(url), _) => url.clone(),
+        (None, true) => "no URL".into(),
+        (None, false) => "empty (a write formats it)".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nfc_tag_reads_the_same_everywhere() {
+        let tag = |url: Option<&str>, formatted| NfcInfo {
+            channel: 0,
+            address: 0x08,
+            part: "NT3H2111".into(),
+            url: url.map(str::to_string),
+            formatted,
+        };
+        assert_eq!(nfc_text(&tag(Some("https://x.io"), true)), "https://x.io");
+        assert_eq!(nfc_text(&tag(None, true)), "no URL");
+        assert_eq!(
+            nfc_text(&tag(None, false)),
+            "empty (a write formats it)",
+            "no refusal: the write formats the tag"
+        );
+    }
 
     #[test]
     fn values_read_as_on_the_dashboard() {

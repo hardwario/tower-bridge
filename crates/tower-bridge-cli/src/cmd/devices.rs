@@ -141,12 +141,13 @@ fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {
     if out.json {
         return output::json(n);
     }
-    let url = match (&n.url, n.formatted) {
-        (Some(url), _) => url.clone(),
-        (None, true) => out.style.dim("no URL"),
-        (None, false) => out.style.warn("not NDEF formatted"),
+    let text = output::nfc_text(n);
+    let shown = if n.url.is_some() {
+        text
+    } else {
+        out.style.dim(&text)
     };
-    line(out, "TOWER NFC Tag", &url);
+    line(out, "TOWER NFC Tag", &shown);
     line(
         out,
         "  Place",
@@ -156,6 +157,15 @@ fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {
         ),
     );
     Ok(())
+}
+
+/// What `nfc write` says on stderr when it is done.
+fn written_note(was_formatted: bool) -> &'static str {
+    if was_formatted {
+        "Written; phones open it when they touch the tag."
+    } else {
+        "Formatted and written; phones open it when they touch the tag."
+    }
 }
 
 pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
@@ -178,6 +188,8 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
         None => None,
     };
     let (access, snap) = session(ctx)?;
+    // A tag that was never formatted is formatted by the write.
+    let was_formatted = snap.nfc.as_ref().is_none_or(|t| t.formatted);
     let result = (|| {
         if let Some(f) = device_failure(&snap.device) {
             return Err(f);
@@ -189,13 +201,6 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
                 None,
             ));
         };
-        if url.is_some() && !tag.formatted {
-            return Err(crate::failure(
-                exit::ERROR,
-                "the TOWER NFC Tag is not NDEF formatted",
-                Some("format it with a phone app (for example NXP TagWriter), then write the URL"),
-            ));
-        }
         match &url {
             Some(url) => print_nfc(out, &access.write_nfc(url)?),
             None => print_nfc(out, tag),
@@ -203,7 +208,24 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
     })();
     access.close();
     if result.is_ok() && url.is_some() && !out.json {
-        eprintln!("Written; phones open it when they touch the tag.");
+        eprintln!("{}", written_note(was_formatted));
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_note_after_a_write_says_when_the_tag_was_formatted() {
+        assert_eq!(
+            written_note(true),
+            "Written; phones open it when they touch the tag."
+        );
+        assert_eq!(
+            written_note(false),
+            "Formatted and written; phones open it when they touch the tag."
+        );
+    }
 }

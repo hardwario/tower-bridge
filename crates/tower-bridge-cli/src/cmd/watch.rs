@@ -146,7 +146,7 @@ impl Printer {
             json!({ "nfc": n }),
             &format!(
                 "NFC Tag: {}",
-                n.map_or("not connected", |n| n.url.as_deref().unwrap_or("no URL"))
+                n.map_or("not connected".to_string(), output::nfc_text)
             ),
         )
     }

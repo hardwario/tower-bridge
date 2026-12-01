@@ -161,7 +161,7 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             "NFC",
             &format!(
                 "{}  {}",
-                n.url.as_deref().unwrap_or("no URL"),
+                output::nfc_text(n),
                 s.dim(&format!("I²C channel {}, 0x{:02X}", n.channel, n.address))
             ),
         );
