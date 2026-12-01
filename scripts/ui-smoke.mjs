@@ -18,7 +18,8 @@ import { createServer } from "vite";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * [query, steps]; a step is ["click" | "hover", selector], ["tab", name] or
+ * [query, steps]; a step is ["click" | "hover", selector], ["fill", selector, text] (types into a
+ * field), ["see", selector, text] (the element's text contains it), ["tab", name] or
  * ["drawn", canvas selector] (waits until the canvas shows more than a few colours).
  */
 const CASES = [];
@@ -133,7 +134,18 @@ CASES.push([
 ]);
 CASES.push(["lang=cs&co2=1&gps=nofix&theme=dark", [["tab", "data"]]]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
-CASES.push(["lang=pl&nfc=unformatted", []]);
+// An empty NFC Tag: the card says that writing formats it, takes a URL like any other tag, and
+// shows the confirmation (the mock formats the tag, as the real one does).
+CASES.push([
+  "lang=pl&nfc=unformatted",
+  [
+    ["see", ".card.nfc .detail", "Tag jest pusty. Zapis URL go sformatuje."],
+    ["fill", ".card.nfc input", "hardwario.com/tower"],
+    ["click", ".card.nfc button[type=submit]"],
+    ["see", ".card.nfc .detail", "Zapisano na tagu."],
+    ["click", ".card.nfc input"],
+  ],
+]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.
 CASES.push([
@@ -212,10 +224,24 @@ try {
         }).length,
     );
     if (unnamed) problems.push(`${unnamed} legend(s) with colour pickers of the same name`);
-    for (const [kind, target] of steps) {
+    for (const [kind, target, text] of steps) {
       try {
         if (kind === "tab") await page.click(`nav button[data-tab="${target}"]`);
         else if (kind === "click") await page.locator(target).first().click({ timeout: 2000 });
+        else if (kind === "fill") await page.locator(target).first().fill(text, { timeout: 2000 });
+        else if (kind === "see") {
+          // Waits a moment: the mock backend answers after a delay.
+          const appears = () =>
+            page.waitForFunction(([sel, wanted]) => document.querySelector(sel)?.innerText.includes(wanted), [target, text], {
+              timeout: 3000,
+            });
+          try {
+            await appears();
+          } catch {
+            const shown = await page.locator(target).first().innerText({ timeout: 1000 });
+            problems.push(`${kind} ${target}: shows "${shown.trim()}", not "${text}"`);
+          }
+        }
         else if (kind === "drawn") {
           await page.waitForFunction(
             (sel) => {

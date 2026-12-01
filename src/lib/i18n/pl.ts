@@ -133,7 +133,7 @@ export const pl: Messages = {
     title: "NFC",
     current: "Na tagu",
     none: "Brak URL",
-    notFormatted: "Tag nie jest sformatowany dla NDEF. Sformatuj go aplikacją w telefonie (na przykład NXP TagWriter), a potem zapisz tutaj URL.",
+    emptyHint: "Tag jest pusty. Zapis URL go sformatuje.",
     url: "URL",
     write: "Zapisz",
     writing: "Zapisywanie…",

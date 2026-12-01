@@ -302,7 +302,7 @@ export interface NfcInfo {
   part: string;
   /** The URL on the tag; null when it holds none. */
   url: string | null;
-  /** NDEF formatted, so a URL can be written. */
+  /** NDEF formatted. A tag that is not still takes a URL: writing it formats the tag first. */
   formatted: boolean;
 }
 
