@@ -37,4 +37,22 @@ describe("repository", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  // A permission the dashboard lacks fails quietly: the rejected call leaves nothing in the log, only a
+  // rejected promise in the page. This test keeps the grant and the frontend's imports in step, so a
+  // new import fails here before a user sees a dashboard that cannot reach the app.
+  it("grants the dashboard only what the frontend calls", () => {
+    const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8"));
+    expect([...capability.permissions].sort()).toEqual(["core:event:allow-listen", "core:event:allow-unlisten"]);
+
+    const used = new Set<string>();
+    const files = repoFiles().filter(
+      (f) => f.startsWith("src/") && /\.(ts|svelte)$/.test(f) && f !== "src/preview.ts" && !/\.test\.ts$/.test(f),
+    );
+    for (const file of files) {
+      for (const m of readFileSync(file, "utf8").matchAll(/["']@tauri-apps\/api\/([\w-]+)["']/g)) used.add(m[1]);
+    }
+    // `invoke` (app commands need no permission) and `listen` with `unlisten`.
+    expect([...used].sort()).toEqual(["core", "event"]);
+  });
 });

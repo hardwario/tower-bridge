@@ -41,6 +41,9 @@ Every sensor gets its own series (GitHub issue #2).
   message says why. A TOWER Bridge older than 1.2.0 makes no mark, so with
   *Allow network access* on it needs an update before the CLI can use it; with
   it off, requests need no token and nothing changes.
+- The dashboard window is granted only what it uses of Tauri, listening to
+  the app's events, instead of the whole `core:default` set (the app's own
+  commands need no permission). Nothing changes on screen.
 
 ## 1.1.1 (2026-11-10)
 

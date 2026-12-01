@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Dashboard window: app commands and events only.",
+  "description": "Dashboard window: app commands (which need no permission) and listening to the app's events.",
   "windows": ["dashboard"],
-  "permissions": ["core:default"]
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }
