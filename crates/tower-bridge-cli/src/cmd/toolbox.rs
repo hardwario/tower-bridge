@@ -89,7 +89,8 @@ enum Tool {
         #[arg(long)]
         state: Option<std::path::PathBuf>,
     },
-    /// Find the TOWER VOC-LP Tag and measure TVOC every 30 s.
+    /// Find the TOWER VOC Tag or VOC-LP Tag and measure (VOC Tag: TVOC and
+    /// eCO₂ every second; VOC-LP Tag: TVOC every 30 s).
     Voc {
         #[arg(long, default_value_t = 3)]
         count: u32,
@@ -305,25 +306,69 @@ fn find_channel(
 }
 
 fn voc(cli: &Cli, count: u32) -> Result<()> {
-    use tower_bridge_core::sensors::sgpc3::{self, Sgpc3};
+    use tower_bridge_core::sensors::{sgp30, sgpc3};
     let mut bus = open(cli)?;
     let clock = SystemClock::new();
-    let Some(ch) = find_channel(cli, bus.as_mut(), &mut |b| Ok(sgpc3::probe(b)?.is_some()))? else {
-        return Err(crate::failure(
+    // Both chips answer at 0x58; which one it is, the probe that took it says.
+    let mut lp = false;
+    let found = find_channel(cli, bus.as_mut(), &mut |b| {
+        lp = sgpc3::probe(b)?.is_some();
+        Ok(lp || sgp30::probe(b)?)
+    })?;
+    match found {
+        Some(ch) if lp => voc_lp_tag(bus.as_mut(), &clock, ch, count),
+        Some(ch) => voc_tag(bus.as_mut(), &clock, ch, count),
+        None => Err(crate::failure(
             exit::NOT_FOUND,
-            "no TOWER VOC-LP Tag found (SGPC3 at 0x58)",
+            "no TOWER VOC Tag or VOC-LP Tag found (SGP30 or SGPC3 at 0x58)",
             None,
-        ));
-    };
+        )),
+    }
+}
+
+fn voc_tag(bus: &mut dyn I2cBus, clock: &SystemClock, ch: u8, count: u32) -> Result<()> {
+    use tower_bridge_core::sensors::sgp30::Sgp30;
+    // No stored baseline here, so the sensor starts from scratch.
+    println!(
+        "TOWER VOC Tag on channel {ch}; TVOC and eCO₂ every second once it has warmed up (15 s)"
+    );
+    let mut sensor = Sgp30::start(bus, clock, ch, None)?;
+    let mut done = 0;
+    let mut warming = false;
+    while done < count {
+        clock.sleep_until(sensor.next());
+        let iaq = sensor.service(bus, clock, None, true)?;
+        if sensor.gone() {
+            bail!("the SGP30 does not answer");
+        }
+        match (iaq, sensor.preheat_left(clock.now())) {
+            (Some(iaq), _) => {
+                done += 1;
+                println!("{done}: {:.0} ppb TVOC, {:.0} ppm eCO₂", iaq.tvoc, iaq.eco2);
+            }
+            (None, Some(left)) => {
+                if !warming {
+                    warming = true;
+                    println!("warming up, {} s more", left.as_secs());
+                }
+            }
+            (None, None) => {}
+        }
+    }
+    Ok(())
+}
+
+fn voc_lp_tag(bus: &mut dyn I2cBus, clock: &SystemClock, ch: u8, count: u32) -> Result<()> {
+    use tower_bridge_core::sensors::sgpc3::Sgpc3;
     // No stored baseline here, so the sensor always starts with its preheat.
     println!(
         "TOWER VOC-LP Tag on channel {ch}; a value every 30 s once it has preheated (up to 5 minutes)"
     );
-    let mut sensor = Sgpc3::start(bus.as_mut(), &clock, ch, None)?;
+    let mut sensor = Sgpc3::start(bus, clock, ch, None)?;
     let mut done = 0;
     while done < count {
         clock.sleep_until(sensor.next());
-        let ppb = sensor.service(bus.as_mut(), &clock, None)?;
+        let ppb = sensor.service(bus, clock, None)?;
         if sensor.gone() {
             bail!("the SGPC3 does not answer");
         }
