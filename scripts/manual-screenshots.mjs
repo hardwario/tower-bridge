@@ -28,6 +28,8 @@ const VIEWPORT = { width: 1200, height: 780 };
 const SHOTS = [
   { name: "dashboard", tab: "overview" },
   { name: "relay", tab: "overview", element: ".card.relay" },
+  // An LCD Module on channel 0 (the default query would leave it out).
+  { name: "lcd", tab: "overview", element: ".card.lcd", query: "lcd=1&relay=true" },
   { name: "chart", tab: "overview", element: "article.metric" },
   { name: "data", tab: "data" },
   // Tall enough for every limit: <main> scrolls, and what is below its fold would come out blank.
