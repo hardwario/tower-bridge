@@ -21,6 +21,20 @@ pub enum Action {
     Mark,
 }
 
+impl Action {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::None => "none",
+            Action::RelayTrue => "relay_true",
+            Action::RelayFalse => "relay_false",
+            Action::RelayPulseTrue => "relay_pulse_true",
+            Action::RelayPulseFalse => "relay_pulse_false",
+            Action::AcknowledgeAlerts => "acknowledge_alerts",
+            Action::Mark => "mark",
+        }
+    }
+}
+
 /// An input event as recorded: what happened and the action it ran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -182,6 +182,17 @@ pub enum Input {
     Proximity,
 }
 
+impl Input {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Input::Left => "left",
+            Input::Right => "right",
+            Input::Gesture => "gesture",
+            Input::Proximity => "proximity",
+        }
+    }
+}
+
 /// What happened at an input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -194,6 +205,21 @@ pub enum InputKind {
     Right,
     Near,
     Far,
+}
+
+impl InputKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            InputKind::Click => "click",
+            InputKind::Hold => "hold",
+            InputKind::Up => "up",
+            InputKind::Down => "down",
+            InputKind::Left => "left",
+            InputKind::Right => "right",
+            InputKind::Near => "near",
+            InputKind::Far => "far",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1174,6 +1200,32 @@ mod tests {
             poll_after(&mut module, &mut bus, &clock, 100)?,
             vec![(Input::Left, InputKind::Click)]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn input_names_are_the_serialized_ones() -> Result<(), serde_json::Error> {
+        for input in [Input::Left, Input::Right, Input::Gesture, Input::Proximity] {
+            assert_eq!(
+                serde_json::to_string(&input)?,
+                format!("\"{}\"", input.as_str())
+            );
+        }
+        for kind in [
+            InputKind::Click,
+            InputKind::Hold,
+            InputKind::Up,
+            InputKind::Down,
+            InputKind::Left,
+            InputKind::Right,
+            InputKind::Near,
+            InputKind::Far,
+        ] {
+            assert_eq!(
+                serde_json::to_string(&kind)?,
+                format!("\"{}\"", kind.as_str())
+            );
+        }
         Ok(())
     }
 

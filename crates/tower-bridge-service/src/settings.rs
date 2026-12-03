@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tower_bridge_core::alerts::AlertRules;
 use tower_bridge_core::bus::discovery::BackendPref;
 use tower_bridge_core::climate::{ChannelMode, ClimateR1};
+use tower_bridge_core::lcd::{Input, InputKind};
 use tower_bridge_core::model::{Action, Metric, STANDARD_SEA_LEVEL_PA};
 use tracing::warn;
 
@@ -352,6 +353,19 @@ pub struct LcdActions {
     pub left_hold: Action,
     pub right_click: Action,
     pub right_hold: Action,
+}
+
+impl LcdActions {
+    /// What `event` at `input` does; inputs without a setting do nothing.
+    pub fn for_event(&self, input: Input, event: InputKind) -> Action {
+        match (input, event) {
+            (Input::Left, InputKind::Click) => self.left_click,
+            (Input::Left, InputKind::Hold) => self.left_hold,
+            (Input::Right, InputKind::Click) => self.right_click,
+            (Input::Right, InputKind::Hold) => self.right_hold,
+            _ => Action::None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -858,6 +872,22 @@ mod tests {
         assert_eq!(set.lcd.actions.right_click, Action::None);
         assert_eq!(SETTINGS_VERSION, 6, "a new key needs no migration");
         Ok(())
+    }
+
+    #[test]
+    fn each_press_has_its_own_action() {
+        let actions = LcdActions {
+            left_click: Action::RelayTrue,
+            left_hold: Action::RelayFalse,
+            right_click: Action::Mark,
+            right_hold: Action::AcknowledgeAlerts,
+        };
+        let of = |i, k| actions.for_event(i, k);
+        assert_eq!(of(Input::Left, InputKind::Click), Action::RelayTrue);
+        assert_eq!(of(Input::Left, InputKind::Hold), Action::RelayFalse);
+        assert_eq!(of(Input::Right, InputKind::Click), Action::Mark);
+        assert_eq!(of(Input::Right, InputKind::Hold), Action::AcknowledgeAlerts);
+        assert_eq!(of(Input::Gesture, InputKind::Up), Action::None);
     }
 
     #[test]
