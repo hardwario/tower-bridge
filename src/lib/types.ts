@@ -169,18 +169,35 @@ export const LCD_ACTIONS: LcdAction[] = [
   "mark",
 ];
 
-/** The action of each button and kind of press. */
+/** The action of each button and kind of press, each gesture and each change of the hand over the sensor. */
 export interface LcdActions {
   left_click: LcdAction;
   left_hold: LcdAction;
   right_click: LcdAction;
   right_hold: LcdAction;
+  gesture_up: LcdAction;
+  gesture_down: LcdAction;
+  gesture_left: LcdAction;
+  gesture_right: LcdAction;
+  near: LcdAction;
+  far: LcdAction;
 }
 export const LCD_TRIGGERS: (keyof LcdActions)[] = ["left_click", "left_hold", "right_click", "right_hold"];
+/** Shown while the gestures are read. */
+export const LCD_GESTURE_TRIGGERS: (keyof LcdActions)[] = [
+  "gesture_up",
+  "gesture_down",
+  "gesture_left",
+  "gesture_right",
+  "near",
+  "far",
+];
 
 export interface LcdSettings {
   /** The LED blinks red while an alert is active and not acknowledged. */
   led_alert: boolean;
+  /** Read the gestures and the proximity of the sensor. */
+  gestures: boolean;
   actions: LcdActions;
 }
 

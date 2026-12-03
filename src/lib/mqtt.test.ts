@@ -74,6 +74,24 @@ describe("MQTT topics", () => {
     expect(topics[1][1]).toBe("click | hold");
   });
 
+  it("lists the gesture and proximity topics only while the gestures are read", () => {
+    const lcd = {
+      channel: 1,
+      address: 0x3c,
+      led: { color: "off" as const, blink: false },
+      alert_signal: false,
+      gestures: true,
+    };
+    const topics = mqttTopics("tower", [], null, null, lcd);
+    expect(topics).toEqual([
+      ["tower/button/1/left", "click | hold"],
+      ["tower/button/1/right", "click | hold"],
+      ["tower/gesture/1", "up | down | left | right"],
+      ["tower/proximity/1", "near | far"],
+      ["tower/status", "online | offline"],
+    ]);
+  });
+
   it("is empty without sensors or relay", () => {
     expect(mqttTopics("tower", [], null)).toEqual([]);
   });
