@@ -669,11 +669,17 @@ impl LcdModule {
     }
 
     /// One look at the engine (the channel selected by the poll). A stay
-    /// starts when GMODE rises. While it lasts the FIFO is read up to two
-    /// seconds in, and after a second `near` is reported and the FIFO left
-    /// alone. When GMODE falls, `far` follows a `near`, else the datasets
-    /// give the gesture, if any; then the FIFO is cleared. GMODE itself is
-    /// never written back: writing 1 forces the engine into a gesture.
+    /// starts when GMODE is set or the FIFO holds datasets (a swipe that began
+    /// and ended between two looks), and from then on the engine is looked at
+    /// every poll. While datasets wait, one chunk of them is read per poll,
+    /// whatever GMODE says, so a poll stays short; they are kept for
+    /// [`GESTURE_WINDOW`] from the start of the stay and then thrown away.
+    /// After `near` the FIFO is left alone. After a second of GMODE `near` is
+    /// reported. The stay ends when GMODE is clear and the FIFO was empty at
+    /// the look (after `near`: when GMODE is clear): `far` follows a `near`,
+    /// else the datasets give the gesture, if any; then the FIFO is cleared.
+    /// GMODE itself is never written back: writing 1 forces the engine into
+    /// a gesture.
     fn read_hand(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -691,27 +697,32 @@ impl LcdModule {
                 event,
             });
         };
-        if gmode {
-            let since = *self.hand.since.get_or_insert(now);
-            let elapsed = now.saturating_sub(since);
-            if !self.hand.near_sent && elapsed < GESTURE_WINDOW {
-                let mut left = level * 4;
-                while left > 0 {
-                    let mut chunk = [0u8; FIFO_CHUNK];
-                    let n = left.min(FIFO_CHUNK);
-                    bus.write_read(APDS, &[REG_GFIFO], &mut chunk[..n])?;
-                    let (datasets, _) = chunk[..n].as_chunks::<4>();
-                    self.hand.datasets.extend_from_slice(datasets);
-                    left -= n;
-                }
+        if self.hand.since.is_none() {
+            if !gmode && level == 0 {
+                return Ok(events);
             }
+            self.hand.since = Some(now);
+        }
+        let elapsed = now.saturating_sub(self.hand.since.unwrap_or(now));
+        if level > 0 && !self.hand.near_sent {
+            let mut chunk = [0u8; FIFO_CHUNK];
+            let n = (level * 4).min(FIFO_CHUNK);
+            bus.write_read(APDS, &[REG_GFIFO], &mut chunk[..n])?;
+            if elapsed < GESTURE_WINDOW {
+                let (datasets, _) = chunk[..n].as_chunks::<4>();
+                self.hand.datasets.extend_from_slice(datasets);
+            }
+        }
+        if gmode {
             if !self.hand.near_sent && elapsed >= NEAR_AFTER {
                 self.hand.near_sent = true;
                 report(Input::Proximity, InputKind::Near);
             }
             return Ok(events);
         }
-        if self.hand.since.is_none() {
+        if level > 0 && !self.hand.near_sent {
+            // Datasets were read just now; the end comes with the look that
+            // finds the FIFO empty.
             return Ok(events);
         }
         if self.hand.near_sent {
@@ -1815,13 +1826,86 @@ mod tests {
             apds.hand_over();
         }
         bus.log.clear();
-        poll_after(&mut module, &mut bus, &clock, 100)?;
-        poll_after(&mut module, &mut bus, &clock, 100)?;
+        // The first poll is an idle engine's turn off, then one chunk a poll.
+        for _ in 0..4 {
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+        }
         assert_eq!(
             apds_reads(&bus, 0xFC),
             vec![60, 60, 8],
             "32 datasets of 4 bytes"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_full_fifo_is_read_one_chunk_a_poll() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        // The next poll is an idle engine's turn off.
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        let mut per_poll = Vec::new();
+        for _ in 0..4 {
+            bus.log.clear();
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+            per_poll.push(apds_reads(&bus, 0xFC));
+        }
+        assert_eq!(
+            per_poll,
+            vec![vec![60], vec![60], vec![8], vec![]],
+            "one read of the FIFO in a poll, the rest in the next"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_swipe_that_ended_between_two_reads_is_still_reported() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        // Over before the next look: GMODE is 0 again, the datasets wait.
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.swipe(L, R);
+            apds.hand_away();
+        }
+        let mut events = Vec::new();
+        for _ in 0..4 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        assert_eq!(events, vec![(Input::Gesture, oriented(InputKind::Right))]);
+        assert_eq!(apds_register(&sim, 0xAE), 0, "the FIFO is empty");
+        Ok(())
+    }
+
+    #[test]
+    fn the_end_of_a_swipe_is_read_before_it_is_judged() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        // The first half of a move from the left to the right, seen while
+        // the hand is there ...
+        if let Ok(mut apds) = sim.apds.lock() {
+            for _ in 0..3 {
+                apds.push_dataset([100, 100, 200, 40]);
+            }
+        }
+        let mut events = Vec::new();
+        for _ in 0..3 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        // ... and its end, which comes just before GMODE falls.
+        if let Ok(mut apds) = sim.apds.lock() {
+            for _ in 0..3 {
+                apds.push_dataset([100, 100, 40, 200]);
+            }
+            apds.hand_away();
+        }
+        for _ in 0..3 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        assert_eq!(events, vec![(Input::Gesture, oriented(InputKind::Right))]);
         Ok(())
     }
 
@@ -1873,6 +1957,8 @@ mod tests {
             apds.push_dataset([100; 4]);
             apds.hand_away();
         }
+        // The first poll reads them, the next sees the FIFO empty.
+        poll_after(&mut module, &mut bus, &clock, 100)?;
         poll_after(&mut module, &mut bus, &clock, 100)?;
         assert!(apds_writes(&sim).contains(&(0xAB, vec![0x04])));
         assert_eq!(apds_register(&sim, 0xAE), 0, "GFLVL");

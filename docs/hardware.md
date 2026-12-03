@@ -546,29 +546,33 @@ lost power) the configuration is written again.
 
 The engine runs a gesture on its own whenever a hand is near. The app reads
 GCONF4 and the two registers after it (GFLVL, GSTATUS) with one five-byte
-read from `0xAB`, in the same poll as the buttons: every poll while a hand is
-over the sensor, every second poll otherwise. GMODE rising starts a stay; for
-two seconds the FIFO (datasets of U, D, L, R, up to 32) is read in chunks of
-at most 60 bytes. When GMODE has been set for a second, the hand is **near**
-and the FIFO is left alone; when it falls, **far** follows. Otherwise the
-gesture is judged when GMODE falls: from the first and the last dataset with
-all four channels over 30, the balance of each pair, `(U - D) * 100 / (U + D)`
-and `(L - R) * 100 / (L + R)`, is compared; the axis that changed more, by
-more than 20, gives the direction (a hand crossing from the D side to the U
-side is up, from the L side to the R side is right). Then the FIFO is cleared
-with GCONF4 = `0x04`. GMODE is never written back: writing 1 to it forces the
-engine into a gesture. Which direction the module calls up depends on how the
-chip sits on it; the constant `GESTURE_ORIENTATION` in `lcd.rs` (quarter turns,
-now 0) is to be set when tried on hardware, and nothing about the
-gestures has been tried there yet.
+read from `0xAB`, in the same poll as the buttons: every poll once a hand is
+about, every second poll otherwise. A stay starts when GMODE is set or the
+FIFO holds datasets, so a swipe that began and ended between two looks is
+found too. While datasets wait, one chunk of them (at most 60 bytes, 15 of
+the four-byte datasets U, D, L, R; the FIFO holds 32) is read per poll,
+whatever GMODE says, so a full FIFO takes three polls and no poll gets long.
+The datasets of the first two seconds of a stay are kept, later ones are read
+and thrown away. When GMODE has been set for a second, the hand is **near**
+and the FIFO is left alone; when GMODE falls, **far** follows. Otherwise the
+stay ends when GMODE is clear and a look finds the FIFO empty (the end of a
+movement is thus read before it is judged), and the gesture is judged: from
+the first and the last dataset with all four channels over 30, the balance of
+each pair, `(U - D) * 100 / (U + D)` and `(L - R) * 100 / (L + R)`, is
+compared; the axis that changed more, by more than 20, gives the direction (a
+hand crossing from the D side to the U side is up, from the L side to the R
+side is right). Then the FIFO is cleared with GCONF4 = `0x04`. GMODE is never
+written back: writing 1 to it forces the engine into a gesture. Which
+direction the module calls up depends on how the chip sits on it; the constant
+`GESTURE_ORIENTATION` in `lcd.rs` (quarter turns, now 0) is to be set when
+tried on hardware, and nothing about the gestures has been tried there yet.
 
 The gestures cost bus time: a five-byte register read (the transfer times of
 the FT260 driver suggest about 33 ms, not measured) in every second poll, and
-while a hand is over the sensor one in every poll plus the FIFO reads. A poll
-that has to wait for a measurement can delay a relay command by up to about
-90 ms. While a hand is over the sensor the light sensor shows no value. A
-swipe shorter than the interval between two reads of an idle engine, or one
-that ends between a read and the next, can be missed.
+once a hand is about one in every poll plus at most one FIFO read. A poll that
+has to wait for a measurement can delay a relay command by up to about 90 ms.
+While a hand is over the sensor the light sensor shows no value. A movement
+shorter than one dataset (about 30 ms) is not seen by the sensor at all.
 
 ## Diagnostics CLI
 
