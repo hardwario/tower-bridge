@@ -162,6 +162,26 @@ export const sk: Messages = {
     failed: "Prepnutie zlyhalo: {error}",
     gone: "Relay Module neodpovedá.",
   },
+  lcd: {
+    title: "Tlačidlá a LED",
+    color: "Farba",
+    colors: {
+      off: "Vypnuté",
+      red: "Červená",
+      green: "Zelená",
+      blue: "Modrá",
+      yellow: "Žltá",
+      cyan: "Azúrová",
+      magenta: "Purpurová",
+      white: "Biela",
+    },
+    blink: "Blikať",
+    alertSignal: "LED signalizuje aktívne upozornenie.",
+    displayNote:
+      "Displej potrebuje Core Module: Bridge Module ho nevie ovládať.",
+    failed: "Nastavenie LED zlyhalo: {error}",
+    gone: "LCD Module neodpovedá.",
+  },
   data: {
     title: "Dáta",
     range: "Časový rozsah",
@@ -311,6 +331,11 @@ export const sk: Messages = {
       token: "Prístupový token",
       tokenHint: "Posiela sa ako „Authorization: Bearer …“. Vyžaduje sa pre prístup zo siete.",
       newToken: "Nový",
+    },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signalizovať upozornenia LED",
+      ledAlertHint: "Bliká načerveno, kým je upozornenie aktívne.",
     },
     data: "Dáta",
     keepHistory: "Uchovávať históriu",

@@ -452,7 +452,21 @@ DISP_ON low (a memory LCD needs its VCOM refreshed continuously, which only a
 Core Module can do), the backlight off and DISP_CS high.
 
 The six RGB LEDs share three colour lines, so they all show the same colour:
-seven colours and off, with no brightness. Blinking is timed by the app.
+seven colours and off, with no brightness. The app writes the colour with the
+output register `0xF1` with the colour's lines cleared (red `0xD1`, green
+`0xE1`, blue `0xB1`, yellow `0xC1`, cyan `0xA1`, magenta `0x91`, white
+`0x81`).
+
+Blinking is timed by the app: 500 ms lit and 500 ms dark, switched by the
+poll that falls on its time, so a blink starts lit. During a measurement a
+poll waits for room in the cycle, so a phase can come a few hundred
+milliseconds late. An active alert (with *Signal alerts with the LED* on)
+makes the LED blink red over the colour that was set, which shows again when
+the last alert is gone. The wanted colour is kept by the app, so it comes back
+after a rescan, an unplugged and replugged module or a reset expander. The LED
+is switched off as the program ends (also on SIGTERM); a program killed hard
+leaves the expander as it was, so the LED keeps shining until the next start
+sets the module up.
 
 The expander's interrupt output is not connected to the Bridge Module, so the
 buttons are polled: the input register is read about ten times a second. The

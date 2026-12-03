@@ -160,6 +160,26 @@ export const de: Messages = {
     failed: "Schalten fehlgeschlagen: {error}",
     gone: "Das Relay Module antwortet nicht.",
   },
+  lcd: {
+    title: "Tasten und LED",
+    color: "Farbe",
+    colors: {
+      off: "Aus",
+      red: "Rot",
+      green: "Grün",
+      blue: "Blau",
+      yellow: "Gelb",
+      cyan: "Cyan",
+      magenta: "Magenta",
+      white: "Weiß",
+    },
+    blink: "Blinken",
+    alertSignal: "Die LED meldet einen aktiven Alarm.",
+    displayNote:
+      "Das Display braucht ein Core Module: Das Bridge Module kann es nicht ansteuern.",
+    failed: "LED setzen fehlgeschlagen: {error}",
+    gone: "Das LCD Module antwortet nicht.",
+  },
   data: {
     title: "Daten",
     range: "Zeitraum",
@@ -306,6 +326,11 @@ export const de: Messages = {
       token: "Zugriffstoken",
       tokenHint: "Wird als „Authorization: Bearer …“ gesendet. Für Netzwerkzugriff erforderlich.",
       newToken: "Neu",
+    },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Alarme mit der LED anzeigen",
+      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv ist.",
     },
     data: "Daten",
     keepHistory: "Verlauf aufbewahren",

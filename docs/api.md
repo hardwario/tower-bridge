@@ -80,6 +80,7 @@ device at one address (a Lux Meter Tag next to a Climate Module, both at
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/lcd` | LCD Module: `{"channel": 0, "address": 60, "led": {"color": "off", "blink": false}, "alert_signal": false, "gestures": false}`; `led` is the LED as set (`color` is `off`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta` or `white`), `alert_signal` says that it blinks red for an alert instead, `gestures` whether gestures and proximity are read; 404 without an LCD Module |
+| PUT | `/api/v1/lcd/led` | `{"color": "red", "blink": true}`: set the colour and the blinking of the LCD Module's LED; at least one of the two, and a field that is not given stays as it is. Returns the module as `GET /api/v1/lcd` does; 400 for nothing to change, an unknown colour or an unknown field, 404 `no_lcd` without an LCD Module. While an alert is active (and `lcd.led_alert` is on) the LED blinks red, `alert_signal` says so, and the colour set here shows again afterwards *(changes)* |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; 409 `not_formatted` when the tag is not NDEF formatted (format it with a phone app, for example NXP TagWriter) *(changes)* |
 | GET | `/metrics` | Prometheus text format |
@@ -158,6 +159,7 @@ The tools use friendly units (°C, %, lx, **hPa**, ppm, ppb):
 | `identify_device` | Blink the bridge LED *(only with "Allow changes")* |
 | `set_relay` | Switch the Relay Module: `state` `true` or `false` *(only with "Allow changes")* |
 | `pulse_relay` | Pulse the relay, optional `state` and `duration_ms` *(only with "Allow changes")* |
+| `set_led` | Set the LCD Module's LED: `color` (`off`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta`, `white`) and/or `blink` *(only with "Allow changes")* |
 
 Supported protocol versions:
 - `2026-07-28`: stateless; per-request `_meta`, `server/discover`, Streamable HTTP header validation.

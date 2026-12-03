@@ -66,6 +66,7 @@ tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli lcd                  # the LCD Module: its LED and alert signal
+tower-bridge-cli lcd led red --blink  # the LED blinks red (colours: off, red, green, blue, yellow, cyan, magenta, white)
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
@@ -76,6 +77,10 @@ tower-bridge-cli config get api.token # the REST and MCP token (secrets show onl
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
 ```
 
+When `lcd led` runs the service itself (no app or `run` holds the bridge), the
+LED goes dark as the command ends, so it keeps running with the LED lit until
+Ctrl+C, or until the module or the bridge is gone, which ends it with exit code 4. Through a running instance it returns at once and the LED stays as set.
+
 `--help` after any command lists its options. `--simulate` uses a simulated
 bridge with every module; its data is kept apart from the real data (in
 `simulated/` inside the data folder).
@@ -85,34 +90,34 @@ bridge with every module; its data is kept apart from the real data (in
 With the simulated bridge (`tower-bridge-cli --simulate`), 100 by 30 characters:
 
 ```text
- TOWER Bridge  ● connected over USB   interval 20 s   via this process
+ TOWER Bridge  ● connected over USB   interval 20 s   via this process                              
 ┌ Values ──────────────────────────────┐┌ Temperature (°C) · last hour ────────────────────────────┐
-│I²C 0  CO2 Module, Climate Module R2  ││22.6  │┌─────┐                                            │
-│       VOC-LP Tag                     ││      ││I²C 0│⢄⣀⣀⣀⣀⡀                                      │
-│▸Temperature      21.1 °C  █▇█▇▅▅▄▄▃▁ ││      ││I²C 1│     ⠈⠉⠉⠉⠉⠒⠑⠒⠒⠒⠤⠤⠤⠤⣀⣀⣀⣀⡀                    │
-│ Humidity          47.8 %  ▇▄█▅▄▇▄▄▁▂ ││      │└─────┘                      ⠈⠈⠉⠉⠉⠒⠒⠢⠤⠤⠤⠤⣀⣀⣀⡀      │
-│ Illuminance        26 lx  ▅▁▅▄▂▃█▄▇▆ ││      │                                            ⠈⠉⠉⠉⠒⠒⠒│
-│ Pressure       998.2 hPa  ▄▆▇█▅▅▄▁▃▅ ││      │                                                   │
-│ CO₂                    …             ││      │                                                   │
-│ VOC                    …             ││20.2  │                                                   │
-│I²C 1  Barometer Tag, Humidity Tag    ││      │                                                   │
-│       Lux Meter Tag                  ││      │                                                   │
-│ Temperature      18.2 °C  ████▇▆▃▂▁▁ ││      │⢀⣀⣀⣀⢀⣀⣀⣀⡀⣀⡀⡀⡀⣀                                     │
-│ Humidity          57.5 %  ▆▃██▆█▇▂▅▁ ││      │    ⠁⠈  ⠈ ⠈⠉⠈ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠉⠒⠒⠒⠒⠒⠒⠴⠤⠤⠤⠤⢄⢄⣀⣀⡀⣀⡀       │
-│ Illuminance        41 lx  ▂▄▁▅▃▇▁█▃█ ││      │                                         ⠈ ⠈⠉⠉⠉⠑⠒⠒⠒│
-│ Pressure       998.5 hPa  ▆█▇▃▆▁▁▆▃▁ ││17.7  │                                                   │
-│                                      ││      └───────────────────────────────────────────────────│
-│                                      ││-60 min                      -30 min                   now│
+│I²C 0  CO2 Module, Climate Module R2  ││24.3  │┌─────┐                                            │
+│       Humidity Tag, Temperature Tag  ││      ││I²C 0│⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⡤⣀⣠⡠⣀⣀⣀⣀⣀⣀⣀                      │
+│       VOC-LP Tag                     ││      ││I²C 1│                      ⠉⠉⠉⠉⠉⠑⠒⠒⠒⠒⠒⠢⠤⠤⠤⠤⢄⣀⣀⣀⣀⡀│
+│▸Temperature      23.3 °C  ██▇▇▅▄▃▄▁▁ ││      │└─────┘                                           ⠉│
+│   Temperature Tag     24.7 °C        ││      │                                                   │
+│   Humidity Tag     24.7 °C           ││      │                                                   │
+│ Humidity          45.5 %  █▇▄▃▁█▄▃▂▅ ││      │                                                   │
+│   Humidity Tag      41.0 %           ││21.9  │                                                   │
+│ Illuminance       448 lx  █▇▆▆▅▅▃▅▂▁ ││      │                                                   │
+│ Pressure       993.4 hPa  ▆▁▇▃▄▆▃▂▃█ ││      │                                                   │
+│ CO₂              851 ppm             ││      │                                                   │
+│ VOC              100 ppb  ▄          ││      │            ⡀⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣠⡠⢄⣀⡠⡠⡠⠤⠤⣀⠤⢄⢄⠤⠤⢄⡠⡠⢄⣄⣀⣀⣀⣀⣀⣀⣀⣀│
+│I²C 1  Barometer Tag, Humidity Tag    ││      │⠒⠒⠊⠒⠑⠒⠉⠉⠉⠉⠉⠉⠈⠁                                     │
+│       Lux Meter Tag                  ││19.6  │                                                   │
+│ Temperature      20.2 °C  ▄█▃▄▃▃▁▁▂▅ ││      └───────────────────────────────────────────────────│
+│ Humidity          55.0 %  ▅▄▁▄▂▃▆▄▄█ ││-60 min                      -30 min                   now│
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-┌ Relay ────────────────────────┐┌ GPS ───────────────────────────┐┌ NFC ──────────────────────────┐
-│● TRUE                         ││50.77118, 15.05632              ││No URL                         │
-│t TRUE  f FALSE  p pulse       ││±2 m, 9 satellites              ││n write a URL                  │
-└───────────────────────────────┘└────────────────────────────────┘└───────────────────────────────┘
+┌ Relay ───────────┐┌ LCD ─────────────┐┌ GPS ─────────────┐┌ NFC ─────────────────────────────────┐
+│● TRUE            ││● off             ││50.77118, 15.05632││No URL                                │
+│t TRUE  f FALSE  p││buttons and LED   ││±2 m, 9 satellites││n write a URL                         │
+└──────────────────┘└──────────────────┘└──────────────────┘└──────────────────────────────────────┘
 ┌ Log ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│21:04:09  INFO bridge connected over USB                                                          │
-│21:04:13  INFO GPS receiver on channel 1 ready                                                    │
-│21:04:17  INFO relay switched true                                                                │
-│21:04:18  INFO TOWER GPS Module found on I2C channel 1                                            │
+│15:16:51  INFO bridge connected over USB                                                          │
+│15:16:55  INFO GPS receiver on channel 1 ready                                                    │
+│15:16:55  INFO TOWER GPS Module found on I2C channel 1                                            │
+│15:16:56  INFO relay switched true                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓  value  1 2 3  span  t f p  relay  i  identify  r  rescan  n  NFC  q  quit
 ```
@@ -281,7 +286,7 @@ Unix milliseconds.
 | 2 | Usage: an unknown command or option, an invalid value, or no terminal for the dashboard |
 | 3 | Busy: another instance or program holds the bridge, or a setting cannot change while the service runs |
 | 4 | Not found: no bridge, or not the module the command needs, or no history yet |
-| 130 | Stopped with Ctrl+C before it was done; the bridge was released cleanly (`run`, `watch` and the dashboard end with 0, since Ctrl+C is how they end) |
+| 130 | Stopped with Ctrl+C before it was done; the bridge was released cleanly (`run`, `watch`, `lcd led` and the dashboard end with 0, since Ctrl+C is how they end) |
 
 Errors go to stderr as `error: ...`, often with a `hint: ...` line that says
 the way out.

@@ -61,6 +61,17 @@ pub fn document(info: &ApiInfo) -> Value {
                         "blink": { "type": "boolean", "description": "Blinks with a period of one second." }
                     }
                 },
+                "LedChange": {
+                    "type": "object",
+                    "description": "At least one field; a field that is not given stays as it is.",
+                    "minProperties": 1,
+                    "additionalProperties": false,
+                    "properties": {
+                        "color": { "type": "string",
+                            "enum": ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"] },
+                        "blink": { "type": "boolean" }
+                    }
+                },
                 "Lcd": {
                     "type": "object",
                     "description": "TOWER LCD Module: two buttons, an RGB LED and a light sensor reached through the Bridge Module; its display is not.",
@@ -213,6 +224,14 @@ pub fn document(info: &ApiInfo) -> Value {
                         "404": { "description": "No Relay Module connected", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
+            "/api/v1/lcd/led": { "put": {
+                "summary": "Set the colour and the blinking of the LCD Module's LED",
+                "description": format!("{control} While an alert is active the LED blinks red and shows this setting again afterwards, unless *Signal alerts with the LED* is off in the settings (lcd.led_alert)."),
+                "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LedChange" } } } },
+                "responses": guarded(json!({ "200": { "description": "The module's new state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Lcd" } } } },
+                    "400": { "description": "Nothing to change, or an invalid colour or blink", "content": error["content"].clone() },
+                    "404": { "description": "No LCD Module connected (code no_lcd)", "content": error["content"].clone() },
+                    "503": unavailable.clone() })) } },
             "/api/v1/relay/pulse": { "post": {
                 "summary": "Switch the relay to a state for a while, then back",
                 "description": format!("{control} Without a state the relay switches to the opposite of its current one \

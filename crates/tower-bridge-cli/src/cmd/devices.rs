@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use tower_bridge_core::lcd::{LcdInfo, LedChange, LedColor};
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
@@ -10,7 +11,7 @@ use tower_bridge_core::relay::RelayInfo;
 use super::status::{gps_summary, relay_text, session};
 use super::{Out, line};
 use crate::access::{Access, Ctx, device_failure};
-use crate::cli::{NfcAction, RelayAction, RelayState};
+use crate::cli::{LcdAction, NfcAction, RelayAction, RelayState};
 use crate::{exit, output};
 
 fn print_relay(out: Out, r: &RelayInfo) -> Result<()> {
@@ -137,24 +138,79 @@ pub fn gps(ctx: &Ctx, out: Out) -> Result<()> {
     Ok(())
 }
 
-pub fn lcd(ctx: &Ctx, out: Out) -> Result<()> {
-    let (access, snap) = session(ctx)?;
-    access.close();
-    if let Some(f) = device_failure(&snap.device) {
-        return Err(f);
-    }
-    let Some(l) = snap.lcd else {
-        return Err(crate::failure(
-            exit::NOT_FOUND,
-            "no TOWER LCD Module is connected",
-            None,
-        ));
-    };
+fn print_lcd(out: Out, l: &LcdInfo) -> Result<()> {
     if out.json {
-        return output::json(&l);
+        return output::json(l);
     }
-    println!("TOWER LCD Module {}", output::lcd_summary(&l));
+    println!("TOWER LCD Module {}", output::lcd_summary(l));
     Ok(())
+}
+
+pub fn lcd(ctx: &Ctx, out: Out, action: Option<LcdAction>) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    let result = (|| {
+        if let Some(f) = device_failure(&snap.device) {
+            return Err(f);
+        }
+        let Some(l) = snap.lcd else {
+            return Err(crate::failure(
+                exit::NOT_FOUND,
+                "no TOWER LCD Module is connected",
+                None,
+            ));
+        };
+        let Some(LcdAction::Led { led_color, blink }) = action else {
+            return print_lcd(out, &l);
+        };
+        let info = access.set_led(LedChange {
+            color: Some(led_color.color()),
+            blink: Some(blink),
+        })?;
+        print_lcd(out, &info)?;
+        // The service here switches the LED off when it ends: it must run
+        // for the LED to shine. A running instance keeps it lit.
+        if matches!(access, Access::Local(_)) && info.led.color != LedColor::Off {
+            eprintln!("hint: the LED goes dark when this command ends; Ctrl+C ends it");
+            // Also over when the module or the bridge is gone: nothing is
+            // left to shine, and waiting on would only look like it works.
+            hold_until_stopped(&crate::stop::receiver(), HOLD_CHECK, || {
+                let snap = access.snapshot()?;
+                if let Some(f) = device_failure(&snap.device) {
+                    return Err(f);
+                }
+                if snap.lcd.is_none() {
+                    return Err(crate::failure(
+                        exit::NOT_FOUND,
+                        "the TOWER LCD Module is gone",
+                        None,
+                    ));
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    })();
+    access.close();
+    result
+}
+
+/// How often `lcd led` looks whether the module is still there.
+const HOLD_CHECK: Duration = Duration::from_millis(500);
+
+/// Wait for a stop (Ctrl+C), which ends normally, and look every `every`
+/// whether things are as they should be: an error from `still_there` ends
+/// the wait with it.
+fn hold_until_stopped(
+    stop: &crossbeam_channel::Receiver<()>,
+    every: Duration,
+    mut still_there: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    loop {
+        match stop.recv_timeout(every) {
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => still_there()?,
+            Ok(()) | Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
 }
 
 fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {
@@ -226,4 +282,33 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
         eprintln!("Written; phones open it when they touch the tag.");
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn holding_ends_normally_when_a_stop_is_asked_for() {
+        let (stop, rx) = crossbeam_channel::bounded(1);
+        let _ = stop.send(());
+        let result = hold_until_stopped(&rx, Duration::from_millis(10), || Ok(()));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn holding_ends_with_the_error_when_the_module_is_gone() {
+        let (_stop, rx) = crossbeam_channel::bounded::<()>(1);
+        let mut checks = 0;
+        let result = hold_until_stopped(&rx, Duration::from_millis(10), || {
+            checks += 1;
+            if checks < 3 {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!("gone"))
+            }
+        });
+        assert_eq!(checks, 3, "checked until it failed");
+        assert!(result.is_err_and(|e| e.to_string() == "gone"));
+    }
 }

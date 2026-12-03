@@ -243,6 +243,13 @@ impl ApiBackend for Backend {
             .unwrap_or_default()
     }
 
+    fn set_led(
+        &self,
+        change: tower_bridge_core::lcd::LedChange,
+    ) -> Result<tower_bridge_core::lcd::LcdInfo, ApiError> {
+        self.state()?.set_led(change).map_err(api_error)
+    }
+
     fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {
         self.state()?.set_relay(state).map_err(api_error)
     }

@@ -41,6 +41,8 @@ const INPUT_PINS: u8 = 0x0A;
 
 /// Time between two polls of the buttons, counted from the end of the last.
 pub const POLL: Duration = Duration::from_millis(100);
+/// How long a blinking LED stays lit, and how long dark.
+const BLINK_HALF: Duration = Duration::from_millis(500);
 /// Polls in a row that fail before the module counts as gone.
 const LOST_AFTER: u8 = 3;
 /// Disagreeing reads of the output pins in a row that mean a reset expander.
@@ -124,8 +126,19 @@ pub struct LedState {
     pub blink: bool,
 }
 
+impl LedState {
+    /// The state after `change`; a field the change does not name stays.
+    pub fn with(self, change: LedChange) -> Self {
+        Self {
+            color: change.color.unwrap_or(self.color),
+            blink: change.blink.unwrap_or(self.blink),
+        }
+    }
+}
+
 /// A change of the LED; a field that is not named stays as it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LedChange {
     pub color: Option<LedColor>,
     pub blink: Option<bool>,
@@ -206,6 +219,11 @@ pub struct LcdModule {
     wanted: LcdWanted,
     /// What was last written to the output register.
     out: u8,
+    /// The lit half of a blink; a blink starts lit.
+    lit: bool,
+    /// When a blinking LED changes its half; unset until the first poll
+    /// after a change, which has the clock.
+    half_ends: Option<Duration>,
     next_poll: Duration,
     failed_polls: u8,
     disagreeing_reads: u8,
@@ -240,6 +258,8 @@ impl LcdModule {
                 channel,
                 wanted: *wanted,
                 out: OUT_IDLE,
+                lit: true,
+                half_ends: None,
                 next_poll: Duration::ZERO,
                 failed_polls: 0,
                 disagreeing_reads: 0,
@@ -277,13 +297,90 @@ impl LcdModule {
         self.failed_polls >= LOST_AFTER
     }
 
+    /// The LED blinks, by the user's wish or because an alert is signalled.
+    fn blinking(&self) -> bool {
+        self.wanted.alert_signal || self.wanted.led.blink
+    }
+
+    /// The output register as it should be now: an alert signal shows red
+    /// over the manual colour, and a blinking LED is dark in its dark half.
+    fn wanted_output(&self) -> u8 {
+        let color = if self.wanted.alert_signal {
+            LedColor::Red
+        } else {
+            self.wanted.led.color
+        };
+        if self.blinking() && !self.lit {
+            OUT_IDLE
+        } else {
+            OUT_IDLE & !color.mask()
+        }
+    }
+
     /// Outputs first, so that no pin changes level when it becomes an
     /// output, then the direction register. Also after a power loss of the
     /// module (the registers are back at their defaults).
     fn init(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
-        self.out = OUT_IDLE;
+        self.out = self.wanted_output();
         bus.write(EXPANDER, &[REG_OUTPUT, self.out])?;
         bus.write(EXPANDER, &[REG_CONFIG, CONFIG])
+    }
+
+    /// Write the output register when it is not what it should be. `out`
+    /// follows only a write that went through, so a refused one is tried
+    /// again at the next poll.
+    fn write_output(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        let out = self.wanted_output();
+        if out == self.out {
+            return Ok(());
+        }
+        bus.write(EXPANDER, &[REG_OUTPUT, out])?;
+        self.out = out;
+        Ok(())
+    }
+
+    /// A blink starts in its lit half, whatever the half was.
+    fn restart_blink(&mut self) {
+        self.lit = true;
+        self.half_ends = None;
+    }
+
+    /// Change the colour or the blinking. The change is kept even when the
+    /// write fails: the next poll writes it again.
+    pub fn set_led(&mut self, bus: &mut dyn I2cBus, change: LedChange) -> Result<(), BusError> {
+        self.wanted.led = self.wanted.led.with(change);
+        self.restart_blink();
+        select_channel(bus, self.channel)?;
+        self.write_output(bus)
+    }
+
+    /// Blink red while an alert is signalled, over whatever the user set.
+    pub fn set_alert_signal(&mut self, bus: &mut dyn I2cBus, on: bool) -> Result<(), BusError> {
+        // Nothing changes when the signal is as it was: no restart of a
+        // running blink, and the bus is left alone.
+        if self.wanted.alert_signal == on {
+            return Ok(());
+        }
+        self.wanted.alert_signal = on;
+        self.restart_blink();
+        select_channel(bus, self.channel)?;
+        self.write_output(bus)
+    }
+
+    /// Move a blinking LED on to its next half when its time has come.
+    fn blink(&mut self, now: Duration) {
+        if !self.blinking() {
+            return;
+        }
+        let Some(ends) = self.half_ends else {
+            self.half_ends = Some(now + BLINK_HALF);
+            return;
+        };
+        if now >= ends {
+            self.lit = !self.lit;
+            let next = ends + BLINK_HALF;
+            self.half_ends = Some(if next > now { next } else { now + BLINK_HALF });
+        }
     }
 
     /// Read the buttons. The next poll is due [`POLL`] after this one ends,
@@ -294,9 +391,29 @@ impl LcdModule {
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
     ) -> Result<Vec<InputEvent>, BusError> {
-        let result = self.read_inputs(bus);
+        let result = self.read_inputs(bus).and_then(|()| {
+            self.blink(clock.now());
+            self.show(bus)
+        });
         self.next_poll = clock.now() + POLL;
         result.map(|()| Vec::new())
+    }
+
+    /// Write a change of the blink's half, on the channel the read of the
+    /// same poll selected. A refusal counts as a failed poll like a failed
+    /// read; only a transport failure is the bridge's.
+    fn show(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        if self.failed_polls > 0 || self.wanted_output() == self.out {
+            return Ok(());
+        }
+        match self.write_output(bus) {
+            Err(e) if e.is_fatal() => Err(e),
+            Err(_) => {
+                self.fail();
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
     }
 
     fn read_inputs(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
@@ -603,6 +720,194 @@ mod tests {
         bus.write(EXPANDER, &[REG_OUTPUT, 0xD1])?;
         module.stop(&mut bus)?;
         assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xF1));
+        Ok(())
+    }
+
+    fn output(sim: &LcdSim) -> Option<u8> {
+        sim.expander.lock().map(|p| p.output()).ok()
+    }
+
+    fn change(color: Option<LedColor>, blink: Option<bool>) -> LedChange {
+        LedChange { color, blink }
+    }
+
+    #[test]
+    fn setting_a_colour_writes_its_output() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        for colour in LedColor::ALL {
+            module.set_led(&mut bus, change(Some(colour), None))?;
+            assert_eq!(output(&sim), Some(OUT_IDLE & !colour.mask()), "{colour:?}");
+        }
+        assert_eq!(module.info().led.color, LedColor::White);
+        Ok(())
+    }
+
+    #[test]
+    fn blinking_toggles_every_500_ms() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Red), Some(true)))?;
+        assert_eq!(output(&sim), Some(0xD1), "a blink starts lit");
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(400));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xD1), "still lit before 500 ms");
+        clock.sleep(Duration::from_millis(100));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "dark after 500 ms");
+        clock.sleep(Duration::from_millis(500));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xD1), "lit again after 1 s");
+        // A steady colour is never toggled.
+        module.set_led(&mut bus, change(None, Some(false)))?;
+        clock.sleep(Duration::from_secs(5));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xD1));
+        Ok(())
+    }
+
+    #[test]
+    fn a_poll_that_switches_the_blink_selects_the_channel_once() -> Result<(), BusError> {
+        use crate::climate::SWITCH_ADDR;
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Red), Some(true)))?;
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(500));
+        bus.log.clear();
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "the poll switched the half");
+        let selects = bus
+            .log
+            .iter()
+            .filter(|t| matches!(t, Transaction::Write(a, _) if *a == SWITCH_ADDR))
+            .count();
+        assert_eq!(selects, 1, "{:?}", bus.log);
+        Ok(())
+    }
+
+    #[test]
+    fn the_alert_signal_blinks_red_over_the_manual_colour() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Green), None))?;
+        module.set_alert_signal(&mut bus, true)?;
+        assert_eq!(output(&sim), Some(0xD1), "red, not green");
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(500));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "blinking");
+        let info = module.info();
+        assert_eq!(info.led.color, LedColor::Green, "the manual state is kept");
+        assert!(info.alert_signal);
+        Ok(())
+    }
+
+    #[test]
+    fn repeating_the_signal_leaves_the_blink_alone() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_alert_signal(&mut bus, true)?;
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(500));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "in the dark half");
+        // The same signal again, as often as the hub says it: no restart of
+        // the blink to its lit half, and nothing on the bus.
+        let transactions = bus.log.len();
+        for _ in 0..3 {
+            module.set_alert_signal(&mut bus, true)?;
+        }
+        assert_eq!(bus.log.len(), transactions);
+        assert_eq!(output(&sim), Some(0xF1));
+        clock.sleep(Duration::from_millis(400));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "the half runs its time out");
+        clock.sleep(Duration::from_millis(100));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xD1));
+        Ok(())
+    }
+
+    #[test]
+    fn the_manual_colour_returns_after_the_signal() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Green), None))?;
+        module.set_alert_signal(&mut bus, true)?;
+        // A colour chosen during the signal shows when the signal ends.
+        module.set_led(&mut bus, change(Some(LedColor::Blue), None))?;
+        assert_eq!(output(&sim), Some(0xD1));
+        module.set_alert_signal(&mut bus, false)?;
+        assert_eq!(output(&sim), Some(OUT_IDLE & !LedColor::Blue.mask()));
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_secs(2));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xB1), "no blinking left over");
+        assert!(!module.info().alert_signal);
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_keeps_the_fields_it_does_not_name() -> Result<(), BusError> {
+        let (mut bus, _sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Red), Some(true)))?;
+        module.set_led(&mut bus, change(None, Some(false)))?;
+        assert_eq!(
+            module.info().led,
+            LedState {
+                color: LedColor::Red,
+                blink: false
+            }
+        );
+        module.set_led(&mut bus, change(Some(LedColor::Cyan), None))?;
+        assert_eq!(
+            module.info().led,
+            LedState {
+                color: LedColor::Cyan,
+                blink: false
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_reset_expander_gets_its_colour_back() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Red), None))?;
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.power_cycle();
+        }
+        module.poll(&mut bus, &clock)?;
+        module.poll(&mut bus, &clock)?;
+        let Ok(pins) = sim.expander.lock() else {
+            panic!("pins poisoned");
+        };
+        assert_eq!((pins.output(), pins.config()), (0xD1, 0x0A));
+        Ok(())
+    }
+
+    #[test]
+    fn a_module_detected_with_a_wanted_colour_shows_it() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let wanted = LcdWanted {
+            led: LedState {
+                color: LedColor::Blue,
+                blink: false,
+            },
+            ..LcdWanted::default()
+        };
+        assert!(LcdModule::detect(&mut bus, &[0], &wanted)?.is_some());
+        assert_eq!(output(&sim), Some(0xB1));
         Ok(())
     }
 

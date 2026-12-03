@@ -9,6 +9,7 @@ import type {
   ExportResult,
   GpsInfo,
   LcdInfo,
+  LedColor,
   History,
   MqttState,
   NfcInfo,
@@ -38,6 +39,9 @@ export const api = {
   rescan: () => invoke<RescanOutcome>("rescan_device"),
   /** Switch the relay to true or false. */
   setRelay: (state: boolean) => invoke<RelayInfo>("set_relay", { state }),
+  /** Change the LCD Module's LED; a field left out stays as it is. */
+  setLed: (change: { color?: LedColor; blink?: boolean }) =>
+    invoke<LcdInfo>("set_led", { change: { color: change.color ?? null, blink: change.blink ?? null } }),
   /** Write a URL to the NFC Tag; resolves with what the tag holds afterwards. */
   writeNfcUrl: (url: string) => invoke<NfcInfo>("write_nfc_url", { url }),
   /** Open a position on OpenStreetMap in the system browser. */

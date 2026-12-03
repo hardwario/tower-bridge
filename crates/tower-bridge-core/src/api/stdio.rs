@@ -334,7 +334,7 @@ mod tests {
         assert!(
             out[0]["result"]["tools"]
                 .as_array()
-                .is_some_and(|t| t.len() == 8)
+                .is_some_and(|t| t.len() == 9)
         );
         assert_eq!(out[1]["result"]["isError"], true);
         assert!(

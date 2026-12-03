@@ -150,6 +150,11 @@ export interface RelaySettings {
   pulse_duration_ms: number;
 }
 
+export interface LcdSettings {
+  /** The LED blinks red while an alert is active. */
+  led_alert: boolean;
+}
+
 export interface ApiSettings {
   enabled: boolean;
   port: number;
@@ -182,6 +187,7 @@ export interface Settings {
   mqtt: MqttSettings;
   api: ApiSettings;
   relay: RelaySettings;
+  lcd: LcdSettings;
   charts: Record<Metric, ChartStyle>;
 }
 

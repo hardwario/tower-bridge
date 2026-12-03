@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crossbeam_channel::Receiver;
 use tower_bridge_core::acquisition::{AcqCommand, AcqError, Reply, RescanOutcome};
+use tower_bridge_core::lcd::{LcdInfo, LedChange};
 use tower_bridge_core::mqtt::{MqttCommand, warn_rarely};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -109,6 +110,14 @@ impl ServiceState {
                 duration,
                 reply: Some(r),
             },
+            Duration::from_secs(5),
+        )
+    }
+
+    /// Change the LCD Module's LED; returns the module's new state.
+    pub fn set_led(&self, change: LedChange) -> Result<LcdInfo, AcqError> {
+        self.request(
+            |r| AcqCommand::SetLed(change, Some(r)),
             Duration::from_secs(5),
         )
     }

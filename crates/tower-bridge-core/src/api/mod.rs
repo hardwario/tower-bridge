@@ -98,6 +98,11 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn lcd(&self) -> Option<crate::lcd::LcdInfo> {
         None
     }
+    /// Change the LCD Module's LED; returns the module's new state.
+    fn set_led(&self, change: crate::lcd::LedChange) -> Result<crate::lcd::LcdInfo, ApiError> {
+        let _ = change;
+        Err(ApiError::Unavailable("no LCD Module is connected".into()))
+    }
     /// The NFC Tag and its URL, when one is connected.
     fn nfc(&self) -> Option<crate::nfc::NfcInfo> {
         None
@@ -121,6 +126,17 @@ pub trait ApiBackend: Send + Sync + 'static {
         state: Option<bool>,
         duration: Option<Duration>,
     ) -> Result<RelayInfo, ApiError>;
+}
+
+/// The body of a change of the LED (`{"color"?, "blink"?}`, at least one
+/// field), as REST and MCP take it.
+pub fn parse_led_change(body: &serde_json::Value) -> Result<crate::lcd::LedChange, String> {
+    let change: crate::lcd::LedChange =
+        serde_json::from_value(body.clone()).map_err(|e| e.to_string())?;
+    if change == crate::lcd::LedChange::default() {
+        return Err("'color' or 'blink' is required".into());
+    }
+    Ok(change)
 }
 
 /// Parse a time parameter: Unix milliseconds or an RFC 3339 timestamp.
@@ -398,6 +414,17 @@ pub(crate) mod testing {
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })
+        }
+        fn set_led(&self, change: crate::lcd::LedChange) -> Result<crate::lcd::LcdInfo, ApiError> {
+            let mut lcd = self
+                .lcd
+                .lock()
+                .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            let info = lcd
+                .as_mut()
+                .ok_or_else(|| ApiError::Unavailable("LCD Module not found".into()))?;
+            info.led = info.led.with(change);
+            Ok(*info)
         }
         fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {
             self.update_relay(|r| {

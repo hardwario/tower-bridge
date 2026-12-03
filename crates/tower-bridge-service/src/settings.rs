@@ -324,6 +324,20 @@ impl Default for RelaySettings {
     }
 }
 
+/// LCD Module options.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct LcdSettings {
+    /// The LED blinks red while an alert is active.
+    pub led_alert: bool,
+}
+
+impl Default for LcdSettings {
+    fn default() -> Self {
+        Self { led_alert: true }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
 pub struct ApiSettings {
@@ -396,6 +410,7 @@ pub struct Settings {
     pub mqtt: MqttSettings,
     pub api: ApiSettings,
     pub relay: RelaySettings,
+    pub lcd: LcdSettings,
     pub charts: ChartStyles,
 }
 
@@ -422,6 +437,7 @@ impl Default for Settings {
             mqtt: MqttSettings::default(),
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
+            lcd: LcdSettings::default(),
             charts: ChartStyles::default(),
         }
     }
@@ -793,6 +809,16 @@ mod tests {
         assert!(s.mqtt.enabled);
         assert_eq!(s.mqtt.port, 1883);
         assert_eq!(s.retention_days, 90);
+        Ok(())
+    }
+
+    #[test]
+    fn a_settings_file_without_lcd_loads_with_led_alert_on() -> Result<(), serde_json::Error> {
+        let s: Settings = serde_json::from_str(r#"{"version": 6, "sample_interval_ms": 30000}"#)?;
+        assert!(s.lcd.led_alert);
+        let off: Settings = serde_json::from_str(r#"{"lcd": {"led_alert": false}}"#)?;
+        assert!(!off.lcd.led_alert);
+        assert_eq!(SETTINGS_VERSION, 6, "a new key needs no migration");
         Ok(())
     }
 

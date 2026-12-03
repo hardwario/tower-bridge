@@ -16,7 +16,7 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, ClimateR1, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
-use crate::lcd::{LcdInfo, LcdModule, LcdWanted};
+use crate::lcd::{LcdInfo, LcdModule, LcdWanted, LedChange};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
@@ -103,10 +103,20 @@ pub enum AcqCommand {
     /// Write a URL to the NFC Tag (between measurements); replies with what
     /// the tag holds afterwards.
     WriteNfcUrl(String, Option<Reply<NfcInfo>>),
+    /// Change the LCD Module's LED, also during a measurement; replies with
+    /// the module's new state.
+    SetLed(LedChange, Option<Reply<LcdInfo>>),
+    /// Blink red for an active alert, or stop; no reply. Kept also while no
+    /// module is there, for the one that is found later.
+    SetLedSignal(bool),
     Shutdown,
 }
 
 impl AcqCommand {
+    fn is_lcd(&self) -> bool {
+        matches!(self, AcqCommand::SetLed(..) | AcqCommand::SetLedSignal(_))
+    }
+
     fn is_relay(&self) -> bool {
         matches!(
             self,
@@ -788,10 +798,50 @@ impl Worker {
         (cmd, replaced)
     }
 
+    /// Change the LED of the LCD Module and report it. The wish is kept here
+    /// as well, for a module that is found again. A write the expander does
+    /// not take is no error to the caller: the change is kept and reported,
+    /// and the next poll writes it again. A failed transport is one.
+    fn set_led(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        lcd: &mut Option<LcdModule>,
+        change: LedChange,
+    ) -> Result<LcdInfo, AcqError> {
+        let Some(module) = lcd.as_mut() else {
+            return Err(AcqError::NoLcd);
+        };
+        self.lcd_wanted.led = self.lcd_wanted.led.with(change);
+        let result = module.set_led(bus, change);
+        let info = module.info();
+        self.emit_lcd(Some(info));
+        match result {
+            Err(e) if e.is_fatal() => Err(AcqError::Bus(e.to_string())),
+            Err(e) => {
+                warn!("LCD Module LED: {e}; it is written again at the next poll");
+                Ok(info)
+            }
+            Ok(()) => Ok(info),
+        }
+    }
+
+    /// Blink red for an active alert; kept without a module.
+    fn set_led_signal(&mut self, bus: &mut dyn I2cBus, lcd: &mut Option<LcdModule>, on: bool) {
+        self.lcd_wanted.alert_signal = on;
+        if let Some(module) = lcd.as_mut() {
+            if let Err(e) = module.set_alert_signal(bus, on) {
+                warn!("LCD Module signal: {e}");
+            }
+            let info = module.info();
+            self.emit_lcd(Some(info));
+        }
+    }
+
     fn immediate_command(
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
+        lcd: &mut Option<LcdModule>,
         cmd: AcqCommand,
     ) -> bool {
         let (cmd, replaced) = if cmd.is_relay() {
@@ -820,6 +870,19 @@ impl Worker {
                 answer(reply, result);
                 true
             }
+            AcqCommand::SetLed(change, reply) => {
+                let result = self.set_led(bus, lcd, change);
+                // A missing module leaves the bus alone.
+                let used = lcd.is_some();
+                if let Some(reply) = reply {
+                    let _ = reply.send(result);
+                }
+                used
+            }
+            AcqCommand::SetLedSignal(on) => {
+                self.set_led_signal(bus, lcd, on);
+                lcd.is_some()
+            }
             other => {
                 self.deferred.push_back(other);
                 false
@@ -843,7 +906,14 @@ impl Worker {
                 used = true;
             }
             while let Ok(cmd) = self.rx.try_recv() {
-                used |= self.immediate_command(bus, relay, cmd);
+                used |= self.immediate_command(bus, relay, lcd, cmd);
+            }
+            // Serving a relay command takes the commands behind it off the
+            // channel into `deferred`: the LED ones are not to wait there.
+            while let Some(i) = self.deferred.iter().position(AcqCommand::is_lcd) {
+                if let Some(cmd) = self.deferred.remove(i) {
+                    used |= self.immediate_command(bus, relay, lcd, cmd);
+                }
             }
             let now = self.clock.now();
             if now >= until {
@@ -1262,10 +1332,10 @@ impl Worker {
                     Err(RecvTimeoutError::Disconnected) => return Flow::Shutdown,
                 },
             };
-            if cmd.is_relay()
+            if (cmd.is_relay() || cmd.is_lcd())
                 && let Some(s) = target.as_mut()
             {
-                self.immediate_command(&mut *s.bus, s.relay, cmd);
+                self.immediate_command(&mut *s.bus, s.relay, s.lcd, cmd);
                 continue;
             }
             match cmd {
@@ -1334,6 +1404,13 @@ impl Worker {
                         let _ = reply.send(Err(AcqError::NotConnected));
                     }
                 }
+                AcqCommand::SetLed(_, reply) => {
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Err(AcqError::NotConnected));
+                    }
+                }
+                // Not connected: the wish waits for the module.
+                AcqCommand::SetLedSignal(on) => self.lcd_wanted.alert_signal = on,
             }
         }
     }
@@ -2407,6 +2484,282 @@ mod tests {
             "the LCD Module is looked for again and not found"
         );
         acq.shutdown(Duration::from_secs(2));
+    }
+
+    fn led(color: crate::lcd::LedColor, blink: Option<bool>) -> crate::lcd::LedChange {
+        crate::lcd::LedChange {
+            color: Some(color),
+            blink,
+        }
+    }
+
+    fn lcd_output(slot: &Arc<Mutex<Option<crate::bus::mock::LcdSim>>>) -> Option<u8> {
+        slot.lock().ok().and_then(|s| {
+            s.as_ref()
+                .and_then(|l| l.expander.lock().ok().map(|p| p.output()))
+        })
+    }
+
+    #[test]
+    fn set_led_replies_with_the_new_state() {
+        use crate::lcd::LedColor;
+        let slot = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq
+            .sender()
+            .send(AcqCommand::SetLed(led(LedColor::Red, None), Some(reply)));
+        let Ok(Ok(info)) = done.recv_timeout(Duration::from_secs(5)) else {
+            panic!("no answer");
+        };
+        assert_eq!(info.led.color, LedColor::Red);
+        assert!(!info.led.blink);
+        assert_eq!(lcd_output(&slot), Some(0xD1));
+        // The change is reported like any other change of the module.
+        let reported = recv_until(
+            &rx,
+            |e| matches!(e, AcqEvent::Lcd(Some(i)) if i.led.color == LedColor::Red),
+        );
+        assert!(reported.is_some());
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn set_led_without_an_lcd_module_is_no_lcd() {
+        let opener: Opener = Box::new(|| {
+            Ok(Box::new(MockBus::with_climate(
+                ClimateRevision::R2,
+                0,
+                Arc::default(),
+            )) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_fast(opener, 2);
+        assert!(
+            recv_until(&rx, |e| matches!(
+                e,
+                AcqEvent::Device(DeviceState::Ready { .. })
+            ))
+            .is_some()
+        );
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::SetLed(
+            led(crate::lcd::LedColor::Red, None),
+            Some(reply),
+        ));
+        assert_eq!(
+            done.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(AcqError::NoLcd))
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn set_led_while_the_bridge_is_not_open_is_not_connected() {
+        let opener: Opener = Box::new(|| {
+            Err(OpenError {
+                kind: DeviceErrorKind::NotFound,
+                message: "none".into(),
+            })
+        });
+        let (acq, _rx) = spawn_fast(opener, 2);
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::SetLed(
+            led(crate::lcd::LedColor::Red, None),
+            Some(reply),
+        ));
+        assert_eq!(
+            done.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(AcqError::NotConnected))
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    /// A worker, a bus with an LCD Module on channel 0 and the module found.
+    fn worker_with_lcd() -> (
+        Worker,
+        MockBus,
+        crate::bus::mock::LcdSim,
+        Option<LcdModule>,
+        Arc<MockClock>,
+    ) {
+        let mut bus = MockBus::new();
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (_commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let clock = Arc::new(MockClock::new());
+        let mut worker = Worker::new(AcqConfig::default(), clock.clone(), rx, events);
+        let mut lcd = None;
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        assert!(lcd.is_some());
+        (worker, bus, sim, lcd, clock)
+    }
+
+    #[test]
+    fn led_commands_are_served_during_a_measurement() {
+        use crate::lcd::LedColor;
+        let mut bus = MockBus::new();
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let clock = Arc::new(MockClock::new());
+        let mut worker = Worker::new(AcqConfig::default(), clock.clone(), rx, events);
+        let mut lcd = None;
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        let mut relay = None;
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = commands.send(AcqCommand::SetLed(led(LedColor::Red, None), Some(reply)));
+        // 100 ms of the measurement left: no room for a poll, but the
+        // command is carried out, and the bus counts as used.
+        let until = clock.now() + Duration::from_millis(100);
+        assert!(worker.measure_idle(&mut bus, &mut relay, &mut lcd, until));
+        assert!(matches!(done.try_recv(), Ok(Ok(i)) if i.led.color == LedColor::Red));
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
+    }
+
+    #[test]
+    fn an_led_command_right_behind_a_relay_command_is_served_in_the_same_measurement() {
+        use crate::lcd::LedColor;
+        let mut bus = MockBus::new();
+        bus.attach(
+            1,
+            crate::relay::ADDR_DEFAULT,
+            Box::new(crate::bus::mock::SimTca9534a::new()),
+        );
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let clock = Arc::new(MockClock::new());
+        let mut worker = Worker::new(AcqConfig::default(), clock.clone(), rx, events);
+        let (mut relay, mut lcd) = (None, None);
+        assert!(worker.probe_relay(&mut bus, &mut relay).is_ok());
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        let (relay_reply, relay_done) = crossbeam_channel::bounded(1);
+        let (led_reply, led_done) = crossbeam_channel::bounded(1);
+        let _ = commands.send(AcqCommand::SetRelay(true, Some(relay_reply)));
+        let _ = commands.send(AcqCommand::SetLed(
+            led(LedColor::Red, None),
+            Some(led_reply),
+        ));
+        // Reading the relay command takes the commands behind it off the
+        // channel; the LED one must not wait for the end of the measurement.
+        let until = clock.now() + Duration::from_millis(100);
+        worker.measure_idle(&mut bus, &mut relay, &mut lcd, until);
+        assert!(matches!(relay_done.try_recv(), Ok(Ok(_))));
+        assert!(matches!(led_done.try_recv(), Ok(Ok(i)) if i.led.color == LedColor::Red));
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
+    }
+
+    /// A bus on which the LCD Module's expander refuses writes: with a NACK,
+    /// or, `fatal`, as a lost bridge.
+    struct RefusesLcdWrites {
+        inner: MockBus,
+        refuse: bool,
+        fatal: bool,
+    }
+
+    impl I2cBus for RefusesLcdWrites {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            if self.refuse && addr == crate::lcd::EXPANDER {
+                return Err(if self.fatal {
+                    BusError::Hid("unplugged".into())
+                } else {
+                    BusError::AddrNack
+                });
+            }
+            self.inner.write(addr, data)
+        }
+
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.inner.read(addr, buf)
+        }
+
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.inner.write_read(addr, wr, rd)
+        }
+
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn a_refused_led_write_is_kept_and_not_an_error_but_a_lost_bridge_is() {
+        use crate::lcd::LedColor;
+        let mut inner = MockBus::new();
+        crate::bus::mock::attach_lcd_module(&mut inner, 0);
+        let mut bus = RefusesLcdWrites {
+            inner,
+            refuse: false,
+            fatal: false,
+        };
+        let (_commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let mut worker = Worker::new(AcqConfig::default(), Arc::new(MockClock::new()), rx, events);
+        let mut lcd = None;
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+
+        // The expander does not acknowledge: the change is kept, the next
+        // poll writes it, so the caller is told what the module now wants.
+        bus.refuse = true;
+        let info = worker.set_led(&mut bus, &mut lcd, led(LedColor::Red, None));
+        assert_eq!(info.map(|i| i.led.color), Ok(LedColor::Red));
+        assert_eq!(worker.lcd_wanted.led.color, LedColor::Red);
+
+        // The transport failed: that is an error, as for any command.
+        bus.fatal = true;
+        let failed = worker.set_led(&mut bus, &mut lcd, led(LedColor::Blue, None));
+        assert!(matches!(failed, Err(AcqError::Bus(_))), "{failed:?}");
+    }
+
+    #[test]
+    fn a_signal_set_before_detection_applies() {
+        let mut bus = MockBus::new();
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (_commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let mut worker = Worker::new(AcqConfig::default(), Arc::new(MockClock::new()), rx, events);
+        let (mut relay, mut lcd) = (None, None);
+        // No module known yet: the wish is only kept.
+        assert!(!worker.immediate_command(
+            &mut bus,
+            &mut relay,
+            &mut lcd,
+            AcqCommand::SetLedSignal(true)
+        ));
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        assert_eq!(lcd.as_ref().map(|m| m.info().alert_signal), Some(true));
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
+    }
+
+    #[test]
+    fn a_rescan_keeps_the_wanted_led() {
+        use crate::lcd::LedColor;
+        let (mut worker, mut bus, sim, mut lcd, _clock) = worker_with_lcd();
+        let mut relay = None;
+        let (reply, done) = crossbeam_channel::bounded(1);
+        worker.immediate_command(
+            &mut bus,
+            &mut relay,
+            &mut lcd,
+            AcqCommand::SetLed(led(LedColor::Blue, None), Some(reply)),
+        );
+        assert!(matches!(done.try_recv(), Ok(Ok(_))));
+        // A rescan forgets the module; the module lost its power meanwhile.
+        lcd = None;
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.power_cycle();
+        }
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        assert_eq!(
+            lcd.as_ref().map(|m| m.info().led.color),
+            Some(LedColor::Blue)
+        );
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xB1));
     }
 
     #[test]

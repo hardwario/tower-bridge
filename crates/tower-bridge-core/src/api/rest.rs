@@ -9,7 +9,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -123,6 +123,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/lcd", get(lcd))
+        .route("/api/v1/lcd/led", put(set_led))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
@@ -483,6 +484,21 @@ fn no_lcd() -> HttpError {
 
 async fn lcd(State(ctx): State<Ctx>) -> HttpResult<Json<crate::lcd::LcdInfo>> {
     ctx.backend.lcd().map(Json).ok_or_else(no_lcd)
+}
+
+/// `{"color"?: "red", "blink"?: true}`, at least one field.
+async fn set_led(
+    State(ctx): State<Ctx>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> HttpResult<Json<crate::lcd::LcdInfo>> {
+    require_control(&ctx)?;
+    let Json(body) = body?;
+    let change = super::parse_led_change(&body).map_err(HttpError::bad_request)?;
+    if ctx.backend.lcd().is_none() {
+        return Err(no_lcd());
+    }
+    let backend = ctx.backend.clone();
+    Ok(Json(blocking(move || backend.set_led(change)).await?))
 }
 
 async fn gps(State(ctx): State<Ctx>) -> HttpResult<Json<crate::gps::GpsInfo>> {

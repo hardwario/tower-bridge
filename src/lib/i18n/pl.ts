@@ -163,6 +163,26 @@ export const pl: Messages = {
     failed: "Przełączenie nie powiodło się: {error}",
     gone: "Relay Module nie odpowiada.",
   },
+  lcd: {
+    title: "Przyciski i LED",
+    color: "Kolor",
+    colors: {
+      off: "Wyłączony",
+      red: "Czerwony",
+      green: "Zielony",
+      blue: "Niebieski",
+      yellow: "Żółty",
+      cyan: "Cyjan",
+      magenta: "Magenta",
+      white: "Biały",
+    },
+    blink: "Miganie",
+    alertSignal: "Dioda LED sygnalizuje aktywny alarm.",
+    displayNote:
+      "Wyświetlacz wymaga Core Module: Bridge Module nie potrafi go obsługiwać.",
+    failed: "Ustawienie diody LED nie powiodło się: {error}",
+    gone: "LCD Module nie odpowiada.",
+  },
   data: {
     title: "Dane",
     range: "Zakres czasu",
@@ -312,6 +332,11 @@ export const pl: Messages = {
       token: "Token dostępu",
       tokenHint: "Wysyłany jako „Authorization: Bearer …”. Wymagany przy dostępie z sieci.",
       newToken: "Nowy",
+    },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Sygnalizuj alarmy diodą LED",
+      ledAlertHint: "Miga na czerwono, dopóki alarm jest aktywny.",
     },
     data: "Dane",
     keepHistory: "Przechowuj historię przez",

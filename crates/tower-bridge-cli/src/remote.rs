@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::api::request;
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedChange};
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -189,6 +189,14 @@ impl Remote {
 
     pub fn set_relay(&self, state: bool) -> Result<RelayInfo> {
         self.send("PUT", "/api/v1/relay", json!({ "state": state }))
+    }
+
+    pub fn set_led(&self, change: LedChange) -> Result<LcdInfo> {
+        self.send(
+            "PUT",
+            "/api/v1/lcd/led",
+            json!({ "color": change.color, "blink": change.blink }),
+        )
     }
 
     pub fn pulse_relay(&self, state: Option<bool>, duration_ms: Option<u64>) -> Result<RelayInfo> {

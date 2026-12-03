@@ -162,6 +162,26 @@ export const cs: Messages = {
     failed: "Přepnutí selhalo: {error}",
     gone: "Relay Module neodpovídá.",
   },
+  lcd: {
+    title: "Tlačítka a LED",
+    color: "Barva",
+    colors: {
+      off: "Vypnuto",
+      red: "Červená",
+      green: "Zelená",
+      blue: "Modrá",
+      yellow: "Žlutá",
+      cyan: "Azurová",
+      magenta: "Purpurová",
+      white: "Bílá",
+    },
+    blink: "Blikat",
+    alertSignal: "LED signalizuje aktivní alert.",
+    displayNote:
+      "Displej potřebuje Core Module: Bridge Module ho neumí ovládat.",
+    failed: "Nastavení LED selhalo: {error}",
+    gone: "LCD Module neodpovídá.",
+  },
   data: {
     title: "Data",
     range: "Časový rozsah",
@@ -311,6 +331,11 @@ export const cs: Messages = {
       token: "Přístupový token",
       tokenHint: "Posílá se jako „Authorization: Bearer …“. Vyžadován pro přístup ze sítě.",
       newToken: "Nový",
+    },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signalizovat alerty LED",
+      ledAlertHint: "Bliká červeně, dokud je alert aktivní.",
     },
     data: "Data",
     keepHistory: "Uchovávat historii",

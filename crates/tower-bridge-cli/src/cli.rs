@@ -71,8 +71,11 @@ pub enum Command {
     },
     /// Show the GPS position and fix.
     Gps,
-    /// Show the LCD Module: its LED and whether it signals an alert.
-    Lcd,
+    /// Show the LCD Module: its LED and whether it signals an alert, or set the LED.
+    Lcd {
+        #[command(subcommand)]
+        action: Option<LcdAction>,
+    },
     /// Show the URL on the NFC Tag, or write a new one.
     Nfc {
         #[command(subcommand)]
@@ -124,6 +127,47 @@ pub enum RelayAction {
 pub enum RelayState {
     True,
     False,
+}
+
+#[derive(Subcommand)]
+pub enum LcdAction {
+    /// Set the colour of the LED. When this command runs the service itself, the LED shines until Ctrl+C.
+    Led {
+        // Not `color`: the global --color option has that id.
+        #[arg(value_enum, value_name = "COLOR")]
+        led_color: LedColorArg,
+        /// Blink instead of shining steadily.
+        #[arg(long)]
+        blink: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum LedColorArg {
+    Off,
+    Red,
+    Green,
+    Blue,
+    Yellow,
+    Cyan,
+    Magenta,
+    White,
+}
+
+impl LedColorArg {
+    pub fn color(self) -> tower_bridge_core::lcd::LedColor {
+        use tower_bridge_core::lcd::LedColor;
+        match self {
+            LedColorArg::Off => LedColor::Off,
+            LedColorArg::Red => LedColor::Red,
+            LedColorArg::Green => LedColor::Green,
+            LedColorArg::Blue => LedColor::Blue,
+            LedColorArg::Yellow => LedColor::Yellow,
+            LedColorArg::Cyan => LedColor::Cyan,
+            LedColorArg::Magenta => LedColor::Magenta,
+            LedColorArg::White => LedColor::White,
+        }
+    }
 }
 
 #[derive(Subcommand)]

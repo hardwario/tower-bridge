@@ -6,7 +6,7 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
-//                   &lcd=1 (an LCD Module on channel 0)
+//                   &lcd=1|blink|signal (an LCD Module on channel 0; its LED blinking, or signalling an alert)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
@@ -26,6 +26,7 @@ import type {
   GpsInfo,
   History,
   LcdInfo,
+  LedColor,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -299,6 +300,7 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
+  lcd: { led_alert: true },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -388,9 +390,16 @@ const gps: GpsInfo | null =
           time: null,
         };
 
-// ?lcd=1 shows an LCD Module on channel 0.
-const lcd: LcdInfo | null = params.get("lcd")
-  ? { channel: 0, address: 0x3c, led: { color: "off", blink: false }, alert_signal: false, gestures: false }
+// ?lcd=1 shows an LCD Module on channel 0; ?lcd=blink with a blinking green LED, ?lcd=signal with an alert signalled.
+const lcdParam = params.get("lcd");
+let lcd: LcdInfo | null = lcdParam
+  ? {
+      channel: 0,
+      address: 0x3c,
+      led: lcdParam === "blink" ? { color: "green", blink: true } : { color: "off", blink: false },
+      alert_signal: lcdParam === "signal",
+      gestures: false,
+    }
   : null;
 
 const snapshot: Snapshot = {
@@ -497,6 +506,18 @@ mockIPC(
         return new Promise((resolve) =>
           setTimeout(() => resolve((relay = { channel: 0, address: 0x3b, state: a.state as boolean, pulse_until: null })), 300),
         );
+      case "set_led": {
+        const change = a.change as { color: LedColor | null; blink: boolean | null };
+        if (!lcd) return Promise.reject({ code: "no_lcd", message: "LCD Module not found" });
+        const led = { color: change.color ?? lcd.led.color, blink: change.blink ?? lcd.led.blink };
+        return new Promise((resolve) =>
+          setTimeout(() => {
+            lcd = { ...lcd!, led };
+            void emit("lcd-state", lcd);
+            resolve(lcd);
+          }, 150),
+        );
+      }
       case "pulse_relay": {
         const ms = (a.duration_ms as number | null) ?? settings.relay.pulse_duration_ms;
         const to = (a.state as boolean | null) ?? !(relay?.state ?? true);
