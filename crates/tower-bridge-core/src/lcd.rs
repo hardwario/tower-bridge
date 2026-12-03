@@ -344,7 +344,7 @@ struct Hand {
 
 /// The direction on the module for one the chip sees, by
 /// [`GESTURE_ORIENTATION`].
-fn oriented(chip: InputKind) -> InputKind {
+pub(crate) fn oriented(chip: InputKind) -> InputKind {
     const AROUND: [InputKind; 4] = [
         InputKind::Up,
         InputKind::Right,

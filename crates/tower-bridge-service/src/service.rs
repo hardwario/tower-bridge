@@ -161,6 +161,7 @@ impl Service {
                 interval: Duration::from_millis(settings.sample_interval_ms),
                 channel: settings.i2c_channel,
                 climate_r1: settings.climate_r1,
+                lcd_gestures: settings.lcd.gestures,
                 state_dir: Some(paths.data_dir.clone()),
             },
             opener,
