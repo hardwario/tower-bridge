@@ -29,7 +29,7 @@ pub use retention::purge_older_than;
 pub use xlsx::{XlsxLabels, export_xlsx_to_file};
 
 use crate::alerts::{AlertEvent, AlertKind, Bound};
-use crate::model::{EventRecord, Metric, ModuleKind, Reading, SensorSource};
+use crate::model::{Action, EventRecord, Metric, ModuleKind, Reading, SensorSource};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -530,6 +530,20 @@ pub fn events(conn: &Connection, from: i64, to: i64, limit: usize) -> Result<Vec
     Ok(events)
 }
 
+/// The times of the events that ran the mark action in `[from, to)`, newest
+/// first: what the charts draw, however many other presses there were.
+pub fn mark_times(conn: &Connection, from: i64, to: i64, limit: usize) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT ts FROM events WHERE action = ?1 AND ts >= ?2 AND ts < ?3
+         ORDER BY ts DESC LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(
+        params![Action::Mark.as_str(), from, to, limit as i64],
+        |r| r.get(0),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 /// Number of reading rows (one per channel and cycle, and one per further
 /// sensor and cycle) in `[from, to)`.
 pub fn count(conn: &Connection, from: i64, to: i64) -> Result<u64> {
@@ -677,6 +691,22 @@ mod tests {
             .collect();
         assert_eq!(times, vec![2000]);
         assert_eq!(events(s.conn(), 0, 10_000, 2)?.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn marks_are_found_among_any_number_of_other_events() -> Result<()> {
+        use crate::model::Action;
+        let mut s = Store::open_in_memory()?;
+        s.log_event(&event(1000, Action::Mark))?;
+        for i in 0..1500 {
+            s.log_event(&event(2000 + i, Action::None))?;
+        }
+        s.log_event(&event(9000, Action::Mark))?;
+        // Newer events than the mark, many times the size of a page.
+        assert_eq!(mark_times(s.conn(), 0, 10_000, 100)?, vec![9000, 1000]);
+        assert_eq!(mark_times(s.conn(), 0, 9000, 100)?, vec![1000]);
+        assert_eq!(mark_times(s.conn(), 0, 10_000, 1)?, vec![9000]);
         Ok(())
     }
 

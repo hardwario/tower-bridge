@@ -9,7 +9,7 @@ use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::lcd::{LcdInfo, LedChange};
-use tower_bridge_core::model::{DeviceState, EventRecord, Reading};
+use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
@@ -173,18 +173,13 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
     .map_err(Into::into)
 }
 
+/// Times of the marks made in the data with the LCD Module's buttons.
 #[tauri::command]
-pub async fn get_events(
-    app: AppHandle,
-    from: i64,
-    to: i64,
-    limit: Option<usize>,
-) -> CmdResult<Vec<EventRecord>> {
+pub async fn get_marks(app: AppHandle, from: i64, to: i64) -> CmdResult<Vec<i64>> {
     let db = app.state::<AppState>().paths.db_file();
-    let limit = limit.unwrap_or(1000).min(1000);
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
-        store::events(&conn, from, to, limit)
+        store::mark_times(&conn, from, to, 5000)
     })
     .await?
     .map_err(Into::into)

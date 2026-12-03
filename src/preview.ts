@@ -452,23 +452,10 @@ mockIPC(
         return { first: Date.now() - (params.has("gap") ? 30 : 14) * 86_400_000, last: Date.now() };
       case "get_history":
         return history(a.from as number, a.to as number, a.max_points as number | undefined);
-      case "get_events": {
-        // ?lcd=marks: two marks in the data, one of them from a hold, among presses that ran no action.
+      case "get_marks": {
+        // ?lcd=marks: two marks in the data.
         if (lcdParam !== "marks") return [];
-        const from = a.from as number;
-        const to = a.to as number;
-        const at = (ago: number, event: "click" | "hold", action: "mark" | "none") => ({
-          ts: now - ago,
-          channel: 0,
-          input: "left" as const,
-          event,
-          action,
-        });
-        return [
-          at(3_600_000, "click", "mark"),
-          at(5_400_000, "click", "none"),
-          at(7_200_000, "hold", "mark"),
-        ].filter((e) => e.ts >= from && e.ts < to);
+        return [now - 3_600_000, now - 7_200_000].filter((ts) => ts >= (a.from as number) && ts < (a.to as number));
       }
       case "get_alert_log":
         return [

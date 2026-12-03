@@ -66,14 +66,15 @@
     lastFetch = t;
     const mine = ++loads;
     try {
-      const [h, range, events] = await Promise.all([
+      const [h, range, found] = await Promise.all([
         api.history(t - conf.ms, t + 1, 240),
         api.dataRange(),
-        api.events(t - conf.ms, t + 1),
+        // The charts do not depend on the marks.
+        api.marks(t - conf.ms, t + 1).catch(() => []),
       ]);
       if (mine !== loads) return;
       history = h;
-      marks = events.filter((e) => e.action === "mark").map((e) => e.ts);
+      marks = found;
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
     } catch (e) {
