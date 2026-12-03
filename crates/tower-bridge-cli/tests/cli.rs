@@ -211,9 +211,9 @@ impl Drop for Running {
     }
 }
 
-#[test]
-fn a_running_service_holds_the_bridge() {
-    let d = data();
+/// A simulated `run` in `d`, once it holds the data folder's lock. A
+/// command started before that would open the bridge itself.
+fn start_service(d: &tempfile::TempDir) -> Running {
     let bin = assert_cmd::cargo::cargo_bin("tower-bridge-cli");
     let child = Process::new(&bin)
         .env_remove("TOWER_BRIDGE_DATA_DIR")
@@ -224,15 +224,20 @@ fn a_running_service_holds_the_bridge() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap_or_else(|e| panic!("{e}"));
-    let _running = Running(child);
-    // A command started before the service took its lock would open the
-    // bridge itself: wait for the lock.
+    let running = Running(child);
     let lock = d.path().join("simulated").join("tower-bridge.lock");
     let deadline = Instant::now() + Duration::from_secs(20);
     while tower_bridge_service::lock::InstanceLock::holder(&lock).is_none() {
         assert!(Instant::now() < deadline, "the service never started");
         std::thread::sleep(Duration::from_millis(100));
     }
+    running
+}
+
+#[test]
+fn a_running_service_holds_the_bridge() {
+    let d = data();
+    let _running = start_service(&d);
     // Its API server is off by default: commands cannot reach it.
     cli(&d)
         .args(["--simulate", "status"])
@@ -349,4 +354,175 @@ fn config_takes_negative_numbers_null_and_masks_every_secret() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Simulated"));
+}
+
+/// Another program on the API port: it asks for an access token on every
+/// request and keeps what it was sent.
+struct Foreign {
+    port: u16,
+    requests: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Foreign {
+    fn start() -> Self {
+        use std::io::{Read, Write};
+        use std::sync::atomic::Ordering;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+        listener
+            .set_nonblocking(true)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("{e}"))
+            .port();
+        let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (seen, halt) = (requests.clone(), stop.clone());
+        let join = std::thread::spawn(move || {
+            while !halt.load(Ordering::Relaxed) {
+                let Ok((mut conn, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                };
+                let _ = conn.set_nonblocking(false);
+                let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
+                // Headers, then the body they announce: closing with unread
+                // data would reset the connection under the answer.
+                let mut request = Vec::new();
+                let mut buf = [0u8; 2048];
+                while let Ok(n) = conn.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        if body.len() >= length {
+                            break;
+                        }
+                    }
+                }
+                let _ = conn.write_all(
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                if let Ok(mut seen) = seen.lock() {
+                    seen.push(String::from_utf8_lossy(&request).to_ascii_lowercase());
+                }
+            }
+        });
+        Self {
+            port,
+            requests,
+            stop,
+            join: Some(join),
+        }
+    }
+
+    fn requests(&self) -> Vec<String> {
+        self.requests.lock().map(|r| r.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for Foreign {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+const TOKEN: &str = "tbtest-secret-token-0123456789";
+
+fn serve_api_on(d: &tempfile::TempDir, port: u16, lan: bool) {
+    for (key, value) in [
+        ("api.enabled", "true".to_string()),
+        ("api.port", port.to_string()),
+        ("api.allow_lan", lan.to_string()),
+        ("api.token", TOKEN.to_string()),
+    ] {
+        cli(d)
+            .args(["--simulate", "config", "set", key, &value])
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn a_foreign_listener_gets_no_token() {
+    let d = data();
+    let foreign = Foreign::start();
+    // The service cannot bind the port: something else has it.
+    serve_api_on(&d, foreign.port, false);
+    let _running = start_service(&d);
+
+    cli(&d)
+        .args(["--simulate", "status"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("was not sent"))
+        .stderr(predicate::str::contains("1.2.0"));
+    // The alerts are shown without the running ones, and say why.
+    cli(&d)
+        .args(["--simulate", "alerts"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("was not sent"));
+    let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_alerts","arguments":{}}}"#;
+    let out = cli(&d)
+        .args(["--simulate", "mcp"])
+        .write_stdin(format!("{call}\n"))
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let reply: serde_json::Value = serde_json::from_slice(&out).unwrap_or_default();
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
+    assert!(
+        reply["result"]["content"][0]["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("confirmed")),
+        "{reply}"
+    );
+
+    let requests = foreign.requests();
+    assert!(requests.len() >= 3, "all three tried it: {requests:?}");
+    for request in requests {
+        assert!(!request.contains("authorization"), "{request}");
+        assert!(!request.contains(TOKEN), "{request}");
+    }
+}
+
+#[test]
+fn a_confirmed_server_gets_the_token() {
+    // Listening on all interfaces makes the server ask for the token even
+    // on the loopback, so an answer proves that it was sent. Where this
+    // environment does not let a test bind them, there is nothing to check.
+    let Ok(probe) = std::net::TcpListener::bind("0.0.0.0:0") else {
+        return;
+    };
+    let port = probe.local_addr().unwrap_or_else(|e| panic!("{e}")).port();
+    drop(probe);
+    let d = data();
+    serve_api_on(&d, port, true);
+    let _running = start_service(&d);
+    let simulated = d.path().join("simulated");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while tower_bridge_service::lock::confirmed_port(&simulated) != Some(port) {
+        assert!(Instant::now() < deadline, "the server was never marked");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    cli(&d)
+        .args(["--simulate", "--json", "status"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"device\""));
 }

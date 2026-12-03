@@ -104,7 +104,7 @@ Karta GPS sa objaví, keď je pripojený TOWER GPS Module. Ukazuje, či má prij
 
 ### TOWER NFC Tag {#nfc}
 
-TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov.
+TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov. Nový prázdny tag sa naformátuje pri prvom zápise; karta na to upozorní.
 
 ### TOWER Bridge Module {#bridge}
 
@@ -112,7 +112,7 @@ Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module)
 
 ## Dáta {#data}
 
-Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Exporty majú jeden riadok pre každé meranie a kanál I²C. Grafy sú na Nástenke. Ďalší senzor na kanáli (Humidity Tag vedľa Climate Module) má vlastné riadky; posledné dva stĺpce uvádzajú senzor a modul.
+Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Súbory XLSX uvádzajú každý čas dvakrát, miestny a v UTC (stĺpec **Čas (UTC)**), takže hodinu, ktorá sa na konci letného času opakuje, možno rozlíšiť; v CSV nesie stĺpec `timestamp` posun od UTC. Exporty majú jeden riadok pre každé meranie a kanál I²C. Grafy sú na Nástenke. Ďalší senzor na kanáli (Humidity Tag vedľa Climate Module) má vlastné riadky; posledné dva stĺpce uvádzajú senzor a modul.
 
 ![Dáta](images/sk/data.webp)
 

@@ -477,7 +477,11 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(gps_lines).block(block("GPS")), gps);
     let nfc_lines = match snap.and_then(|s| s.nfc.as_ref()) {
         Some(n) => vec![
-            Line::raw(n.url.clone().unwrap_or_else(|| "No URL".into())),
+            Line::raw(
+                n.url
+                    .clone()
+                    .unwrap_or_else(|| if n.formatted { "No URL" } else { "Empty tag" }.into()),
+            ),
             Line::styled("n write a URL", dim()),
         ],
         None => vec![Line::styled("Not connected", dim())],
@@ -526,6 +530,12 @@ fn draw_log(frame: &mut Frame, app: &App, log: &[String], area: Rect) {
 fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     let key = Style::new().bg(Color::DarkGray).fg(Color::White);
     let width = usize::from(area.width);
+    // The write formats a tag that was never formatted.
+    let formats = app
+        .snap
+        .as_ref()
+        .and_then(|s| s.nfc.as_ref())
+        .is_some_and(|n| !n.formatted);
     let line = if let Some(text) = &app.input {
         // The end of a long URL and the cursor stay in view.
         let room = width.saturating_sub(34).max(10);
@@ -539,7 +549,14 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(vec![
             TextSpan::styled(" NFC URL ", key),
             TextSpan::raw(format!(" {shown}▏")),
-            TextSpan::styled("  Enter write  Esc cancel", dim()),
+            TextSpan::styled(
+                if formats {
+                    "  Enter format and write  Esc cancel"
+                } else {
+                    "  Enter write  Esc cancel"
+                },
+                dim(),
+            ),
         ])
     } else if let Some(flash) = app
         .flash

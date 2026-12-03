@@ -24,6 +24,7 @@ Windows) hold the binary, this file, the license and the third-party notices
 |---|---|
 | `x86_64-unknown-linux-gnu` | Linux on PCs (glibc 2.28 or newer) |
 | `aarch64-unknown-linux-gnu` | 64-bit Raspberry Pi OS and other 64-bit ARM Linux |
+| `armv7-unknown-linux-gnueabihf` | 32-bit Raspberry Pi OS on a Raspberry Pi 2 or newer, and other ARMv7 hard-float Linux (glibc 2.28 or newer); not the Pi 1 and Zero |
 | `universal-apple-darwin` | macOS 11 or newer, Apple silicon and Intel |
 | `x86_64-pc-windows-msvc` | Windows 10 and 11 |
 
@@ -65,7 +66,7 @@ tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
-tower-bridge-cli nfc write hardwario.com/tower
+tower-bridge-cli nfc write hardwario.com/tower  # an empty tag is formatted first
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv
@@ -126,7 +127,7 @@ The keys are listed in the footer:
 | p | Pulse the relay (the opposite state, for the configured length) |
 | i | Blink the LED on the bridge |
 | r | Look for modules again |
-| n | Write a URL to the NFC Tag (Enter writes, Esc cancels) |
+| n | Write a URL to the NFC Tag (Enter writes, and formats an empty tag first; Esc cancels) |
 | q, Esc, F10, Ctrl+C | Quit |
 
 The dashboard needs a terminal of at least 60 by 16 characters.
@@ -152,7 +153,10 @@ dashboard. The other commands work like this:
   recorded or published. An instance that starts meanwhile waits for the
   bridge and takes it over when the command ends.
 - **An instance runs with its API server on:** they go through its API
-  server. Changes such as switching the relay need **Allow changes**.
+  server. Changes such as switching the relay need **Allow changes**. They
+  send the access token only to a server the instance has confirmed as its own
+  (see [api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md)),
+  never to another program that happens to listen on the same port.
 - **An instance runs without its API server:** they stop with exit code 3 and
   say what holds the bridge. Turn the API server on (in the app: Settings,
   API & MCP, Enable API server; for `run`: `config set api.enabled true`

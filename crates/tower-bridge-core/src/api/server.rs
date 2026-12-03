@@ -566,9 +566,12 @@ mod tests {
         {
             tag.formatted = false;
         }
+        // An empty tag is formatted by the write: no refusal, and the answer
+        // says it is formatted now.
         let r = put(br#"{"url":"x.io"}"#)?;
-        assert_eq!(r.status, 409);
-        assert_eq!(json_body(&r)["error"]["code"], "not_formatted");
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(json_body(&r)["formatted"], true);
+        assert_eq!(json_body(&r)["url"], "https://x.io");
         if let Ok(mut n) = backend.nfc.lock() {
             *n = None;
         }

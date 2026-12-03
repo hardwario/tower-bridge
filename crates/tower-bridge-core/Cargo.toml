@@ -42,6 +42,9 @@ i2cdev = "0.6"
 [dev-dependencies]
 serde_json.workspace = true
 tempfile.workspace = true
+# Reads an exported workbook back in a test; the version rust_xlsxwriter
+# already uses, so no new crate enters the build or the notices.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

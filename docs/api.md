@@ -24,6 +24,15 @@ moved to another port at any time; no restart is needed.
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
 
+`tower-bridge-cli` and the stdio bridge (below) send the token only to a server
+that the running instance has confirmed as its own. While its server listens,
+the instance holds a lock on `api-server-<port>.lock` in its data folder (a file
+only its user can open). A port without that lock may belong to any other
+program, which would otherwise receive the token, so the request goes without
+one: that works with *Allow network access* off and is refused with it on. A
+TOWER Bridge older than 1.2.0 makes no such lock; with network access on it
+needs an update before these two can use it.
+
 Requests without a token are accepted only if they come over loopback and their
 `Host` header names `localhost`, `127.0.0.1` or `[::1]`, and their `Origin`, if
 present, is an `http` or `https` page on one of those. That blocks web pages
@@ -68,7 +77,7 @@ device at one address (a Lux Meter Tag next to a Climate Module, both at
 | GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
 | GET | `/api/v1/readings/latest` | Latest reading of each channel, each followed by those of its further sensors (with `sensor`); `stale: true` while the bridge is disconnected; 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
-| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel and one per further sensor, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units; the last two columns are `sensor` (empty for a channel's row) and `source` (the modules that measured the row) |
+| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel and one per further sensor, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units; `timestamp` is local time with its UTC offset (`2026-10-25T02:30:00+02:00`) and `unix_ms` the same instant, so the hour that repeats when the clocks go back can be told apart; the last two columns are `sensor` (empty for a channel's row) and `source` (the modules that measured the row) |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
 | GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
@@ -80,7 +89,7 @@ device at one address (a Lux Meter Tag next to a Climate Module, both at
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
-| PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; 409 `not_formatted` when the tag is not NDEF formatted (format it with a phone app, for example NXP TagWriter) *(changes)* |
+| PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards. A tag that was never NDEF formatted (`formatted` is `false`) is formatted first (capability container and an empty NDEF message), then written, and the answer says `"formatted": true` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -179,7 +188,8 @@ Other clients: add an HTTP / Streamable HTTP MCP server with the URL
 These clients start the server as a local process. The TOWER Bridge executable
 acts as a bridge when started with `--mcp-stdio`. It needs the app running with
 the API server enabled, and reads the port and token from the app's settings.
-The settings page shows the exact snippet. On macOS:
+It sends the token only to a server the app has confirmed as its own (see
+[Access](#access)). The settings page shows the exact snippet. On macOS:
 
 ```json
 {

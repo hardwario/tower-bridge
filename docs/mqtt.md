@@ -112,6 +112,21 @@ The receiver is read every 5 s, and the topics are published again whenever
 something changed. Without a fix only `satellites` is updated, and the position
 keeps its last value. All four topics are cleared when the module disappears.
 
+### Topics of modules that are gone
+
+The app keeps a list of the topics it has published in `mqtt-topics.json` in
+its data folder, for one broker and prefix. After a start it clears the
+retained topics of what is no longer connected: a sensor, a Relay Module or a
+GPS Module that was unplugged while the app was off would otherwise keep its
+last value on the broker for ever. The sensors and the relay are checked once
+the Bridge Module has answered, a GPS Module a minute later, since its
+receiver takes a while to report. Only topics the app published itself are
+cleared; nothing is read from the broker, and the other topics there are never
+touched. Without a Bridge Module nothing is cleared. With another broker or
+prefix the list does not apply, so the topics left on the old one stay.
+Topics left by versions before 1.2.0 stay as well; remove one with
+`mosquitto_pub -r -n -t <topic>`.
+
 ## Relay control
 
 Turn on *Allow relay control* in the MQTT settings (off by default). Then:

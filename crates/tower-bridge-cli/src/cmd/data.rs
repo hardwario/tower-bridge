@@ -9,6 +9,7 @@ use tower_bridge_core::acquisition::unix_ms;
 use tower_bridge_core::alerts::AlertRule;
 use tower_bridge_core::model::Metric;
 use tower_bridge_core::store::{self, CsvOptions, XlsxLabels};
+use tower_bridge_service::api::endpoint;
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
 
@@ -75,6 +76,7 @@ fn labels(unit: TemperatureUnit) -> XlsxLabels {
         datetime_format: "yyyy-mm-dd hh:mm:ss".into(),
         sheet: "Readings".into(),
         time: "Time".into(),
+        time_utc: "Time (UTC)".into(),
         device: "Device".into(),
         channel: "I²C channel".into(),
         temperature: format!("Temperature ({temperature})"),
@@ -166,8 +168,8 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
     // Active alerts live in the running service; without an answer from it
     // they are not known, and the rest is still shown.
     let active = match InstanceLock::holder(&paths.lock_file()) {
-        Some(holder) if settings.api.enabled => {
-            match Remote::new(&settings, holder, paths.settings_file()).status() {
+        Some(holder) if endpoint(&paths, &settings.api).is_some() => {
+            match Remote::new(&paths, &settings, holder).status() {
                 Ok(status) => Some(status.active_alerts),
                 Err(e) => {
                     tracing::warn!("active alerts not known: {e:#}");

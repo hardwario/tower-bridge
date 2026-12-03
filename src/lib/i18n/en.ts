@@ -127,7 +127,7 @@ export const en = {
     title: "NFC",
     current: "On the tag",
     none: "No URL yet",
-    notFormatted: "The tag is not formatted for NDEF. Format it with a phone app (for example NXP TagWriter), then write the URL here.",
+    emptyHint: "The tag is empty. Writing a URL formats it.",
     url: "URL",
     write: "Write",
     writing: "Writing…",

@@ -15,15 +15,60 @@ use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
 
+use crate::lock::{self, ServerMark};
 use crate::paths::Paths;
 use crate::service::Mode;
-use crate::settings::{Settings, TemperatureUnit};
+use crate::settings::{ApiSettings, Settings, TemperatureUnit};
 use crate::state::{ApiState, ServiceState};
 
 /// Running server, if any, keyed by its bind address.
 #[derive(Default)]
 pub(crate) struct ApiController {
-    server: Mutex<Option<(SocketAddr, ApiServer)>>,
+    server: Mutex<Option<Listening>>,
+}
+
+/// A server that listens, and the mark that tells other programs in the data
+/// folder that it is this instance's (see `lock`).
+struct Listening {
+    addr: SocketAddr,
+    server: ApiServer,
+    /// `None` when the mark could not be made.
+    mark: Option<ServerMark>,
+}
+
+impl Listening {
+    fn stop(mut self) {
+        // The mark first: nothing may take the token to a port that is about
+        // to be free for any program.
+        drop(self.mark.take());
+        self.server.stop();
+    }
+}
+
+/// Where programs next to the running instance reach its API server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Endpoint {
+    pub port: u16,
+    /// The instance running in the data folder marks this port as its own
+    /// server (see `lock`). The access token may be sent only then.
+    pub confirmed: bool,
+}
+
+/// The API server of the instance that runs in `paths`. A marked port is
+/// the instance's own, whatever the settings say now. Without a mark, the
+/// configured port is a guess: another program, or an older TOWER Bridge,
+/// may listen there. `None` when the server is turned off and not marked.
+pub fn endpoint(paths: &Paths, api: &ApiSettings) -> Option<Endpoint> {
+    if let Some(port) = lock::confirmed_port(&paths.data_dir) {
+        return Some(Endpoint {
+            port,
+            confirmed: true,
+        });
+    }
+    api.enabled.then_some(Endpoint {
+        port: api.port,
+        confirmed: false,
+    })
 }
 
 /// Where the server listens with these settings.
@@ -44,12 +89,12 @@ impl ServiceState {
         let serve = settings.api.enabled && self.mode == Mode::Full;
         let desired = serve.then(|| bind_addr(&settings));
         let mut guard = self.api_server.server.lock();
-        let current = guard.as_ref().map(|(addr, _)| *addr);
+        let current = guard.as_ref().map(|l| l.addr);
         if current == desired && !matches!(*self.api.read(), ApiState::Error { .. }) {
             return;
         }
-        if let Some((_, mut server)) = guard.take() {
-            server.stop();
+        if let Some(listening) = guard.take() {
+            listening.stop();
         }
         let state = match desired {
             None => ApiState::Disabled,
@@ -61,7 +106,18 @@ impl ServiceState {
             ) {
                 Ok(server) => {
                     let port = server.local_addr().port();
-                    *guard = Some((addr, server));
+                    // After the bind: the mark says that this instance's
+                    // server listens, not that it meant to.
+                    let mark = match ServerMark::hold(&self.paths.data_dir, port, &self.program) {
+                        Ok(mark) => Some(mark),
+                        Err(e) => {
+                            warn!(
+                                "API server: cannot mark port {port} as this instance's ({e}); tower-bridge-cli and the MCP stdio bridge will send it no access token"
+                            );
+                            None
+                        }
+                    };
+                    *guard = Some(Listening { addr, server, mark });
                     ApiState::Running {
                         address: addr.to_string(),
                         url: format!("http://127.0.0.1:{port}"),
@@ -82,8 +138,8 @@ impl ServiceState {
     }
 
     pub(crate) fn stop_api(&self) {
-        if let Some((_, mut server)) = self.api_server.server.lock().take() {
-            server.stop();
+        if let Some(listening) = self.api_server.server.lock().take() {
+            listening.stop();
         }
     }
 }
@@ -266,18 +322,102 @@ fn api_error(e: AcqError) -> ApiError {
 /// MCP over stdin/stdout, forwarding to the running instance's API server
 /// (`tower-bridge --mcp-stdio`, `tower-bridge-cli mcp`).
 pub fn mcp_stdio(paths: &Paths, info: ApiInfo) -> Result<(), String> {
-    let settings_file = paths.settings_file();
-    let target = move || {
-        // Read only: the running instance owns the file.
-        let settings = Settings::read(&settings_file);
-        stdio::StdioTarget {
-            addr: settings
-                .api
-                .enabled
-                .then(|| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), settings.api.port)),
-            token: settings.api.token,
-            allow_control: settings.api.allow_control,
+    stdio::run(info, || stdio_target(paths)).map_err(|e| e.to_string())
+}
+
+/// Where the next request goes, worked out afresh for every request: the
+/// running instance may start, stop or move its server meanwhile. The token
+/// goes only to a port the instance has marked as its own.
+fn stdio_target(paths: &Paths) -> stdio::StdioTarget {
+    // Read only: the running instance owns the file.
+    let settings = Settings::read(&paths.settings_file());
+    let endpoint = endpoint(paths, &settings.api);
+    stdio::StdioTarget {
+        addr: endpoint.map(|e| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), e.port)),
+        token: match endpoint {
+            Some(e) if e.confirmed => settings.api.token,
+            _ => String::new(),
+        },
+        allow_control: settings.api.allow_control,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(dir: &std::path::Path) -> Paths {
+        Paths {
+            data_dir: dir.to_path_buf(),
+            portable: false,
+            custom: true,
         }
-    };
-    stdio::run(info, target).map_err(|e| e.to_string())
+    }
+
+    fn save(paths: &Paths, enabled: bool) -> std::io::Result<()> {
+        let mut settings = Settings::default();
+        settings.api.enabled = enabled;
+        settings.api.port = 8180;
+        settings.api.token = "0123456789abcdef0123".into();
+        settings.api.allow_control = true;
+        settings.save(&paths.settings_file())
+    }
+
+    #[test]
+    fn the_endpoint_is_confirmed_only_by_a_mark() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = paths(dir.path());
+        let mut api = ApiSettings::default();
+        assert_eq!(endpoint(&paths, &api), None, "turned off, nothing marked");
+        api.enabled = true;
+        assert_eq!(
+            endpoint(&paths, &api),
+            Some(Endpoint {
+                port: 8180,
+                confirmed: false
+            })
+        );
+        let mark = ServerMark::hold(dir.path(), 18_181, "tower-bridge")?;
+        let marked = Some(Endpoint {
+            port: 18_181,
+            confirmed: true,
+        });
+        assert_eq!(endpoint(&paths, &api), marked, "the mark beats the setting");
+        api.enabled = false;
+        assert_eq!(
+            endpoint(&paths, &api),
+            marked,
+            "also while the file says off"
+        );
+        drop(mark);
+        assert_eq!(endpoint(&paths, &api), None);
+        Ok(())
+    }
+
+    #[test]
+    fn stdio_target_sends_the_token_only_to_a_marked_port() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = paths(dir.path());
+        save(&paths, true)?;
+        let at = |port: u16| Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port));
+
+        let target = stdio_target(&paths);
+        assert_eq!(target.addr, at(8180));
+        assert_eq!(target.token, "", "nothing confirms the port from the file");
+        assert!(target.allow_control);
+
+        let mark = ServerMark::hold(dir.path(), 18_181, "tower-bridge")?;
+        let target = stdio_target(&paths);
+        assert_eq!(target.addr, at(18_181));
+        assert_eq!(target.token, "0123456789abcdef0123");
+        drop(mark);
+
+        let target = stdio_target(&paths);
+        assert_eq!(target.addr, at(8180));
+        assert_eq!(target.token, "");
+
+        save(&paths, false)?;
+        assert_eq!(stdio_target(&paths).addr, None, "turned off");
+        Ok(())
+    }
 }

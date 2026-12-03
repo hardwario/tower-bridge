@@ -1476,6 +1476,58 @@ mod tests {
     }
 
     #[test]
+    fn formats_an_empty_nfc_tag_on_write() {
+        let tag = crate::bus::mock::SimNtag::unformatted();
+        let trace = tag.trace();
+        let mut tag = Some(tag);
+        let opener: Opener = Box::new(move || {
+            let env = Arc::new(Mutex::new(Values {
+                temperature: Some(21.0),
+                ..Values::default()
+            }));
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env);
+            if let Some(tag) = tag.take() {
+                bus.attach(1, crate::nfc::ADDRESSES[0], Box::new(tag));
+            }
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let acq = match Acquisition::spawn(
+            AcqConfig::default(),
+            opener,
+            Box::new(MockClock::new()),
+            tx,
+        ) {
+            Ok(a) => a,
+            Err(e) => panic!("spawn failed: {e}"),
+        };
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Nfc(Some(_))));
+        let Some(AcqEvent::Nfc(Some(info))) = found else {
+            panic!("no NFC Tag event");
+        };
+        assert!(!info.formatted, "found empty");
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::WriteNfcUrl(
+            "https://www.hardwario.com".into(),
+            Some(reply),
+        ));
+        match done.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(info)) => {
+                assert!(info.formatted, "the answer says it is formatted now");
+                assert_eq!(info.url.as_deref(), Some("https://www.hardwario.com"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // What the front ends are told, too.
+        let told = recv_until(&rx, |e| matches!(e, AcqEvent::Nfc(Some(n)) if n.formatted));
+        assert!(told.is_some(), "the new state is announced");
+        let t = trace.lock().map(|t| t.clone()).unwrap_or_default();
+        assert_eq!(t.block0_writes.len(), 1);
+        assert!(t.fault.is_none(), "{:?}", t.fault);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
     fn says_when_more_bridges_are_plugged_in() {
         struct Two;
         impl Bridges for Two {

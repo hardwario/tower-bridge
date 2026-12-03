@@ -82,36 +82,32 @@
     {/if}
   </p>
 
-  {#if nfc.formatted}
-    <form class="write" onsubmit={write}>
-      <input
-        class="input"
-        type="text"
-        inputmode="url"
-        spellcheck="false"
-        autocomplete="off"
-        placeholder="https://…"
-        aria-label={m.url}
-        bind:value={draft}
-        oninput={() => {
-          edited = true;
-          error = null;
-          written = false;
-        }}
-        disabled={busy}
-      />
-      <button class="btn" type="submit" disabled={busy || !target || target === (nfc.url ?? "")} aria-busy={busy}>
-        <Icon name={busy ? "loader" : "nfc"} size={14} />
-        {busy ? m.writing : m.write}
-      </button>
-    </form>
-    <p class="detail" class:error={!!error} class:ok={written && !error} role="status">
-      {#if error}<Icon name="warning" size={14} /> {error}{:else if written}<Icon name="check" size={14} />
-        {m.written}{:else}{m.hint}{/if}
-    </p>
-  {:else}
-    <p class="detail error"><Icon name="warning" size={14} /> {m.notFormatted}</p>
-  {/if}
+  <form class="write" onsubmit={write}>
+    <input
+      class="input"
+      type="text"
+      inputmode="url"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="https://…"
+      aria-label={m.url}
+      bind:value={draft}
+      oninput={() => {
+        edited = true;
+        error = null;
+        written = false;
+      }}
+      disabled={busy}
+    />
+    <button class="btn" type="submit" disabled={busy || !target || target === (nfc.url ?? "")} aria-busy={busy}>
+      <Icon name={busy ? "loader" : "nfc"} size={14} />
+      {busy ? m.writing : m.write}
+    </button>
+  </form>
+  <p class="detail" class:error={!!error} class:ok={written && !error} role="status">
+    {#if error}<Icon name="warning" size={14} /> {error}{:else if written}<Icon name="check" size={14} />
+      {m.written}{:else}{nfc.formatted ? m.hint : m.emptyHint}{/if}
+  </p>
 </section>
 
 <style>

@@ -104,7 +104,7 @@ Die GPS-Karte erscheint, wenn ein TOWER GPS Module angeschlossen ist. Sie zeigt,
 
 ### TOWER NFC Tag {#nfc}
 
-Der TOWER NFC Tag enthält eine Webadresse. Ein Telefon, das ihn berührt, öffnet sie, zum Beispiel eine Seite über den Raum oder das Gerät. Die Karte erscheint, wenn der Tag angeschlossen ist, und zeigt die Adresse auf dem Tag. Geben Sie eine neue ein und drücken Sie **Schreiben**; ohne `https://` wird es ergänzt. Adressen bis 240 Zeichen passen.
+Der TOWER NFC Tag enthält eine Webadresse. Ein Telefon, das ihn berührt, öffnet sie, zum Beispiel eine Seite über den Raum oder das Gerät. Die Karte erscheint, wenn der Tag angeschlossen ist, und zeigt die Adresse auf dem Tag. Geben Sie eine neue ein und drücken Sie **Schreiben**; ohne `https://` wird es ergänzt. Adressen bis 240 Zeichen passen. Ein neuer, leerer Tag wird beim ersten Schreiben formatiert; die Karte weist darauf hin.
 
 ### TOWER Bridge Module {#bridge}
 
@@ -112,7 +112,7 @@ Zeigt die auf jedem I²C-Kanal erkannten Module (auch das Relay Module). **Ident
 
 ## Daten {#data}
 
-Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. Exporte enthalten eine Zeile pro Messung und I²C-Kanal. Die Diagramme sind im Dashboard. Ein weiterer Sensor auf einem Kanal (ein Humidity Tag neben dem Climate Module) hat eigene Zeilen; die letzten beiden Spalten nennen den Sensor und das Modul.
+Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. XLSX-Dateien nennen jede Zeit zweimal, als Ortszeit und in UTC (Spalte **Zeit (UTC)**), sodass sich die Stunde, die sich am Ende der Sommerzeit wiederholt, unterscheiden lässt; in CSV enthält `timestamp` den UTC-Versatz. Exporte enthalten eine Zeile pro Messung und I²C-Kanal. Die Diagramme sind im Dashboard. Ein weiterer Sensor auf einem Kanal (ein Humidity Tag neben dem Climate Module) hat eigene Zeilen; die letzten beiden Spalten nennen den Sensor und das Modul.
 
 ![Daten](images/de/data.webp)
 

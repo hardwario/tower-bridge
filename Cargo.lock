@@ -5722,6 +5722,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tempfile",
  "thiserror 2.0.21",
  "tower-bridge-core",
  "tower-bridge-service",
@@ -5777,6 +5778,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zip",
 ]
 
 [[package]]

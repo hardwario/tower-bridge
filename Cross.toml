@@ -1,15 +1,37 @@
 # Used by `cross` for the Linux release builds of tower-bridge-cli (see
-# .github/workflows/release.yml). hidapi links against libudev, so the target
-# architecture's development package must be in the build container;
-# $CROSS_DEB_ARCH is set by cross (amd64, arm64, ...).
+# .github/workflows/release.yml and cross.yml). hidapi links against libudev,
+# so the target architecture's development package must be in the build
+# container; $CROSS_DEB_ARCH is set by cross (amd64, arm64, armhf).
+#
+# The images are pinned by digest: the tag 0.2.5 can be moved, and these
+# builds run with the release's signing next door. cross 0.2.5 (the version
+# the workflows install) puts the string into the FROM line of the image it
+# derives for `pre-build`, so a digest works there. The digests are those of
+# the tag 0.2.5, read from ghcr.io on 2026-12-01; to read them again:
+#
+#   for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf; do
+#     token=$(curl -fsSL "https://ghcr.io/token?scope=repository:cross-rs/$t:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+#     curl -fsSI -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json" \
+#       "https://ghcr.io/v2/cross-rs/$t/manifests/0.2.5" | grep -i '^docker-content-digest'
+#   done
 
 [target.x86_64-unknown-linux-gnu]
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-gnu@sha256:9e5b39c09874bc1816c675ed11afca2c2ed6cee0c4ed2b3c1d5763c346c9ae3f"
 pre-build = [
     "dpkg --add-architecture $CROSS_DEB_ARCH",
     "apt-get update && apt-get install --assume-yes libudev-dev:$CROSS_DEB_ARCH pkg-config",
 ]
 
 [target.aarch64-unknown-linux-gnu]
+image = "ghcr.io/cross-rs/aarch64-unknown-linux-gnu@sha256:7f8308a8734d9fcd2ebbe9a3e4bdea74af293f0799d80c3cc341e340cda49a4c"
+pre-build = [
+    "dpkg --add-architecture $CROSS_DEB_ARCH",
+    "apt-get update && apt-get install --assume-yes libudev-dev:$CROSS_DEB_ARCH pkg-config",
+]
+
+# 32-bit Raspberry Pi OS on a Raspberry Pi 2 or newer (ARMv7, hard float).
+[target.armv7-unknown-linux-gnueabihf]
+image = "ghcr.io/cross-rs/armv7-unknown-linux-gnueabihf@sha256:4a08bebb60f08d52c1885b643a768f163c7318c05f91cf119f6c02855ea52699"
 pre-build = [
     "dpkg --add-architecture $CROSS_DEB_ARCH",
     "apt-get update && apt-get install --assume-yes libudev-dev:$CROSS_DEB_ARCH pkg-config",

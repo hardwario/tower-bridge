@@ -32,6 +32,49 @@ Every sensor gets its own series (GitHub issue #2).
   simulated bridge (`--simulate`) has a Humidity Tag and a Temperature Tag
   next to its Climate Module.
 - Dependencies: url 2.5.9 (RUSTSEC-2026-0592).
+- Access token: `tower-bridge-cli` and the MCP stdio bridge
+  (`tower-bridge-cli mcp`, `tower-bridge --mcp-stdio`) send the token only to
+  an API server that the running instance has marked as its own. While its
+  server listens, the instance holds a lock on `api-server-<port>.lock` in its
+  data folder. Where nothing confirms the port, because another program or
+  another user's listens there, the request goes without the token and the
+  message says why. A TOWER Bridge older than 1.2.0 makes no mark, so with
+  *Allow network access* on it needs an update before the CLI can use it; with
+  it off, requests need no token and nothing changes.
+- The dashboard window is granted only what it uses of Tauri, listening to
+  the app's events, instead of the whole `core:default` set (the app's own
+  commands need no permission). Nothing changes on screen.
+- Release builds: the `cross` images of the Linux CLI builds are pinned by
+  digest, so a moved tag cannot change what builds the release. There is a
+  CLI for 32-bit Raspberry Pi OS (`armv7-unknown-linux-gnueabihf`, a
+  Raspberry Pi 2 or newer; not the Pi 1 and Zero), which the Cross workflow
+  and the release start under QEMU before they pack it. The release's draft
+  stage and a dry run both check the nine Linux files, with their checksums
+  and the architecture of each binary.
+- MQTT: the retained topics of a sensor, a Relay Module or a GPS Module that
+  was unplugged while the app was closed are cleared from the broker after
+  the next start. The app keeps the list of its topics in `mqtt-topics.json`
+  in the data folder (for one broker and prefix) and clears those whose module
+  the Bridge Module no longer shows: sensors and relay when it answers, the
+  GPS Module a minute later. Other topics on the broker are never touched, and
+  topics left by versions before 1.2.0 have to be removed by hand. A clear
+  that the client could not queue is tried again.
+- XLSX export: a new column **Time (UTC)** follows the time column, so the hour
+  that repeats at the end of daylight saving time can be told apart (the time
+  column is local time and reads the same twice). The columns after it move
+  one to the right: a program that reads the file by position must be
+  adjusted; one that reads it by header is not affected. The CSV already has
+  the UTC offset in `timestamp` and `unix_ms`, and does not change.
+- Linux: Open at Login works for an AppImage in a folder whose path has
+  spaces (or other special characters). The desktop entry had the path
+  unquoted, so it did not start at login. The app now writes it quoted, and
+  corrects an existing entry at its next start. A percent sign in the path
+  still does not work: GLib refuses such an entry.
+- NFC Tag: writing a URL to an empty tag (not NDEF formatted) formats it
+  first, in the app, `tower-bridge-cli nfc write`, the CLI dashboard and
+  `PUT /api/v1/nfc`; the I²C address and the lock bytes stay as they were.
+  The card, the CLI and its dashboard say that the tag is empty and that the
+  write formats it. The REST API no longer answers 409 `not_formatted`.
 
 ## 1.1.1 (2026-11-10)
 

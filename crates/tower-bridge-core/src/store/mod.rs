@@ -515,6 +515,70 @@ mod tests {
     use super::*;
     use crate::model::Values;
 
+    /// A time zone whose clocks go back, as in central Europe, at the end of
+    /// daylight saving time of 2026: +02:00 before 2026-10-25T01:00:00Z,
+    /// +01:00 after, so that the local time 02:00 to 03:00 happens twice.
+    /// The tests cannot use `TZ`: setting it needs `unsafe`, and Windows
+    /// does not read it.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct AutumnZone;
+
+    /// 2026-10-25T00:30:00Z and 01:30:00Z: both 02:30 in `AutumnZone`.
+    pub(crate) const BEFORE: i64 = 1_792_888_200_000;
+    pub(crate) const AFTER: i64 = 1_792_891_800_000;
+    const SWITCH_SECONDS: i64 = 1_792_890_000;
+
+    fn east(hours: i32) -> chrono::FixedOffset {
+        chrono::FixedOffset::east_opt(hours * 3600).unwrap_or_else(|| panic!("offset"))
+    }
+
+    impl chrono::TimeZone for AutumnZone {
+        type Offset = chrono::FixedOffset;
+
+        fn from_offset(_: &chrono::FixedOffset) -> Self {
+            AutumnZone
+        }
+
+        fn offset_from_local_date(
+            &self,
+            local: &chrono::NaiveDate,
+        ) -> chrono::LocalResult<chrono::FixedOffset> {
+            local
+                .and_hms_opt(12, 0, 0)
+                .map_or(chrono::LocalResult::None, |d| {
+                    self.offset_from_local_datetime(&d)
+                })
+        }
+
+        fn offset_from_local_datetime(
+            &self,
+            local: &chrono::NaiveDateTime,
+        ) -> chrono::LocalResult<chrono::FixedOffset> {
+            // The local clock read as if it were UTC.
+            let seconds = local.and_utc().timestamp();
+            if seconds < SWITCH_SECONDS + 3600 {
+                chrono::LocalResult::Single(east(2))
+            } else if seconds < SWITCH_SECONDS + 7200 {
+                chrono::LocalResult::Ambiguous(east(2), east(1))
+            } else {
+                chrono::LocalResult::Single(east(1))
+            }
+        }
+
+        fn offset_from_utc_date(&self, utc: &chrono::NaiveDate) -> chrono::FixedOffset {
+            utc.and_hms_opt(12, 0, 0)
+                .map_or(east(1), |d| self.offset_from_utc_datetime(&d))
+        }
+
+        fn offset_from_utc_datetime(&self, utc: &chrono::NaiveDateTime) -> chrono::FixedOffset {
+            east(if utc.and_utc().timestamp() < SWITCH_SECONDS {
+                2
+            } else {
+                1
+            })
+        }
+    }
+
     pub(crate) fn reading(ts: i64, t: f64) -> Reading {
         Reading {
             ts,

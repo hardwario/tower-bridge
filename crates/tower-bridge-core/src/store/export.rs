@@ -26,15 +26,33 @@ fn fmt(v: Option<f64>, decimals: usize) -> String {
 /// name the further sensor (empty for a channel's own row) and the modules
 /// that measured the row's values.
 /// `progress(done, total)` is called every 10 000 rows and may return
-/// `false` to cancel.
+/// `false` to cancel. The `timestamp` column is local time with its UTC
+/// offset, so the hour that repeats when the clocks go back can be told
+/// apart; `unix_ms` is the same instant for programs.
 pub fn write_csv<W: Write>(
+    conn: &Connection,
+    from: i64,
+    to: i64,
+    opts: CsvOptions,
+    out: W,
+    progress: impl FnMut(u64, u64) -> bool,
+) -> Result<u64> {
+    write_csv_in(&Local, conn, from, to, opts, out, progress)
+}
+
+/// [`write_csv`] with the local time of `zone`.
+pub(crate) fn write_csv_in<W: Write, Tz: TimeZone>(
+    zone: &Tz,
     conn: &Connection,
     from: i64,
     to: i64,
     opts: CsvOptions,
     mut out: W,
     mut progress: impl FnMut(u64, u64) -> bool,
-) -> Result<u64> {
+) -> Result<u64>
+where
+    Tz::Offset: std::fmt::Display,
+{
     let total = super::count(conn, from, to)?;
     let temp_col = if opts.fahrenheit {
         "temperature_f"
@@ -61,7 +79,7 @@ pub fn write_csv<W: Write>(
         let voc: Option<f64> = r.get(8)?;
         let sensor: String = r.get(9)?;
         let source = names.of(ts, channel, &sensor);
-        let stamp = Local
+        let stamp = zone
             .timestamp_millis_opt(ts)
             .single()
             .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))
@@ -241,6 +259,46 @@ mod tests {
                 "2000 5.00 sht20-40,Humidity Tag".to_string(),
             ]
         );
+        Ok(())
+    }
+
+    /// The hour that repeats when the clocks go back: the timestamps read the
+    /// same and only the UTC offset (and the Unix time) tell the rows apart.
+    #[test]
+    fn the_repeated_hour_differs_by_offset_and_unix_ms() -> Result<()> {
+        use crate::store::tests::{AFTER, AutumnZone, BEFORE};
+        let mut s = Store::open_in_memory()?;
+        s.insert_many(&[reading(BEFORE, 20.0), reading(AFTER, 21.0)])?;
+        let mut buf = Vec::new();
+        let opts = CsvOptions {
+            fahrenheit: false,
+            sea_level_pa: 101_325.0,
+        };
+        let n = write_csv_in(
+            &AutumnZone,
+            s.conn(),
+            0,
+            i64::MAX,
+            opts,
+            &mut buf,
+            |_, _| true,
+        )?;
+        assert_eq!(n, 2);
+        let text = String::from_utf8(buf).map_err(std::io::Error::other)?;
+        let rows: Vec<(&str, &str)> = text
+            .lines()
+            .skip(1)
+            .filter_map(|l| l.split_once(','))
+            .filter_map(|(stamp, rest)| Some((stamp, rest.split(',').next()?)))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("2026-10-25T02:30:00+02:00", "1792888200000"),
+                ("2026-10-25T02:30:00+01:00", "1792891800000"),
+            ]
+        );
+        assert_eq!(rows[0].0[..19], rows[1].0[..19], "the same clock reading");
         Ok(())
     }
 

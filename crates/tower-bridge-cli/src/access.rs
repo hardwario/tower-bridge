@@ -20,6 +20,7 @@ use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, History, HistoryQuery};
+use tower_bridge_service::api::endpoint;
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
 use tower_bridge_service::{
@@ -123,20 +124,10 @@ impl Access {
         let paths = ctx.paths()?;
         if let Some(holder) = InstanceLock::holder(&paths.lock_file()) {
             let settings = Settings::read(&paths.settings_file());
-            if !settings.api.enabled {
-                return Err(crate::failure(
-                    exit::BUSY,
-                    format!("{holder} is running and holds the bridge"),
-                    Some(
-                        "turn on its API server (in the app: Settings, API & MCP, Enable API server; for `run`: `config set api.enabled true` while it is stopped), or stop it",
-                    ),
-                ));
+            if endpoint(&paths, &settings.api).is_none() {
+                return Err(crate::remote::api_off(&holder));
             }
-            return Ok(Access::Remote(Remote::new(
-                &settings,
-                holder,
-                paths.settings_file(),
-            )));
+            return Ok(Access::Remote(Remote::new(&paths, &settings, holder)));
         }
         match Service::start(ServiceConfig {
             paths,

@@ -31,7 +31,11 @@
 
 A dry run builds everything without publishing: Actions, Release, Run
 workflow. Started on a branch it skips the signing; started on a release tag
-it signs too, but still publishes nothing.
+it signs too, but still publishes nothing. The Linux files are checked in a
+dry run too (the `linux-files` job: the nine files, their checksums and the
+architecture of each archive's binary), and the 32-bit ARM binary is started
+under QEMU. Files are named with the branch name (a `/` becomes `-`) instead
+of a version.
 
 ## Files
 
@@ -42,7 +46,7 @@ it signs too, but still publishes nothing.
 | `tower-bridge-<version>-linux-x86_64.AppImage`, `70-hardwario-tower-bridge.rules` | `build` (linux) |
 | `tower-bridge-cli-<version>-x86_64-pc-windows-msvc.zip` | `cli`, the exe inside signed by `sign` |
 | `tower-bridge-cli-<version>-universal-apple-darwin.tar.gz` | `cli`, the binary inside signed and notarized by `sign-macos` |
-| `tower-bridge-cli-<version>-<target>.tar.gz` (Linux x86_64 and aarch64) | `cli` |
+| `tower-bridge-cli-<version>-<target>.tar.gz` (Linux x86_64, aarch64 and armv7) | `cli` |
 
 ## Windows signing
 
