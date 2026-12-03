@@ -79,7 +79,7 @@ tower-bridge-cli config set api.token <token>  # your own token: at least 16 cha
 
 When `lcd led` runs the service itself (no app or `run` holds the bridge), the
 LED goes dark as the command ends, so it keeps running with the LED lit until
-Ctrl+C. Through a running instance it returns at once and the LED stays as set.
+Ctrl+C, or until the module or the bridge is gone, which ends it with exit code 4. Through a running instance it returns at once and the LED stays as set.
 
 `--help` after any command lists its options. `--simulate` uses a simulated
 bridge with every module; its data is kept apart from the real data (in

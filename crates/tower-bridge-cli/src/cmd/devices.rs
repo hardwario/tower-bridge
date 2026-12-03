@@ -171,12 +171,46 @@ pub fn lcd(ctx: &Ctx, out: Out, action: Option<LcdAction>) -> Result<()> {
         // for the LED to shine. A running instance keeps it lit.
         if matches!(access, Access::Local(_)) && info.led.color != LedColor::Off {
             eprintln!("hint: the LED goes dark when this command ends; Ctrl+C ends it");
-            let _ = crate::stop::receiver().recv();
+            // Also over when the module or the bridge is gone: nothing is
+            // left to shine, and waiting on would only look like it works.
+            hold_until_stopped(&crate::stop::receiver(), HOLD_CHECK, || {
+                let snap = access.snapshot()?;
+                if let Some(f) = device_failure(&snap.device) {
+                    return Err(f);
+                }
+                if snap.lcd.is_none() {
+                    return Err(crate::failure(
+                        exit::NOT_FOUND,
+                        "the TOWER LCD Module is gone",
+                        None,
+                    ));
+                }
+                Ok(())
+            })?;
         }
         Ok(())
     })();
     access.close();
     result
+}
+
+/// How often `lcd led` looks whether the module is still there.
+const HOLD_CHECK: Duration = Duration::from_millis(500);
+
+/// Wait for a stop (Ctrl+C), which ends normally, and look every `every`
+/// whether things are as they should be: an error from `still_there` ends
+/// the wait with it.
+fn hold_until_stopped(
+    stop: &crossbeam_channel::Receiver<()>,
+    every: Duration,
+    mut still_there: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    loop {
+        match stop.recv_timeout(every) {
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => still_there()?,
+            Ok(()) | Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
 }
 
 fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {
@@ -248,4 +282,33 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
         eprintln!("Written; phones open it when they touch the tag.");
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn holding_ends_normally_when_a_stop_is_asked_for() {
+        let (stop, rx) = crossbeam_channel::bounded(1);
+        let _ = stop.send(());
+        let result = hold_until_stopped(&rx, Duration::from_millis(10), || Ok(()));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn holding_ends_with_the_error_when_the_module_is_gone() {
+        let (_stop, rx) = crossbeam_channel::bounded::<()>(1);
+        let mut checks = 0;
+        let result = hold_until_stopped(&rx, Duration::from_millis(10), || {
+            checks += 1;
+            if checks < 3 {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!("gone"))
+            }
+        });
+        assert_eq!(checks, 3, "checked until it failed");
+        assert!(result.is_err_and(|e| e.to_string() == "gone"));
+    }
 }
