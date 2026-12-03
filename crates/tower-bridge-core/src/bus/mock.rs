@@ -1326,6 +1326,9 @@ pub struct SimulatedBridge {
     sgp: Arc<Mutex<SimSgpc3>>,
     gps: Arc<Mutex<SimGps>>,
     lcd: LcdSim,
+    /// The hand now over the LCD Module's sensor: whether it is held there,
+    /// and the number of the swipe or the hold (see [`SimulatedBridge::update_hand`]).
+    hand: Option<(bool, u64)>,
     seed: u64,
     /// When the environment was last updated: the LCD Module's polls select
     /// the channel ten times a second, which must not move it that often.
@@ -1358,6 +1361,7 @@ impl SimulatedBridge {
             sgp,
             gps,
             lcd,
+            hand: None,
             seed: 0x2545_F491_4F6C_DD1D,
             env_at: None,
         };
@@ -1386,6 +1390,42 @@ impl SimulatedBridge {
         if let Ok(mut pins) = self.lcd.expander.lock() {
             pins.left = wall % 30.0 < 0.3;
             pins.right = (45.0..46.5).contains(&(wall % 90.0));
+        }
+    }
+
+    /// The simulated person's other hand: a swipe every 20 s, 400 ms long,
+    /// the four directions in turn, and a hand held over the sensor for 2 s
+    /// every 2 minutes, ten seconds from the nearest swipe. It shows to a
+    /// gesture engine that is switched on.
+    fn update_hand(&mut self, wall: f64) {
+        const SWIPES: [(Photodiode, Photodiode); 4] = [
+            (Photodiode::L, Photodiode::R),
+            (Photodiode::R, Photodiode::L),
+            (Photodiode::D, Photodiode::U),
+            (Photodiode::U, Photodiode::D),
+        ];
+        let want = if (70.0..72.0).contains(&(wall % 120.0)) {
+            Some((true, (wall / 120.0) as u64))
+        } else if wall % 20.0 < 0.4 {
+            Some((false, (wall / 20.0) as u64))
+        } else {
+            None
+        };
+        if want == self.hand {
+            return;
+        }
+        self.hand = want;
+        let Ok(mut apds) = self.lcd.apds.lock() else {
+            return;
+        };
+        apds.hand_away();
+        match want {
+            Some((true, _)) => apds.hand_over(),
+            Some((false, n)) => {
+                let (from, to) = SWIPES[n as usize % SWIPES.len()];
+                apds.swipe(from, to);
+            }
+            None => {}
         }
     }
 
@@ -1500,6 +1540,7 @@ impl I2cBus for SimulatedBridge {
                 .map(|d| d.as_secs_f64())
                 .unwrap_or(0.0);
             self.update_buttons(wall);
+            self.update_hand(wall);
         }
         self.bus.write_read(addr, wr, rd)
     }
@@ -1721,6 +1762,44 @@ mod tests {
         assert_eq!(buttons(136.4)?, 0b0010);
         assert_eq!(buttons(136.6)?, 0);
         assert_eq!(buttons(225.0)?, 0b0010);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_bridge_swipes_on_schedule() -> Result<(), BusError> {
+        let mut bridge = SimulatedBridge::new();
+        bridge.bus.write(SWITCH_ADDR, &[0x01])?;
+        let apds = crate::lcd::APDS;
+        // PON from the light driver, GEN from the gesture setting.
+        bridge.bus.write(apds, &[0x80, 0x41])?;
+        // GMODE and the datasets waiting, at `wall`.
+        let seen = |bridge: &mut SimulatedBridge, wall: f64| -> Result<(u8, u8), BusError> {
+            bridge.update_hand(wall);
+            let mut five = [0u8; 5];
+            bridge.bus.write_read(apds, &[0xAB], &mut five)?;
+            Ok((five[0] & 1, five[3]))
+        };
+        // A swipe every 20 s, 400 ms long.
+        assert_eq!(seen(&mut bridge, 1210.0)?, (0, 0));
+        let mut firsts = Vec::new();
+        for n in 1..=4 {
+            let wall = 1200.0 + 20.0 * f64::from(n);
+            assert_eq!(seen(&mut bridge, wall)?, (1, 6), "swipe {n}");
+            let mut first = [0u8; 4];
+            bridge.bus.write_read(apds, &[0xFC], &mut first)?;
+            firsts.push(first);
+            bridge.bus.write(apds, &[0xAB, 0x04])?;
+            assert_eq!(seen(&mut bridge, wall + 0.5)?, (0, 0));
+        }
+        firsts.sort_unstable();
+        firsts.dedup();
+        assert_eq!(firsts.len(), 4, "the four directions in turn: {firsts:?}");
+
+        // A hand held for 2 s every 2 minutes, between swipes.
+        assert_eq!(seen(&mut bridge, 1269.0)?, (0, 0));
+        assert_eq!(seen(&mut bridge, 1270.0)?, (1, 32));
+        assert_eq!(seen(&mut bridge, 1271.9)?, (1, 32));
+        assert_eq!(seen(&mut bridge, 1272.1)?.0, 0);
         Ok(())
     }
 
