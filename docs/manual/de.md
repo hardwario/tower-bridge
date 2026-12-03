@@ -96,11 +96,15 @@ Das Panel **Tasten und LED** erscheint, wenn ein TOWER LCD Module angeschlossen 
 - Ein Klick auf eine Farbe stellt sie ein. **Blinken** lässt die LED einmal pro Sekunde aufleuchten.
 - Solange ein Alarm aktiv ist, blinkt die LED rot, was Sie auch eingestellt haben, und zeigt danach, wenn der Alarm vorbei oder bestätigt ist, wieder Ihre Einstellung (siehe [LCD Module](#lcd-settings) in den Einstellungen). Das Panel weist darauf hin.
 - Die LED erlischt, wenn TOWER Bridge beendet wird.
-- Das Display und seine Hintergrundbeleuchtung lassen sich nicht nutzen: Das Display braucht ein Core Module, das das Bridge Module nicht ersetzen kann. Der Lichtsensor des Moduls wird von der App noch nicht verwendet.
+- Das Display und seine Hintergrundbeleuchtung lassen sich nicht nutzen: Das Display braucht ein Core Module, das das Bridge Module nicht ersetzen kann.
 
 Dasselbe geht auf der Kommandozeile (`tower-bridge-cli lcd led red --blink`) und mit **Änderungen erlauben** auch über die REST-API und MCP.
 
 Die zwei Tasten des Moduls liest die App etwa zehnmal pro Sekunde. Ein Druck, der innerhalb einer Sekunde losgelassen wird, ist ein **Klick**; eine Taste, die eine ganze Sekunde gedrückt bleibt, ist ein **Halten**, das einmal gemeldet wird, wenn die Sekunde um ist. Was jede Taste auslöst, stellen Sie unter [LCD Module](#lcd-settings) in den Einstellungen ein. Sehr kurze Tipper (unter etwa einer Zehntelsekunde) können verloren gehen, ebenso Tastendrücke während der Modulsuche, die etwa eine Sekunde dauert und einmal pro Minute läuft.
+
+Der Lichtsensor des Moduls misst das Licht im Raum als eigenen Sensor (`apds9960-39`): Seine Linie erscheint im Beleuchtungsdiagramm neben der des Climate Module, und auf einem Kanal ohne anderen Lichtsensor ist er das Licht des Kanals. Die Werte sind vorerst nur ungefähr: Die Umrechnung in Lux wurde noch nicht mit einem Referenzsensor überprüft.
+
+**Gesten und Annäherung** sind aus, bis Sie in den Einstellungen unter [LCD Module](#lcd-settings) **Gesten und Annäherung lesen** einschalten. Dann ist ein Wischen der Hand über dem Sensor nach oben, unten, links oder rechts eine Geste, und eine Hand, die eine ganze Sekunde über dem Sensor bleibt, ist **nah** (und **fern**, wenn sie weggenommen wird). Jedes kann tun, was Sie einstellen, wie ein Tastendruck. Das Lesen des Sensors beschäftigt das Bridge Module stärker und verlängert die Messungen etwas, und solange eine Hand über dem Sensor ist, zeigt das Licht keinen Wert. Ein sehr schnelles Wischen kann verloren gehen.
 
 ### CO₂ und VOC {#air}
 
@@ -174,6 +178,8 @@ Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen 
 **Alarme mit der LED anzeigen** (standardmäßig an) lässt die LED des TOWER LCD Module rot blinken, solange ein Alarm aktiv und nicht bestätigt ist und TOWER Bridge läuft.
 
 Darunter legen Sie fest, was jede Taste tut: **Linke Taste, Klick**, **Linke Taste, halten**, **Rechte Taste, Klick** und **Rechte Taste, halten**. Jede kann nichts tun, das Relais eines Relay Module schalten (TRUE oder FALSE aktivieren oder einen Impuls in der beim Relais eingestellten Länge), Alarme bestätigen oder **Daten markieren**. Das Bestätigen beendet das Blinken der LED; die Alarme bleiben aktiv, und ein neuer Alarm lässt die LED wieder blinken. Eine Markierung ist eine dünne senkrechte Linie in den Diagrammen des Dashboards, und jeder Tastendruck wird, was er auch bewirkt, zusätzlich gespeichert, ins Protokoll geschrieben und per MQTT gesendet (`tower/button/0/left` und `.../right`). Die Tasten arbeiten, wie hier eingestellt, unabhängig von **Änderungen erlauben** und **Relaissteuerung erlauben**.
+
+**Gesten und Annäherung lesen** (standardmäßig aus) schaltet das Lesen von Wischgesten und einer Hand über dem Sensor ein. Dann erscheinen sechs weitere Zeilen: **Wischen nach oben**, **Wischen nach unten**, **Wischen nach links**, **Wischen nach rechts**, **Hand 1 s über dem Sensor** und **Hand weg**, jede mit derselben Auswahl an Aktionen wie die Tasten. Sie werden wie Tastendrücke gespeichert, ins Protokoll geschrieben und per MQTT gesendet (`tower/gesture/0` und `tower/proximity/0`).
 
 ### Updates {#updates}
 

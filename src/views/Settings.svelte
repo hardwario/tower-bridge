@@ -16,6 +16,7 @@
     DATE_FORMATS,
     DECIMAL_SEPARATORS,
     LCD_ACTIONS,
+    LCD_GESTURE_TRIGGERS,
     LCD_TRIGGERS,
     METRICS,
     TIME_FORMATS,
@@ -513,7 +514,14 @@
           onchange={(v) => live.save((x) => (x.lcd.led_alert = v))}
         />
       </Field>
-      {#each LCD_TRIGGERS as trigger (trigger)}
+      <Field label={st.lcd.gestures} hint={st.lcd.gesturesHint}>
+        <Toggle
+          checked={s.lcd.gestures}
+          label={st.lcd.gestures}
+          onchange={(v) => live.save((x) => (x.lcd.gestures = v))}
+        />
+      </Field>
+      {#each s.lcd.gestures ? [...LCD_TRIGGERS, ...LCD_GESTURE_TRIGGERS] : LCD_TRIGGERS as trigger (trigger)}
         <Field label={st.lcd.triggers[trigger]}>
           <select
             class="select"

@@ -31,7 +31,7 @@ const FAILED_CYCLES_REDETECT: u32 = 3;
 const FAILED_CYCLES_REOPEN: u32 = 5;
 /// How often to look for sensors and a Relay Module that were not found
 /// (a tag may be plugged in while the app runs).
-const PROBE_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const PROBE_INTERVAL: Duration = Duration::from_secs(60);
 /// Switch channels searched for a Relay Module.
 const RELAY_CHANNELS: [u8; 2] = [0, 1];
 /// An LCD Module is polled in the idle time of a measurement only when this
@@ -109,12 +109,18 @@ pub enum AcqCommand {
     /// Blink red for an active alert, or stop; no reply. Kept also while no
     /// module is there, for the one that is found later.
     SetLedSignal(bool),
+    /// Read the LCD Module's gestures and proximity, or stop; no reply. Kept
+    /// also while no module is there, for the one that is found later.
+    SetGestures(bool),
     Shutdown,
 }
 
 impl AcqCommand {
     fn is_lcd(&self) -> bool {
-        matches!(self, AcqCommand::SetLed(..) | AcqCommand::SetLedSignal(_))
+        matches!(
+            self,
+            AcqCommand::SetLed(..) | AcqCommand::SetLedSignal(_) | AcqCommand::SetGestures(_)
+        )
     }
 
     fn is_relay(&self) -> bool {
@@ -157,6 +163,8 @@ pub struct AcqConfig {
     pub interval: Duration,
     pub channel: ChannelMode,
     pub climate_r1: [ClimateR1; 2],
+    /// Read the LCD Module's gestures and proximity.
+    pub lcd_gestures: bool,
     /// Where sensors keep state between runs (the LP8 sensor state, the
     /// SGPC3 baseline); none keeps nothing.
     pub state_dir: Option<std::path::PathBuf>,
@@ -168,6 +176,7 @@ impl Default for AcqConfig {
             interval: Duration::from_secs(10),
             channel: ChannelMode::Auto,
             climate_r1: [ClimateR1::Auto; 2],
+            lcd_gestures: false,
             state_dir: None,
         }
     }
@@ -387,6 +396,10 @@ impl Worker {
         rx: Receiver<AcqCommand>,
         events: Sender<AcqEvent>,
     ) -> Self {
+        let lcd_wanted = LcdWanted {
+            gestures: config.lcd_gestures,
+            ..LcdWanted::default()
+        };
         Self {
             config,
             clock,
@@ -397,7 +410,7 @@ impl Worker {
             last_nfc: None,
             last_gps: None,
             last_lcd: None,
-            lcd_wanted: LcdWanted::default(),
+            lcd_wanted,
             gps_rejected_until: [None; 2],
             pulse: None,
             deferred: VecDeque::new(),
@@ -846,6 +859,22 @@ impl Worker {
         }
     }
 
+    /// Read the gestures or stop; kept without a module.
+    fn set_gestures(&mut self, bus: &mut dyn I2cBus, lcd: &mut Option<LcdModule>, on: bool) {
+        self.lcd_wanted.gestures = on;
+        if let Some(module) = lcd.as_mut() {
+            // A write the sensor does not take is made good by the check of
+            // its enable register within a minute.
+            match module.set_gestures(bus, on) {
+                // A `far` owed to a hand that was reported near.
+                Ok(events) => self.emit_inputs(events),
+                Err(e) => warn!("LCD Module gestures: {e}"),
+            }
+            let info = module.info();
+            self.emit_lcd(Some(info));
+        }
+    }
+
     fn immediate_command(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -890,6 +919,10 @@ impl Worker {
             }
             AcqCommand::SetLedSignal(on) => {
                 self.set_led_signal(bus, lcd, on);
+                lcd.is_some()
+            }
+            AcqCommand::SetGestures(on) => {
+                self.set_gestures(bus, lcd, on);
                 lcd.is_some()
             }
             other => {
@@ -1422,6 +1455,7 @@ impl Worker {
                 }
                 // Not connected: the wish waits for the module.
                 AcqCommand::SetLedSignal(on) => self.lcd_wanted.alert_signal = on,
+                AcqCommand::SetGestures(on) => self.lcd_wanted.gestures = on,
             }
         }
     }
@@ -2411,6 +2445,139 @@ mod tests {
         assert_eq!(
             (event.channel, event.input, event.event),
             (0, crate::lcd::Input::Left, crate::lcd::InputKind::Click)
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    fn apds_enable(slot: &Arc<Mutex<Option<crate::bus::mock::LcdSim>>>) -> u8 {
+        slot.lock()
+            .ok()
+            .and_then(|s| {
+                s.as_ref()
+                    .and_then(|l| l.apds.lock().ok().map(|a| a.register(0x80)))
+            })
+            .unwrap_or(0)
+    }
+
+    fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn gestures_follow_the_setting() {
+        const ENGINES: u8 = 0x4C;
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_))));
+        let Some(AcqEvent::Lcd(Some(info))) = found else {
+            panic!("LCD Module not reported: {found:?}");
+        };
+        assert!(!info.gestures);
+        assert_eq!(apds_enable(&slot) & ENGINES, 0);
+
+        let commands = acq.sender();
+        let _ = commands.send(AcqCommand::SetGestures(true));
+        let on = recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(i)) if i.gestures));
+        assert!(on.is_some(), "the module reports gestures on");
+        wait_for("the gesture engine", || {
+            apds_enable(&slot) & ENGINES == ENGINES
+        });
+
+        let _ = commands.send(AcqCommand::SetGestures(false));
+        wait_for("the engine off", || apds_enable(&slot) & ENGINES == 0);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn gestures_wanted_at_start_are_on_when_the_module_is_found() {
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (tx, rx) = unbounded();
+        let config = AcqConfig {
+            interval: Duration::from_secs(2),
+            lcd_gestures: true,
+            ..AcqConfig::default()
+        };
+        let acq = match Acquisition::spawn(config, lcd_opener(Arc::clone(&slot), true), fast(2), tx)
+        {
+            Ok(a) => a,
+            Err(e) => panic!("spawn failed: {e}"),
+        };
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_))));
+        let Some(AcqEvent::Lcd(Some(info))) = found else {
+            panic!("LCD Module not reported: {found:?}");
+        };
+        assert!(info.gestures);
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_simulated_swipe_is_reported() {
+        use crate::bus::mock::Photodiode::{L, R};
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        let _ = acq.sender().send(AcqCommand::SetGestures(true));
+        // The light driver switches the sensor on within the first cycle, the
+        // engine only runs with it.
+        wait_for("the gesture engine", || apds_enable(&slot) & 0x4F == 0x4F);
+        let sim = slot.lock().ok().and_then(|s| s.clone());
+        let Some(sim) = sim else {
+            panic!("no simulated module");
+        };
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.swipe(L, R);
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_away();
+        }
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = found else {
+            panic!("no gesture event: {found:?}");
+        };
+        assert_eq!(
+            (event.channel, event.input, event.event),
+            (
+                0,
+                crate::lcd::Input::Gesture,
+                crate::lcd::oriented(crate::lcd::InputKind::Right)
+            )
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn switching_the_gestures_off_after_near_sends_far() {
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        let _ = acq.sender().send(AcqCommand::SetGestures(true));
+        wait_for("the gesture engine", || apds_enable(&slot) & 0x4F == 0x4F);
+        let sim = slot.lock().ok().and_then(|s| s.clone());
+        let Some(sim) = sim else {
+            panic!("no simulated module");
+        };
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        let near = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = near else {
+            panic!("no near: {near:?}");
+        };
+        assert_eq!(event.event, crate::lcd::InputKind::Near);
+        // The hand is still there when the setting is turned off.
+        let _ = acq.sender().send(AcqCommand::SetGestures(false));
+        let far = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = far else {
+            panic!("no far: {far:?}");
+        };
+        assert_eq!(
+            (event.input, event.event),
+            (crate::lcd::Input::Proximity, crate::lcd::InputKind::Far)
         );
         acq.shutdown(Duration::from_secs(2));
     }

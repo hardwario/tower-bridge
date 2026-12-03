@@ -161,6 +161,9 @@ impl Service {
                 interval: Duration::from_millis(settings.sample_interval_ms),
                 channel: settings.i2c_channel,
                 climate_r1: settings.climate_r1,
+                // Only the running service reads them: a short command would
+                // leave the engine switched on with nobody reading it.
+                lcd_gestures: full && settings.lcd.gestures,
                 state_dir: Some(paths.data_dir.clone()),
             },
             opener,
@@ -352,6 +355,37 @@ mod tests {
             Err(StartError::AlreadyRunning(..))
         ));
         session.shutdown(Duration::from_secs(2));
+        full.shutdown(Duration::from_secs(2));
+        Ok(())
+    }
+
+    /// Whether the LCD Module reads its gestures, once it is found.
+    fn lcd_reads_gestures(service: &Service) -> Option<bool> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            if let Some(lcd) = *service.state.lcd.read() {
+                return Some(lcd.gestures);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    #[test]
+    fn a_session_does_not_switch_the_gestures_on() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(
+            dir.path().join("settings.json"),
+            r#"{"lcd": {"gestures": true}}"#,
+        )?;
+        // A short command such as `status` would otherwise leave the sensor
+        // running its gesture engine, which nothing then reads.
+        let session = Service::start(config(dir.path(), Mode::Session))?;
+        assert_eq!(lcd_reads_gestures(&session), Some(false));
+        session.shutdown(Duration::from_secs(2));
+        // The running service does, so the test sees the module at all.
+        let full = Service::start(config(dir.path(), Mode::Full))?;
+        assert_eq!(lcd_reads_gestures(&full), Some(true));
         full.shutdown(Duration::from_secs(2));
         Ok(())
     }

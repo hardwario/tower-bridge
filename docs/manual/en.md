@@ -96,11 +96,15 @@ The **Buttons and LED** panel appears when a TOWER LCD Module is connected. Thro
 - Click a colour to set it. **Blink** makes the LED flash once a second.
 - While an alert is active, the LED blinks red, whatever you set, and shows your setting again when the alert is over or acknowledged (see [LCD Module](#lcd-settings) in the settings). The panel says so.
 - The LED goes dark when TOWER Bridge quits.
-- The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace. The module's light sensor is not used by the app yet.
+- The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace.
 
 The same works from the command line (`tower-bridge-cli lcd led red --blink`) and, with **Allow changes**, over the REST API and MCP.
 
 The module's two buttons are read about ten times a second. A press let go within a second is a **click**; a button held for a whole second is a **hold**, reported once when the second is up. What each does is set under [LCD Module](#lcd-settings) in the settings. Very short taps (under about a tenth of a second) can be missed, and so can presses during the search for modules, which takes about a second once a minute.
+
+The module's light sensor measures the room's light as a sensor of its own (`apds9960-39`): its line appears in the illuminance chart next to the Climate Module's, and on a channel without another light sensor it is that channel's light. Its values are approximate for now: the conversion to lux has not been checked against a reference sensor yet.
+
+**Gestures and proximity** are off until you turn on **Read gestures and proximity** under [LCD Module](#lcd-settings) in the settings. A swipe of the hand over the sensor, up, down, left or right, is then a gesture, and a hand held over it for a whole second is **near** (and **far** when it is taken away). Each can do what you set, like a button press. Reading the sensor keeps the Bridge Module busier and makes measurements slightly longer, and the light shows no value while a hand is over the sensor. A very fast swipe can be missed.
 
 ### CO₂ and VOC {#air}
 
@@ -174,6 +178,8 @@ The optional local server offers a REST API, Prometheus metrics and an MCP serve
 **Signal alerts with the LED** (on by default) makes the LED of the TOWER LCD Module blink red while an alert is active and not acknowledged, as long as TOWER Bridge runs.
 
 Below it you set what each button does: **Left button, click**, **Left button, hold**, **Right button, click** and **Right button, hold**. Each can do nothing, switch the relay of a Relay Module (activate TRUE or FALSE, or a pulse of the length set for the relay), acknowledge alerts, or **Mark the data**. Acknowledging stops the LED blinking; the alerts stay active, and a new alert makes the LED blink again. A mark is a thin vertical line in the Dashboard's charts, and every press, whatever it does, is also stored, written to the log and published on MQTT (`tower/button/0/left` and `.../right`). The buttons work as set here, whatever **Allow changes** and **Allow relay control** say.
+
+**Read gestures and proximity** (off by default) switches on the reading of swipes and of a hand over the sensor. Six more rows then appear: **Swipe up**, **Swipe down**, **Swipe left**, **Swipe right**, **Hand over the sensor for 1 s** and **Hand away**, each with the same choice of actions as the buttons. They are stored, written to the log and published on MQTT like presses (`tower/gesture/0` and `tower/proximity/0`).
 
 ### Updates {#updates}
 

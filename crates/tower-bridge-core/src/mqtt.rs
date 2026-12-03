@@ -426,8 +426,11 @@ impl Publisher {
     }
 
     /// A press of a button as `<prefix>/button/<channel>/<left|right>`:
-    /// `click` or `hold`. Not retained, and not remembered for clearing: a
-    /// press delivered to a late subscriber would start an automation late.
+    /// `click` or `hold`; a gesture as `<prefix>/gesture/<channel>`: `up`,
+    /// `down`, `left` or `right`; the hand over the sensor as
+    /// `<prefix>/proximity/<channel>`: `near` or `far`. Not retained, and not
+    /// remembered for clearing: an event delivered to a late subscriber would
+    /// start an automation late.
     pub fn publish_event(&mut self, ev: &InputEvent) -> Result<(), MqttError> {
         let topic = match ev.input {
             Input::Left | Input::Right => format!(
@@ -436,7 +439,8 @@ impl Publisher {
                 ev.channel,
                 ev.input.as_str()
             ),
-            _ => return Ok(()),
+            Input::Gesture => format!("{}/gesture/{}", self.prefix, ev.channel),
+            Input::Proximity => format!("{}/proximity/{}", self.prefix, ev.channel),
         };
         self.link.publish(topic, ev.event.as_str().into(), false)
     }
@@ -1160,6 +1164,34 @@ mod tests {
             seen.published,
             vec![("ext/button/0/left".into(), "hold".into(), false)]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn gestures_are_published_without_retain() -> Result<(), MqttError> {
+        let (mut p, link) = fake("tower");
+        p.publish_event(&button(Input::Gesture, InputKind::Right))?;
+        let mut near = button(Input::Proximity, InputKind::Near);
+        near.channel = 1;
+        p.publish_event(&near)?;
+        p.publish_event(&button(Input::Proximity, InputKind::Far))?;
+        assert_eq!(
+            link.take(),
+            vec![
+                "tower/gesture/0=right",
+                "tower/proximity/1=near",
+                "tower/proximity/0=far"
+            ]
+        );
+        assert_eq!(
+            link.take_not_retained(),
+            vec!["tower/gesture/0", "tower/proximity/1", "tower/proximity/0"]
+        );
+        // Not remembered, so nothing is cleared for them later.
+        p.publish_status(true)?;
+        link.take();
+        p.clear_all()?;
+        assert_eq!(link.take(), vec!["tower/status="]);
         Ok(())
     }
 

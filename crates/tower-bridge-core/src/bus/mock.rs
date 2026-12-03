@@ -699,10 +699,38 @@ pub struct SimApds {
     pub id: u8,
     /// Clear, red, green and blue counts of the ambient light channels.
     pub rgbc: [u16; 4],
+    /// Whether an integration has completed (STATUS AVALID, given PON and AEN).
+    pub avalid: bool,
     /// Register writes received, as address and bytes.
     pub writes: Vec<(u8, Vec<u8>)>,
     regs: [u8; 128],
     pointer: u8,
+    /// The gesture FIFO as the bytes U, D, L, R of each dataset, oldest first.
+    fifo: std::collections::VecDeque<u8>,
+    /// GMODE: the gesture engine is running (a hand is over the sensor).
+    gmode: bool,
+    /// GFOV: a dataset was lost because the FIFO was full.
+    gfov: bool,
+}
+
+/// One of the four photodiodes of the gesture engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Photodiode {
+    U,
+    D,
+    L,
+    R,
+}
+
+impl Photodiode {
+    fn index(self) -> usize {
+        match self {
+            Photodiode::U => 0,
+            Photodiode::D => 1,
+            Photodiode::L => 2,
+            Photodiode::R => 3,
+        }
+    }
 }
 
 impl Default for SimApds {
@@ -710,9 +738,13 @@ impl Default for SimApds {
         let mut s = Self {
             id: 0xAB,
             rgbc: [0; 4],
+            avalid: true,
             writes: Vec::new(),
             regs: [0; 128],
             pointer: 0x80,
+            fifo: std::collections::VecDeque::new(),
+            gmode: false,
+            gfov: false,
         };
         s.power_cycle();
         s
@@ -724,6 +756,15 @@ impl SimApds {
     pub const STATUS: u8 = 0x93;
     const ID: u8 = 0x92;
     const DATA: std::ops::RangeInclusive<u8> = 0x94..=0x9B;
+    const GCONF4: u8 = 0xAB;
+    const GFLVL: u8 = 0xAE;
+    const GSTATUS: u8 = 0xAF;
+    /// FIFO reads from 0xFC to 0xFF; the pointer wraps within them.
+    const FIFO: std::ops::RangeInclusive<u8> = 0xFC..=0xFF;
+    /// The gesture FIFO holds 32 datasets of four bytes.
+    const FIFO_BYTES: usize = 128;
+    const ENABLE_PON: u8 = 0x01;
+    const ENABLE_GEN: u8 = 0x40;
 
     /// The sensor lost power: registers at their reset values.
     pub fn power_cycle(&mut self) {
@@ -739,6 +780,70 @@ impl SimApds {
             self.regs[usize::from(reg - 0x80)] = value;
         }
         self.pointer = 0x80;
+        self.fifo.clear();
+        self.gmode = false;
+        self.gfov = false;
+    }
+
+    /// The gesture engine runs: PON and GEN are set.
+    fn gesture_engine_on(&self) -> bool {
+        let on = Self::ENABLE_PON | Self::ENABLE_GEN;
+        self.regs[0] & on == on
+    }
+
+    /// The sensor measures a dataset (U, D, L, R) with a hand over it: the
+    /// engine runs and the dataset goes into the FIFO. Nothing happens while
+    /// the engine is off.
+    pub fn push_dataset(&mut self, dataset: [u8; 4]) {
+        if !self.gesture_engine_on() {
+            return;
+        }
+        self.gmode = true;
+        if self.fifo.len() + 4 > Self::FIFO_BYTES {
+            // A full FIFO keeps its old data.
+            self.gfov = true;
+        } else {
+            self.fifo.extend(dataset);
+        }
+    }
+
+    /// A hand crosses the sensor from the `from` photodiode to the `to`
+    /// one: six datasets in the FIFO, the engine still running (see
+    /// [`SimApds::hand_away`]). Nothing happens while the engine is off.
+    pub fn swipe(&mut self, from: Photodiode, to: Photodiode) {
+        const STEPS: usize = 6;
+        for step in 0..STEPS {
+            let at = step as f64 / (STEPS - 1) as f64;
+            let mut dataset = [100u8; 4];
+            // The two photodiodes of the movement: strong where the hand is.
+            dataset[from.index()] = (40.0 + 160.0 * (1.0 - at)) as u8;
+            dataset[to.index()] = (40.0 + 160.0 * at) as u8;
+            self.push_dataset(dataset);
+        }
+    }
+
+    /// A hand stays over the sensor: the engine runs and keeps filling the
+    /// FIFO, which overflows.
+    pub fn hand_over(&mut self) {
+        for _ in 0..Self::FIFO_BYTES / 4 + 1 {
+            self.push_dataset([150; 4]);
+        }
+    }
+
+    /// The hand leaves: the engine stops (the FIFO keeps what it holds).
+    pub fn hand_away(&mut self) {
+        self.gmode = false;
+    }
+
+    /// The next byte a read returns, and the pointer after it.
+    fn read_next(&mut self) -> u8 {
+        let at = self.pointer;
+        if Self::FIFO.contains(&at) {
+            self.pointer = if at == 0xFF { 0xFC } else { at + 1 };
+            return self.fifo.pop_front().unwrap_or(0);
+        }
+        self.pointer = at.wrapping_add(1);
+        self.register(at)
     }
 
     /// A register as the chip reports it.
@@ -747,7 +852,10 @@ impl SimApds {
         let on = self.regs[0] & 0b11 == 0b11;
         match reg {
             Self::ID => self.id,
-            Self::STATUS => u8::from(on),
+            Self::STATUS => u8::from(on && self.avalid),
+            Self::GCONF4 => (self.regs[usize::from(reg - 0x80)] & !0b101) | u8::from(self.gmode),
+            Self::GFLVL => (self.fifo.len() / 4) as u8,
+            Self::GSTATUS => u8::from(!self.fifo.is_empty()) | u8::from(self.gfov) << 1,
             r if Self::DATA.contains(&r) => {
                 let i = usize::from(r - 0x94);
                 let [lo, hi] = self.rgbc[i / 2].to_le_bytes();
@@ -776,10 +884,22 @@ impl SimDevice for SimApds9960 {
         }
         for (i, &b) in rest.iter().enumerate() {
             let at = reg.wrapping_add(i as u8);
+            if at == SimApds::GCONF4 {
+                // GMODE written 1 or 0 enters or leaves the gesture engine;
+                // GFIFO_CLR empties the FIFO.
+                s.gmode = b & 0b001 != 0;
+                if b & 0b100 != 0 {
+                    s.fifo.clear();
+                    s.gfov = false;
+                }
+            }
             if at >= 0x80
                 && at != SimApds::ID
                 && at != SimApds::STATUS
+                && at != SimApds::GFLVL
+                && at != SimApds::GSTATUS
                 && !SimApds::DATA.contains(&at)
+                && !SimApds::FIFO.contains(&at)
             {
                 s.regs[usize::from(at - 0x80)] = b;
             }
@@ -790,8 +910,7 @@ impl SimDevice for SimApds9960 {
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
         let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
         for b in buf.iter_mut() {
-            *b = s.register(s.pointer);
-            s.pointer = s.pointer.wrapping_add(1);
+            *b = s.read_next();
         }
         Ok(())
     }
@@ -1207,6 +1326,9 @@ pub struct SimulatedBridge {
     sgp: Arc<Mutex<SimSgpc3>>,
     gps: Arc<Mutex<SimGps>>,
     lcd: LcdSim,
+    /// The hand now over the LCD Module's sensor: whether it is held there,
+    /// and the number of the swipe or the hold (see [`SimulatedBridge::update_hand`]).
+    hand: Option<(bool, u64)>,
     seed: u64,
     /// When the environment was last updated: the LCD Module's polls select
     /// the channel ten times a second, which must not move it that often.
@@ -1239,6 +1361,7 @@ impl SimulatedBridge {
             sgp,
             gps,
             lcd,
+            hand: None,
             seed: 0x2545_F491_4F6C_DD1D,
             env_at: None,
         };
@@ -1270,6 +1393,42 @@ impl SimulatedBridge {
         }
     }
 
+    /// The simulated person's other hand: a swipe every 20 s, 400 ms long,
+    /// the four directions in turn, and a hand held over the sensor for 2 s
+    /// every 2 minutes, ten seconds from the nearest swipe. It shows to a
+    /// gesture engine that is switched on.
+    fn update_hand(&mut self, wall: f64) {
+        const SWIPES: [(Photodiode, Photodiode); 4] = [
+            (Photodiode::L, Photodiode::R),
+            (Photodiode::R, Photodiode::L),
+            (Photodiode::D, Photodiode::U),
+            (Photodiode::U, Photodiode::D),
+        ];
+        let want = if (70.0..72.0).contains(&(wall % 120.0)) {
+            Some((true, (wall / 120.0) as u64))
+        } else if wall % 20.0 < 0.4 {
+            Some((false, (wall / 20.0) as u64))
+        } else {
+            None
+        };
+        if want == self.hand {
+            return;
+        }
+        self.hand = want;
+        let Ok(mut apds) = self.lcd.apds.lock() else {
+            return;
+        };
+        apds.hand_away();
+        match want {
+            Some((true, _)) => apds.hand_over(),
+            Some((false, n)) => {
+                let (from, to) = SWIPES[n as usize % SWIPES.len()];
+                apds.swipe(from, to);
+            }
+            None => {}
+        }
+    }
+
     fn update_env(&mut self) {
         self.env_at = Some(std::time::Instant::now());
         let wall = std::time::SystemTime::now()
@@ -1282,6 +1441,9 @@ impl SimulatedBridge {
         let tags = simulated_values(wall - 1800.0, n);
         if let Ok(mut env) = self.env.lock() {
             *env = values;
+        }
+        if let Ok(mut apds) = self.lcd.apds.lock() {
+            apds.rgbc = crate::sensors::apds9960::counts_for_lux(values.illuminance.unwrap_or(0.0));
         }
         if let Ok(mut env) = self.beside.lock() {
             *env = simulated_beside(values);
@@ -1378,6 +1540,7 @@ impl I2cBus for SimulatedBridge {
                 .map(|d| d.as_secs_f64())
                 .unwrap_or(0.0);
             self.update_buttons(wall);
+            self.update_hand(wall);
         }
         self.bus.write_read(addr, wr, rd)
     }
@@ -1478,6 +1641,105 @@ mod tests {
     }
 
     #[test]
+    fn the_simulated_apds_reports_light() -> Result<(), crate::sensors::SensorError> {
+        let mut bridge = SimulatedBridge::new();
+        bridge.write(SWITCH_ADDR, &[0x01])?;
+        crate::sensors::apds9960::init(&mut bridge)?;
+        let wanted = bridge
+            .env
+            .lock()
+            .ok()
+            .and_then(|v| v.illuminance)
+            .unwrap_or_default();
+        let Some(lux) = crate::sensors::apds9960::fetch(&mut bridge)? else {
+            panic!("no value from the simulated APDS-9960");
+        };
+        assert!(wanted > 10.0, "the simulated room is lit: {wanted}");
+        assert!(
+            (lux - wanted).abs() < 0.02 * wanted,
+            "{lux} lx against the room's {wanted} lx"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_plays_a_swipe() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let apds = crate::lcd::APDS;
+        // PON and GEN: the gesture engine runs.
+        bus.write(apds, &[0x80, 0x41])?;
+        // GCONF4, two unused registers, GFLVL and GSTATUS, in one read.
+        let mut five = [0u8; 5];
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!((five[0] & 1, five[3], five[4]), (0, 0, 0), "{five:?}");
+
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::L, Photodiode::R);
+        }
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 1, "the hand is over the sensor");
+        assert_eq!(five[3], 6, "six datasets");
+        assert_eq!(five[4] & 0b01, 1, "GVALID");
+
+        // The FIFO is read from 0xFC on, U D L R per dataset, oldest first.
+        let mut fifo = [0u8; 24];
+        bus.write_read(apds, &[0xFC], &mut fifo)?;
+        let (first, last) = (&fifo[..4], &fifo[20..]);
+        assert!(first[2] > first[3] + 100, "left first: {first:?}");
+        assert!(last[3] > last[2] + 100, "right last: {last:?}");
+        assert_eq!(first[0], first[1], "up and down stay level");
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[3], 0, "read datasets are gone");
+
+        if let Ok(mut s) = sim.apds.lock() {
+            s.hand_away();
+        }
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 0, "the hand left");
+
+        // Writing GFIFO_CLR empties the FIFO.
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::D, Photodiode::U);
+        }
+        bus.write(apds, &[0xAB, 0x04])?;
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[3], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_hand_held_over_the_simulated_apds_fills_the_fifo_up_to_32_datasets() -> Result<(), BusError>
+    {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let apds = crate::lcd::APDS;
+        bus.write(apds, &[0x80, 0x41])?;
+        if let Ok(mut s) = sim.apds.lock() {
+            s.hand_over();
+        }
+        let mut five = [0u8; 5];
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 1);
+        assert_eq!(five[3], 32);
+        assert_eq!(five[4] & 0b10, 0b10, "GFOV: it overflowed");
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_sees_no_hand_while_the_gesture_engine_is_off() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::L, Photodiode::R);
+        }
+        let mut five = [0u8; 5];
+        bus.write_read(crate::lcd::APDS, &[0xAB], &mut five)?;
+        assert_eq!((five[0] & 1, five[3]), (0, 0));
+        Ok(())
+    }
+
+    #[test]
     fn the_simulated_buttons_press_on_schedule() -> Result<(), BusError> {
         let mut bridge = SimulatedBridge::new();
         let mut buttons = |wall: f64| -> Result<u8, BusError> {
@@ -1500,6 +1762,44 @@ mod tests {
         assert_eq!(buttons(136.4)?, 0b0010);
         assert_eq!(buttons(136.6)?, 0);
         assert_eq!(buttons(225.0)?, 0b0010);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_bridge_swipes_on_schedule() -> Result<(), BusError> {
+        let mut bridge = SimulatedBridge::new();
+        bridge.bus.write(SWITCH_ADDR, &[0x01])?;
+        let apds = crate::lcd::APDS;
+        // PON from the light driver, GEN from the gesture setting.
+        bridge.bus.write(apds, &[0x80, 0x41])?;
+        // GMODE and the datasets waiting, at `wall`.
+        let seen = |bridge: &mut SimulatedBridge, wall: f64| -> Result<(u8, u8), BusError> {
+            bridge.update_hand(wall);
+            let mut five = [0u8; 5];
+            bridge.bus.write_read(apds, &[0xAB], &mut five)?;
+            Ok((five[0] & 1, five[3]))
+        };
+        // A swipe every 20 s, 400 ms long.
+        assert_eq!(seen(&mut bridge, 1210.0)?, (0, 0));
+        let mut firsts = Vec::new();
+        for n in 1..=4 {
+            let wall = 1200.0 + 20.0 * f64::from(n);
+            assert_eq!(seen(&mut bridge, wall)?, (1, 6), "swipe {n}");
+            let mut first = [0u8; 4];
+            bridge.bus.write_read(apds, &[0xFC], &mut first)?;
+            firsts.push(first);
+            bridge.bus.write(apds, &[0xAB, 0x04])?;
+            assert_eq!(seen(&mut bridge, wall + 0.5)?, (0, 0));
+        }
+        firsts.sort_unstable();
+        firsts.dedup();
+        assert_eq!(firsts.len(), 4, "the four directions in turn: {firsts:?}");
+
+        // A hand held for 2 s every 2 minutes, between swipes.
+        assert_eq!(seen(&mut bridge, 1269.0)?, (0, 0));
+        assert_eq!(seen(&mut bridge, 1270.0)?, (1, 32));
+        assert_eq!(seen(&mut bridge, 1271.9)?, (1, 32));
+        assert_eq!(seen(&mut bridge, 1272.1)?.0, 0);
         Ok(())
     }
 

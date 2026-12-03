@@ -172,6 +172,16 @@ CASES.push([
     ["click", "section:has(h2:text-is('LCD Module')) :text-is('Right button, hold')"],
   ],
 ]);
+// The gestures: a switch that brings six more rows, one per gesture and hand movement.
+CASES.push([
+  "lang=en&lcd=1",
+  [
+    ["tab", "settings"],
+    ["click", "section:has(h2:text-is('LCD Module')) [role=switch] >> nth=1"],
+    ["click", "section:has(h2:text-is('LCD Module')) :text-is('Swipe left')"],
+    ["click", "section:has(h2:text-is('LCD Module')) :text-is('Hand away')"],
+  ],
+]);
 CASES.push(["lang=de&lcd=1&theme=dark", [["tab", "settings"]]]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);

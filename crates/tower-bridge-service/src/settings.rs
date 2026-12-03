@@ -331,7 +331,10 @@ impl Default for RelaySettings {
 pub struct LcdSettings {
     /// The LED blinks red while an alert is active.
     pub led_alert: bool,
-    /// What each press of a button does.
+    /// Read the gestures and the proximity (the sensor is then read several
+    /// times a second).
+    pub gestures: bool,
+    /// What each press of a button and each gesture does.
     pub actions: LcdActions,
 }
 
@@ -339,6 +342,7 @@ impl Default for LcdSettings {
     fn default() -> Self {
         Self {
             led_alert: true,
+            gestures: false,
             actions: LcdActions::default(),
         }
     }
@@ -353,6 +357,12 @@ pub struct LcdActions {
     pub left_hold: Action,
     pub right_click: Action,
     pub right_hold: Action,
+    pub gesture_up: Action,
+    pub gesture_down: Action,
+    pub gesture_left: Action,
+    pub gesture_right: Action,
+    pub near: Action,
+    pub far: Action,
 }
 
 impl LcdActions {
@@ -363,6 +373,12 @@ impl LcdActions {
             (Input::Left, InputKind::Hold) => self.left_hold,
             (Input::Right, InputKind::Click) => self.right_click,
             (Input::Right, InputKind::Hold) => self.right_hold,
+            (Input::Gesture, InputKind::Up) => self.gesture_up,
+            (Input::Gesture, InputKind::Down) => self.gesture_down,
+            (Input::Gesture, InputKind::Left) => self.gesture_left,
+            (Input::Gesture, InputKind::Right) => self.gesture_right,
+            (Input::Proximity, InputKind::Near) => self.near,
+            (Input::Proximity, InputKind::Far) => self.far,
             _ => Action::None,
         }
     }
@@ -875,12 +891,57 @@ mod tests {
     }
 
     #[test]
+    fn gesture_actions_default_to_none() -> Result<(), serde_json::Error> {
+        let s = Settings::default();
+        assert!(!s.lcd.gestures, "reading the gestures is off until asked");
+        let events = [
+            (Input::Gesture, InputKind::Up),
+            (Input::Gesture, InputKind::Down),
+            (Input::Gesture, InputKind::Left),
+            (Input::Gesture, InputKind::Right),
+            (Input::Proximity, InputKind::Near),
+            (Input::Proximity, InputKind::Far),
+        ];
+        for (input, kind) in events {
+            assert_eq!(s.lcd.actions.for_event(input, kind), Action::None);
+        }
+        let set: Settings = serde_json::from_str(
+            r#"{"lcd": {"gestures": true, "actions": {"gesture_up": "mark",
+                "gesture_down": "relay_false", "gesture_left": "relay_true",
+                "gesture_right": "acknowledge_alerts", "near": "relay_pulse_true",
+                "far": "mark"}}}"#,
+        )?;
+        assert!(set.lcd.gestures);
+        let of = |i, k| set.lcd.actions.for_event(i, k);
+        assert_eq!(of(Input::Gesture, InputKind::Up), Action::Mark);
+        assert_eq!(of(Input::Gesture, InputKind::Down), Action::RelayFalse);
+        assert_eq!(of(Input::Gesture, InputKind::Left), Action::RelayTrue);
+        assert_eq!(
+            of(Input::Gesture, InputKind::Right),
+            Action::AcknowledgeAlerts
+        );
+        assert_eq!(
+            of(Input::Proximity, InputKind::Near),
+            Action::RelayPulseTrue
+        );
+        assert_eq!(of(Input::Proximity, InputKind::Far), Action::Mark);
+        // A file from before the gestures has none of the keys.
+        let old: Settings =
+            serde_json::from_str(r#"{"lcd": {"actions": {"left_click": "mark"}}}"#)?;
+        assert_eq!(old.lcd.actions.gesture_up, Action::None);
+        assert_eq!(old.lcd.actions.near, Action::None);
+        assert_eq!(SETTINGS_VERSION, 6, "a new key needs no migration");
+        Ok(())
+    }
+
+    #[test]
     fn each_press_has_its_own_action() {
         let actions = LcdActions {
             left_click: Action::RelayTrue,
             left_hold: Action::RelayFalse,
             right_click: Action::Mark,
             right_hold: Action::AcknowledgeAlerts,
+            ..Default::default()
         };
         let of = |i, k| actions.for_event(i, k);
         assert_eq!(of(Input::Left, InputKind::Click), Action::RelayTrue);

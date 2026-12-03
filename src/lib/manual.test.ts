@@ -48,6 +48,7 @@ const LABELS = [
   "settings.mqtt.allowControl",
   "settings.api.allowControl",
   "settings.lcd.ledAlert",
+  "settings.lcd.gestures",
   "settings.lcd.triggers.left_click",
   "settings.lcd.actions.mark",
   "banners.noModuleTitle",

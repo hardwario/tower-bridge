@@ -57,6 +57,10 @@ export function mqttTopics(
   }
   if (lcd) {
     for (const side of ["left", "right"]) rows.push([`${p}/button/${lcd.channel}/${side}`, "click | hold"]);
+    if (lcd.gestures) {
+      rows.push([`${p}/gesture/${lcd.channel}`, "up | down | left | right"]);
+      rows.push([`${p}/proximity/${lcd.channel}`, "near | far"]);
+    }
   }
   if (rows.length) rows.push([`${p}/status`, "online | offline"]);
   return rows;

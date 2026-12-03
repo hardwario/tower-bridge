@@ -14,6 +14,7 @@ use tower_bridge_core::relay::RelayInfo;
 use tracing::warn;
 
 use crate::hub::HubMsg;
+use crate::service::Mode;
 use crate::settings::Settings;
 use crate::state::ServiceState;
 
@@ -51,6 +52,9 @@ impl ServiceState {
         }
         if old.climate_r1 != new.climate_r1 {
             let _ = self.acq_tx.send(AcqCommand::SetClimateR1(new.climate_r1));
+        }
+        if self.mode == Mode::Full && old.lcd.gestures != new.lcd.gestures {
+            let _ = self.acq_tx.send(AcqCommand::SetGestures(new.lcd.gestures));
         }
         let _ = self.hub_tx.send(HubMsg::SettingsChanged {
             old: old.clone(),
