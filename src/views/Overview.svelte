@@ -47,6 +47,8 @@
   let span = $state<Span>(savedSpan());
   // Replaced whole, never changed in place: no deep reactivity needed.
   let history = $state.raw<History | null>(null);
+  /** Times of the marks made in the data (a button of the LCD Module) in the loaded window. */
+  let marks = $state.raw<number[]>([]);
   /** Only the newest load may land (an older, slower one must not overwrite it). */
   let loads = 0;
   let lastFetch = 0;
@@ -64,9 +66,14 @@
     lastFetch = t;
     const mine = ++loads;
     try {
-      const [h, range] = await Promise.all([api.history(t - conf.ms, t + 1, 240), api.dataRange()]);
+      const [h, range, events] = await Promise.all([
+        api.history(t - conf.ms, t + 1, 240),
+        api.dataRange(),
+        api.events(t - conf.ms, t + 1),
+      ]);
       if (mine !== loads) return;
       history = h;
+      marks = events.filter((e) => e.action === "mark").map((e) => e.ts);
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
     } catch (e) {
@@ -312,6 +319,7 @@
               history={shown}
               {group}
               rule={live.settings?.alerts[m]}
+              markers={marks}
               alerts={live.alertsFor(m)}
               maximized={layout.maximized === m}
               chartHeight={layout.maximized === m ? tallChart : 120}

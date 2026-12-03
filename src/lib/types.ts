@@ -239,6 +239,15 @@ export interface AlertLogEntry {
   threshold: number;
 }
 
+/** A press of an LCD Module button and the action it ran. */
+export interface InputEvent {
+  ts: number;
+  channel: number;
+  input: "left" | "right";
+  event: "click" | "hold";
+  action: "none" | "relay_true" | "relay_false" | "relay_pulse_true" | "relay_pulse_false" | "acknowledge_alerts" | "mark";
+}
+
 export interface Series {
   avg: (number | null)[];
   min: (number | null)[];

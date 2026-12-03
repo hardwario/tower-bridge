@@ -9,7 +9,7 @@ use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::lcd::{LcdInfo, LedChange};
-use tower_bridge_core::model::{DeviceState, Reading};
+use tower_bridge_core::model::{DeviceState, EventRecord, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
@@ -168,6 +168,23 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
         store::alert_log(&conn, limit)
+    })
+    .await?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn get_events(
+    app: AppHandle,
+    from: i64,
+    to: i64,
+    limit: Option<usize>,
+) -> CmdResult<Vec<EventRecord>> {
+    let db = app.state::<AppState>().paths.db_file();
+    let limit = limit.unwrap_or(1000).min(1000);
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = store::open_reader(&db)?;
+        store::events(&conn, from, to, limit)
     })
     .await?
     .map_err(Into::into)

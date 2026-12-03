@@ -150,6 +150,9 @@ CASES.push([
     ["click", ".card.lcd button:has-text('Off')"],
   ],
 ]);
+// Marks made by the buttons are drawn in the charts (the chart says how many it holds).
+CASES.push(["lang=en&lcd=marks", [["hover", ".chart[data-markers='2'] .u-over"]]]);
+CASES.push(["lang=cs&lcd=marks&theme=dark", [["hover", ".chart[data-markers='2'] .u-over"]]]);
 CASES.push(["lang=cs&lcd=signal&theme=dark", [["click", ".card.lcd button:has-text('Zelená')"]]]);
 CASES.push(["lang=de&lcd=blink&tags=0", [["hover", ".card.lcd .head .info"]]]);
 // Its section in the settings: signalling alerts with the LED.

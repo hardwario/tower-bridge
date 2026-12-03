@@ -6,7 +6,8 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
-//                   &lcd=1|blink|signal (an LCD Module on channel 0; its LED blinking, or signalling an alert)
+//                   &lcd=1|blink|signal|marks (an LCD Module on channel 0; its LED blinking, or signalling an alert;
+//                   with marks in the data made by its buttons)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
@@ -451,6 +452,24 @@ mockIPC(
         return { first: Date.now() - (params.has("gap") ? 30 : 14) * 86_400_000, last: Date.now() };
       case "get_history":
         return history(a.from as number, a.to as number, a.max_points as number | undefined);
+      case "get_events": {
+        // ?lcd=marks: two marks in the data, one of them from a hold, among presses that ran no action.
+        if (lcdParam !== "marks") return [];
+        const from = a.from as number;
+        const to = a.to as number;
+        const at = (ago: number, event: "click" | "hold", action: "mark" | "none") => ({
+          ts: now - ago,
+          channel: 0,
+          input: "left" as const,
+          event,
+          action,
+        });
+        return [
+          at(3_600_000, "click", "mark"),
+          at(5_400_000, "click", "none"),
+          at(7_200_000, "hold", "mark"),
+        ].filter((e) => e.ts >= from && e.ts < to);
+      }
       case "get_alert_log":
         return [
           {

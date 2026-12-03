@@ -26,6 +26,7 @@
     group,
     rule,
     lines,
+    markers = [],
     show = { min: false, avg: true, max: false },
     height = 170,
     compact = false,
@@ -37,6 +38,8 @@
     rule?: AlertRule;
     /** One line per I²C channel and further sensor on one, with its colour for the current theme and its name; hidden ones stay out of sight. */
     lines: { key: LineKey; color: string; name?: string; hidden?: boolean }[];
+    /** Times (Unix ms) of marks made in the data, drawn as thin vertical lines. */
+    markers?: number[];
     /** Horizontal lines at the window's minimum, average and maximum. */
     show?: { min: boolean; avg: boolean; max: boolean };
     height?: number;
@@ -119,6 +122,26 @@
       const y = Math.min(bottom, Math.max(top, at(limits.min)));
       if (y < bottom) ctx.fillRect(left, y, w, bottom - y);
       edge(at(limits.min));
+    }
+    ctx.restore();
+  }
+
+  /** The marks made in the data (a button of the LCD Module), as thin vertical lines under the data lines. */
+  function drawMarkers(u: uPlot, th: ChartTheme) {
+    const ctx = u.ctx;
+    const pr = uPlot.pxRatio;
+    const { left, top, width: w, height: h } = u.bbox;
+    ctx.save();
+    ctx.strokeStyle = th.muted;
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = pr;
+    for (const ts of markers) {
+      const x = Math.round(u.valToPos(ts / 1000, "x", true)) + 0.5;
+      if (x < left || x > left + w) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, top + h);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -418,6 +441,7 @@
         drawAxes: [
           (u) => {
             if (!noData) drawLimits(u, th, limits);
+            drawMarkers(u, th);
           },
         ],
         draw: [(u) => drawOverlays(u, th)],
@@ -480,6 +504,7 @@
   $effect(() => {
     void history;
     void linesKey;
+    void markers;
     const data = untrack(chartData);
     const [xMin, xMax] = xRange();
     if (!plot) return;
@@ -493,6 +518,7 @@
 <div
   class="chart"
   class:compact
+  data-markers={markers.length}
   bind:clientWidth={width}
   style:height="{height}px"
   style:--series={(lines.find((l) => !l.hidden) ?? lines[0])?.color}
