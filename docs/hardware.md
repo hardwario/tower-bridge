@@ -425,6 +425,62 @@ receiver acknowledges within about a second but leaves NAV-PVT polls
 unanswered for 10 s to more than 2 minutes (seen on a real module indoors), so
 the module is shown as searching from the acknowledgement on.
 
+## TOWER LCD Module
+
+A TCA9534A at `0x3C` and an APDS-9960 at `0x39` (schematic rev 2.4). The
+module sits on the TOWER I²C0 bus, which is channel 0 of the Bridge Module's
+switch; the app looks on both channels, as for the Relay Module. The address
+`0x3C` comes from A0 = A1 = GND and A2 = VDD; the `0x38` in the schematic is
+out of date.
+
+| Pin | Function | Level |
+|---|---|---|
+| P0 | backlight (BL+ through a P-channel MOSFET) | 1 = off |
+| P1 | right button | input, reads 1 while pressed |
+| P2 | DISP_ON of the display | 1 = display on |
+| P3 | left button | input, reads 1 while pressed |
+| P4 | LED, green | active low |
+| P5 | LED, red | active low |
+| P6 | LED, blue | active low |
+| P7 | DISP_CS | 1 = display not selected |
+
+What the Bridge Module reaches: the two buttons, the RGB LED and the
+APDS-9960 (ambient light, proximity, gestures). The display (a Sharp
+LS013B7DH03 memory LCD) and the backlight output are not usable: the display
+is on SPI, which the Bridge Module does not connect. The app therefore keeps
+DISP_ON low (a memory LCD needs its VCOM refreshed continuously, which only a
+Core Module can do), the backlight off and DISP_CS high.
+
+The six RGB LEDs share three colour lines, so they all show the same colour:
+seven colours and off, with no brightness. Blinking is timed by the app.
+
+The expander's interrupt output is not connected to the Bridge Module, so the
+buttons are polled: the input register is read about ten times a second. The
+APDS-9960's interrupt reaches the Bridge Module's FT260 through the I²C
+switch (DIO8), and the buttons also pull the module's BOOT line (DIO11 on the
+Bridge Module); neither is used.
+
+Detection needs both chips. An expander at `0x3C` without an APDS-9960 at
+`0x39` is not an LCD Module (an SSD1306 OLED display also answers at `0x3C`),
+and nothing is written to it. `toolbox i2c-identify` names the pair
+"APDS-9960 (LCD Module)" and "TCA9534A (LCD Module)". On detection the app
+writes output `0xF1` (LEDs off, display off, backlight and DISP_CS high) and
+then configuration `0x0A` (only P1 and P3 are inputs). The output pins must
+read back what was written: two disagreeing reads in a row mean the module
+lost power, and it is set up again; three polls in a row without an answer
+drop it, and so do three set-ups in a row without a good read between (a
+module that does not take the set-up, or a pin that never reads back).
+
+Each poll costs the FT260 two transfers: selecting the channel (about 21 ms)
+and a register read (about 33 ms), so roughly 54 ms (these are the transfer
+times of the FT260 driver; not yet measured on a module). A very short tap
+(under 100 ms) can fall between two polls, and button presses during the
+once-a-minute search for modules, the start of a GPS Module or the search for
+sensors can be missed.
+
+Revisions 2.2 and 2.3 of the module are not verified: if they carry no
+APDS-9960, the app does not find them.
+
 ## Diagnostics CLI
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app
@@ -435,7 +491,7 @@ or the service; the everyday commands are described in [cli.md](cli.md).
 cargo run -p tower-bridge-cli -- toolbox scan              # list bridges and interfaces
 cargo run -p tower-bridge-cli -- toolbox --trace probe     # find the sensors, one cycle per channel, hex dump of every report
 cargo run -p tower-bridge-cli -- toolbox i2c-scan          # addresses per channel and in front of the switch
-cargo run -p tower-bridge-cli -- toolbox i2c-identify      # name the chips of the modules and tags on each channel
+cargo run -p tower-bridge-cli -- toolbox i2c-identify      # name the chips of the modules and tags on each channel (the LCD Module's two chips included)
 cargo run -p tower-bridge-cli -- toolbox led on
 cargo run -p tower-bridge-cli -- toolbox nfc-scan          # look for a TOWER NFC Tag at every address
 cargo run -p tower-bridge-cli -- toolbox co2               # find the TOWER CO2 Module, charge for a minute, measure 3 times

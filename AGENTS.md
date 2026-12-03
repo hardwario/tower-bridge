@@ -33,7 +33,7 @@ npm ci                                       # once
 npm run dev                                  # browser preview, open http://localhost:1420/preview.html
 npm run tauri dev                            # the real app with hot reload
 TOWER_BRIDGE_SIMULATE=1 npm run tauri dev    # no hardware needed: a simulated bridge with every module
-                                             # (Climate Module, tags, relay, CO2, VOC-LP, GPS, NFC)
+                                             # (Climate Module, tags, relay, CO2, VOC-LP, GPS, NFC, LCD)
 cargo run -p tower-bridge-cli -- --simulate  # the terminal dashboard on the simulated bridge
 cargo run -p tower-bridge-cli -- --help      # status, watch, relay, gps, nfc, export, config, run, toolbox, ...
 ```
@@ -79,6 +79,7 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   sensors/                  SHT30, SHT20, TMP112, OPT3001, MPL3115A2, SGPC3, LP8 frames, SC16IS740 UART, CRC, identify (I²C part detection)
   climate.rs                I²C switch, sensor detection per channel and part, measurement cycles
   relay.rs                  Relay Module (TCA9534A/TCA9534 driving a latching relay)
+  lcd.rs                    LCD Module: TCA9534A at 0x3C (buttons, RGB LED) and APDS-9960 at 0x39, detected together; polled, since the expander has no interrupt
   nfc.rs                    NFC Tag (NTAG I²C plus): NDEF URI read and write
   co2.rs                    CO2 Module: LP8 power cycle, capacitor, state kept between measurements and runs
   gps.rs                    GPS Module: UBX configuration, NAV-PVT polling

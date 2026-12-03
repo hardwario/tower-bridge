@@ -65,6 +65,7 @@ tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
+tower-bridge-cli lcd                  # the LCD Module: its LED and alert signal
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
@@ -252,8 +253,8 @@ the running instance's API server, which needs `api.enabled` and `api.mcp`
 With `--json`:
 
 - `status` prints `{"via": ..., "status": {"device", "latest", "relay", "nfc",
-  "gps", "active_alerts", "mqtt", "sample_interval_ms"}}`;
-- `relay`, `gps` and `nfc` print their objects as in the REST API
+  "gps", "lcd", "active_alerts", "mqtt", "sample_interval_ms"}}`;
+- `relay`, `gps`, `lcd` and `nfc` print their objects as in the REST API
   ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md));
 - `status` lists, under a channel's values, each further sensor of a
   quantity the channel already has (a Humidity Tag next to a Climate Module)
@@ -263,10 +264,10 @@ With `--json`:
 - `watch` prints one object per line. Readings have `"type": "reading"`
   (a further sensor's with `"sensor": "sht20-40"`; as text `I²C 0 · Humidity
   Tag sht20-40`);
-  changes of the bridge, the relay, the NFC Tag and alerts have `"type":
-  "device"`, `"relay"`, `"nfc"` and `"alert"`, and the GPS position
-  `"type": "gps"` (every 5 s, or when it changes while following a running
-  instance).
+  changes of the bridge, the relay, the NFC Tag, the LCD Module and alerts
+  have `"type": "device"`, `"relay"`, `"nfc"`, `"lcd"` and `"alert"`, and the
+  GPS position `"type": "gps"` (every 5 s, or when it changes while following
+  a running instance).
 
 Values are in SI units, as in the REST API: °C, %, lx, Pa, ppm, ppb. Times are
 Unix milliseconds.
