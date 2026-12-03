@@ -335,7 +335,19 @@ export const cs: Messages = {
     lcd: {
       title: "LCD Module",
       ledAlert: "Signalizovat alerty LED",
-      ledAlertHint: "Bliká červeně, dokud je alert aktivní.",
+      ledAlertHint: "Bliká červeně, dokud je alert aktivní a nepotvrzený.",
+      triggers: {
+        left_click: "Levé tlačítko, stisk",
+        left_hold: "Levé tlačítko, podržení",
+        right_click: "Pravé tlačítko, stisk",
+        right_hold: "Pravé tlačítko, podržení",
+      },
+      actions: {
+        none: "Nic",
+        relay: "Relé: {action}",
+        acknowledge_alerts: "Potvrdit alerty",
+        mark: "Označit v datech",
+      },
     },
     data: "Data",
     keepHistory: "Uchovávat historii",

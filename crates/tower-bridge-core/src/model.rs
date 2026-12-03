@@ -5,6 +5,47 @@ use serde::{Deserialize, Serialize};
 /// Standard sea-level pressure in pascals, the default altitude reference.
 pub const STANDARD_SEA_LEVEL_PA: f64 = 101_325.0;
 
+/// What an input of the LCD Module (a button) does when it fires.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    #[default]
+    None,
+    RelayTrue,
+    RelayFalse,
+    /// A pulse of `relay.pulse_duration_ms` in the T direction, then back.
+    RelayPulseTrue,
+    RelayPulseFalse,
+    AcknowledgeAlerts,
+    /// A mark in the data, drawn in the charts.
+    Mark,
+}
+
+impl Action {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::None => "none",
+            Action::RelayTrue => "relay_true",
+            Action::RelayFalse => "relay_false",
+            Action::RelayPulseTrue => "relay_pulse_true",
+            Action::RelayPulseFalse => "relay_pulse_false",
+            Action::AcknowledgeAlerts => "acknowledge_alerts",
+            Action::Mark => "mark",
+        }
+    }
+}
+
+/// An input event as recorded: what happened and the action it ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct EventRecord {
+    pub ts: i64,
+    pub channel: u8,
+    pub input: crate::lcd::Input,
+    pub event: crate::lcd::InputKind,
+    pub action: Action,
+}
+
 /// A measured quantity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

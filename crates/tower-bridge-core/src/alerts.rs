@@ -165,6 +165,9 @@ struct BoundState {
     value: f64,
     last_notified: Option<i64>,
     notified_episode: bool,
+    /// Someone has seen it; kept in memory only, and cleared when the alert
+    /// starts again.
+    acknowledged: bool,
 }
 
 /// A series a rule watches: a metric of a channel, or of a further sensor
@@ -293,6 +296,7 @@ impl AlertEngine {
                 } else if !st.active && beyond {
                     let notify = cooled_down;
                     st.active = true;
+                    st.acknowledged = false;
                     st.since = ts;
                     st.notified_episode = notify;
                     if notify {
@@ -329,11 +333,28 @@ impl AlertEngine {
         events
     }
 
+    /// Mark every active alert as seen. Alerts that start later, or start
+    /// again, are not.
+    pub fn acknowledge_all(&mut self) {
+        for s in self.state.values_mut().filter(|s| s.active) {
+            s.acknowledged = true;
+        }
+    }
+
     pub fn active(&self) -> Vec<ActiveAlert> {
+        self.active_where(|_| true)
+    }
+
+    /// The active alerts nobody has acknowledged.
+    pub fn unacknowledged(&self) -> Vec<ActiveAlert> {
+        self.active_where(|s| !s.acknowledged)
+    }
+
+    fn active_where(&self, keep: impl Fn(&BoundState) -> bool) -> Vec<ActiveAlert> {
         let mut out: Vec<ActiveAlert> = self
             .state
             .iter()
-            .filter(|(_, s)| s.active)
+            .filter(|(_, s)| s.active && keep(s))
             .filter_map(|((metric, channel, sensor, bound), s)| {
                 let rule = self.rules.get(*metric);
                 let threshold = match bound {
@@ -568,5 +589,47 @@ mod tests {
         e.evaluate(0, 0, &temp(Some(30.0)));
         let ev = e.evaluate(1, 0, &temp(Some(20.0)));
         assert_eq!(kinds(&ev), vec![(Bound::High, AlertKind::Recovered, false)]);
+    }
+
+    #[test]
+    fn acknowledging_marks_the_active_alerts() {
+        let mut e = engine();
+        e.evaluate(0, 0, &temp(Some(30.0)));
+        assert_eq!(e.unacknowledged().len(), 1);
+        e.acknowledge_all();
+        assert!(e.unacknowledged().is_empty());
+        assert_eq!(e.active().len(), 1, "it is still active");
+    }
+
+    #[test]
+    fn an_alert_that_clears_and_returns_is_not_acknowledged() {
+        let mut e = engine();
+        e.evaluate(0, 0, &temp(Some(30.0)));
+        e.acknowledge_all();
+        e.evaluate(1_000, 0, &temp(Some(20.0)));
+        e.evaluate(2_000, 0, &temp(Some(30.0)));
+        assert_eq!(e.unacknowledged().len(), 1);
+    }
+
+    #[test]
+    fn an_alert_that_starts_later_is_not_acknowledged() {
+        let mut e = engine();
+        e.evaluate(0, 0, &temp(Some(30.0)));
+        e.acknowledge_all();
+        e.evaluate(1_000, 1, &temp(Some(30.0)));
+        let open: Vec<u8> = e.unacknowledged().iter().map(|a| a.channel).collect();
+        assert_eq!(open, vec![1]);
+    }
+
+    #[test]
+    fn new_rules_keep_acknowledged() {
+        let mut e = engine();
+        e.evaluate(0, 0, &temp(Some(30.0)));
+        e.acknowledge_all();
+        let mut rules = e.rules().clone();
+        rules.temperature.max = Some(26.0);
+        e.set_rules(rules);
+        assert_eq!(e.active().len(), 1);
+        assert!(e.unacknowledged().is_empty());
     }
 }

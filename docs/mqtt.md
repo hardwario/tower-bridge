@@ -112,6 +112,22 @@ The receiver is read every 5 s, and the topics are published again whenever
 something changed. Without a fix only `satellites` is updated, and the position
 keeps its last value. All four topics are cleared when the module disappears.
 
+With a TOWER LCD Module connected, each press of its buttons is published once
+on the topic of the button, with the kind of press as the payload:
+
+| Topic | Payload |
+|---|---|
+| `tower/button/0/left` | `click` (let go within a second) or `hold` (a second reached) |
+| `tower/button/0/right` | `click` or `hold` |
+
+These messages are **not retained**: a press delivered to a subscriber that
+connects later would start an automation late. While the broker is away the
+presses are lost. The topics are never cleared, since nothing is stored on
+them. The same press runs the action chosen in **Settings → LCD Module**
+(a relay command, acknowledging the alerts or a mark in the data), which does
+not depend on *Allow relay control*: the button is a physical input set up
+on the computer itself.
+
 ## Relay control
 
 Turn on *Allow relay control* in the MQTT settings (off by default). Then:

@@ -111,6 +111,15 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_source_log_ts ON source_log(ts);
     ALTER TABLE alert_log ADD COLUMN sensor TEXT;",
+    // 6: input events of the LCD Module's buttons and the action each ran.
+    "CREATE TABLE events (
+        ts INTEGER NOT NULL,
+        channel INTEGER NOT NULL,
+        input TEXT NOT NULL,
+        event TEXT NOT NULL,
+        action TEXT NOT NULL
+    );
+    CREATE INDEX idx_events_ts ON events(ts);",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -203,7 +212,7 @@ mod tests {
              INSERT INTO alert_log (ts, metric, bound, kind, value, threshold, channel)
                  VALUES (3600000, 'humidity', 'high', 'triggered', 80.0, 60.0, 1);",
         )?;
-        migrate(&conn)?;
+        migrate_to(&conn, 5)?;
         assert_eq!(version(&conn)?, 5);
         let readings: i64 = conn.query_row("SELECT COUNT(*) FROM readings", [], |r| r.get(0))?;
         assert_eq!(readings, 2, "the channels' history is where it was");
@@ -220,6 +229,47 @@ mod tests {
         conn.execute_batch(
             "INSERT INTO sensor_readings (ts, device_id, channel, sensor, humidity)
                  VALUES (3620000, 1, 0, 'sht20-40', 55.0);",
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn version_5_gets_the_events_table() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate_to(&conn, 5)?;
+        conn.execute_batch(
+            "INSERT INTO alert_log (ts, metric, bound, kind, value, threshold, channel)
+                 VALUES (1000, 'temperature', 'high', 'triggered', 30.0, 28.0, 0);",
+        )?;
+        let events = |conn: &Connection| -> rusqlite::Result<i64> {
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('events', 'idx_events_ts')",
+                [],
+                |r| r.get(0),
+            )
+        };
+        assert_eq!(events(&conn)?, 0);
+        migrate(&conn)?;
+        assert_eq!(version(&conn)?, 6);
+        assert_eq!(events(&conn)?, 2, "the table and its index");
+        let alerts: i64 = conn.query_row("SELECT COUNT(*) FROM alert_log", [], |r| r.get(0))?;
+        assert_eq!(alerts, 1, "what was there stays");
+        Ok(())
+    }
+
+    #[test]
+    fn an_older_build_opens_the_newer_database() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate(&conn)?;
+        // The migrations an older build knows: it finds the version ahead of
+        // its own, changes nothing, and its statements still work.
+        apply(&conn, &MIGRATIONS[..5], 5)?;
+        assert_eq!(version(&conn)?, 6);
+        conn.execute_batch(
+            "INSERT INTO devices (id, serial, first_seen) VALUES (1, 'SN1', 0);
+             INSERT INTO readings (ts, device_id, channel, temperature) VALUES (1000, 1, 0, 20.0);
+             INSERT INTO alert_log (ts, metric, channel, bound, kind, value, threshold)
+                 VALUES (1000, 'humidity', 0, 'high', 'recovered', 50.0, 60.0);",
         )?;
         Ok(())
     }

@@ -47,6 +47,8 @@
   let span = $state<Span>(savedSpan());
   // Replaced whole, never changed in place: no deep reactivity needed.
   let history = $state.raw<History | null>(null);
+  /** Times of the marks made in the data (a button of the LCD Module) in the loaded window. */
+  let marks = $state.raw<number[]>([]);
   /** Only the newest load may land (an older, slower one must not overwrite it). */
   let loads = 0;
   let lastFetch = 0;
@@ -69,6 +71,15 @@
       history = h;
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
+      // The marks of everything the charts can be panned to; they follow the
+      // history, and their failure leaves the charts without marks.
+      const found = range
+        ? await api.marks(range.first, t + 1).catch((e) => {
+            console.error(e);
+            return [];
+          })
+        : [];
+      if (mine === loads) marks = found;
     } catch (e) {
       console.error(e);
     }
@@ -312,6 +323,7 @@
               history={shown}
               {group}
               rule={live.settings?.alerts[m]}
+              markers={marks}
               alerts={live.alertsFor(m)}
               maximized={layout.maximized === m}
               chartHeight={layout.maximized === m ? tallChart : 120}

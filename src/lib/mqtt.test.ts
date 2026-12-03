@@ -56,6 +56,24 @@ describe("MQTT topics", () => {
     ]);
   });
 
+  it("lists the LCD Module's buttons, which are not retained", () => {
+    const lcd = {
+      channel: 1,
+      address: 0x3c,
+      led: { color: "off" as const, blink: false },
+      alert_signal: false,
+      gestures: false,
+    };
+    const topics = mqttTopics("tower", [src("temperature", 0)], null, null, lcd);
+    expect(topics.map(([t]) => t)).toEqual([
+      "tower/temperature/0",
+      "tower/button/1/left",
+      "tower/button/1/right",
+      "tower/status",
+    ]);
+    expect(topics[1][1]).toBe("click | hold");
+  });
+
   it("is empty without sensors or relay", () => {
     expect(mqttTopics("tower", [], null)).toEqual([]);
   });

@@ -11,8 +11,8 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent, Watched};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
-use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
+use tower_bridge_core::lcd::{InputEvent, LcdInfo};
+use tower_bridge_core::model::{Action, DeviceState, EventRecord, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -120,7 +120,7 @@ struct Hub {
 /// Whether the LCD Module's LED should blink for an alert: only when the
 /// service runs in full (a short command would leave the LED blinking with
 /// nobody to keep the alerts up to date), the setting is on, and an alert is
-/// active.
+/// active and not acknowledged (`alerts` are those).
 fn led_signal(mode: Mode, lcd: &LcdSettings, alerts: &[ActiveAlert]) -> bool {
     mode == Mode::Full && lcd.led_alert && !alerts.is_empty()
 }
@@ -202,6 +202,7 @@ impl Hub {
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
                     Ok(AcqEvent::Lcd(l)) => self.on_lcd(l),
+                    Ok(AcqEvent::Input(i)) => self.on_input(i),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -302,15 +303,17 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
-        self.signal_alerts_on_led(&active);
+        self.signal_alerts_on_led();
     }
 
     /// Tell the acquisition whether the LED is to signal an alert, when that
     /// changed. It keeps the wish for a module that is not there yet. The
     /// active alerts change with every reading (their values do), the signal
-    /// only when the first alert starts or the last one ends.
-    fn signal_alerts_on_led(&mut self, active: &[ActiveAlert]) {
-        let on = led_signal(self.state.mode, &self.state.settings().lcd, active);
+    /// only when the first alert starts or the last one ends (or is
+    /// acknowledged).
+    fn signal_alerts_on_led(&mut self) {
+        let open = self.engine.unacknowledged();
+        let on = led_signal(self.state.mode, &self.state.settings().lcd, &open);
         if on != self.led_signal {
             self.led_signal = on;
             let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
@@ -378,6 +381,73 @@ impl Hub {
     fn on_lcd(&mut self, lcd: Option<LcdInfo>) {
         *self.state.lcd.write() = lcd;
         self.state.observer().lcd(&self.state, lcd.as_ref());
+    }
+
+    /// A button of the LCD Module: run the action set for it, log and store
+    /// the event. It is a physical input set up here, so `allow_control` does
+    /// not apply. A short command only reads, and does nothing with it.
+    fn on_input(&mut self, ev: InputEvent) {
+        if self.state.mode != Mode::Full {
+            return;
+        }
+        let action = self
+            .state
+            .settings()
+            .lcd
+            .actions
+            .for_event(ev.input, ev.event);
+        info!(
+            "LCD Module channel {}: {} button {}, action {}",
+            ev.channel,
+            ev.input.as_str(),
+            ev.event.as_str(),
+            action.as_str()
+        );
+        self.run_action(action);
+        let record = EventRecord {
+            ts: ev.ts,
+            channel: ev.channel,
+            input: ev.input,
+            event: ev.event,
+            action,
+        };
+        if let Some(store) = self.store.as_mut()
+            && let Err(e) = store.log_event(&record)
+        {
+            error!("cannot log input event: {e}");
+        }
+        // Only while connected: an event during an outage is lost, on purpose.
+        if let Some(publisher) = self.publisher()
+            && let Err(e) = publisher.publish_event(&ev)
+        {
+            warn!("MQTT publish failed: {e}");
+        }
+    }
+
+    fn run_action(&mut self, action: Action) {
+        let command = match action {
+            Action::None | Action::Mark => return,
+            Action::AcknowledgeAlerts => {
+                self.engine.acknowledge_all();
+                self.signal_alerts_on_led();
+                return;
+            }
+            Action::RelayTrue => AcqCommand::SetRelay(true, None),
+            Action::RelayFalse => AcqCommand::SetRelay(false, None),
+            Action::RelayPulseTrue | Action::RelayPulseFalse => AcqCommand::PulseRelay {
+                state: Some(action == Action::RelayPulseTrue),
+                duration: Duration::from_millis(self.state.settings().relay.pulse_duration_ms),
+                reply: None,
+            },
+        };
+        if self.state.relay.read().is_none() {
+            mqtt::warn_rarely(&format!(
+                "no Relay Module: the button's action {} is skipped",
+                action.as_str()
+            ));
+            return;
+        }
+        let _ = self.state.acq_tx.send(command);
     }
 
     fn publish_gps(&mut self) {
@@ -532,8 +602,7 @@ impl Hub {
             self.state.observer().alerts_active(&self.state, &active);
         }
         if old.alerts != new.alerts || old.lcd != new.lcd {
-            let active = self.engine.active();
-            self.signal_alerts_on_led(&active);
+            self.signal_alerts_on_led();
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
@@ -607,7 +676,10 @@ mod tests {
     use std::time::Duration;
 
     use tower_bridge_core::alerts::Bound;
-    use tower_bridge_core::model::{Backend, DeviceErrorKind, DeviceInfo, Metric};
+    use tower_bridge_core::lcd::{Input, InputEvent, InputKind};
+    use tower_bridge_core::model::{
+        Action, Backend, DeviceErrorKind, DeviceInfo, EventRecord, Metric,
+    };
 
     use super::*;
     use crate::settings::LcdSettings;
@@ -711,7 +783,10 @@ mod tests {
 
     #[test]
     fn turning_led_alert_off_stops_the_signal() {
-        let lcd = LcdSettings { led_alert: false };
+        let lcd = LcdSettings {
+            led_alert: false,
+            ..LcdSettings::default()
+        };
         assert!(!led_signal(Mode::Full, &lcd, &[active_alert()]));
     }
 
@@ -725,6 +800,10 @@ mod tests {
             max: Some(25.0),
             ..Default::default()
         };
+        hub_with(settings, Mode::Full)
+    }
+
+    fn hub_with(settings: Settings, mode: Mode) -> (Hub, Receiver<AcqCommand>) {
         let (acq_tx, acq_rx) = crossbeam_channel::unbounded();
         let (hub_tx, _hub_rx) = crossbeam_channel::unbounded();
         let engine = AlertEngine::new(settings.alerts.clone());
@@ -745,7 +824,7 @@ mod tests {
                 portable: false,
                 custom: true,
             },
-            mode: Mode::Full,
+            mode,
             simulated: true,
             program: "test".into(),
             version: "0".into(),
@@ -804,5 +883,146 @@ mod tests {
         hub.on_reading(temperature(4_000, 20.0));
         hub.on_reading(temperature(5_000, 21.0));
         assert_eq!(signals(&rx), vec![false]);
+    }
+
+    #[test]
+    fn the_led_signals_only_unacknowledged_alerts() {
+        let (mut hub, rx) = hub_with_temperature_alert();
+        hub.on_reading(temperature(1_000, 26.0));
+        assert_eq!(signals(&rx), vec![true]);
+        hub.engine.acknowledge_all();
+        hub.signal_alerts_on_led();
+        assert_eq!(signals(&rx), vec![false]);
+        // The alert goes on without a new signal, until it ends and returns.
+        hub.on_reading(temperature(2_000, 27.0));
+        assert!(signals(&rx).is_empty());
+        hub.on_reading(temperature(3_000, 20.0));
+        hub.on_reading(temperature(4_000, 28.0));
+        assert_eq!(signals(&rx), vec![true]);
+    }
+
+    fn click(input: Input, event: InputKind) -> InputEvent {
+        InputEvent {
+            ts: 5_000,
+            channel: 0,
+            input,
+            event,
+        }
+    }
+
+    fn with_actions(
+        actions: crate::settings::LcdActions,
+        mode: Mode,
+    ) -> (Hub, Receiver<AcqCommand>) {
+        let mut settings = Settings::default();
+        settings.lcd.actions = actions;
+        let (mut hub, rx) = hub_with(settings, mode);
+        hub.store = Store::open_in_memory().ok();
+        (hub, rx)
+    }
+
+    fn stored(hub: &Hub) -> Vec<EventRecord> {
+        let Some(store) = hub.store.as_ref() else {
+            panic!("no store");
+        };
+        tower_bridge_core::store::events(store.conn(), 0, i64::MAX, 100).unwrap_or_default()
+    }
+
+    fn relay_module() -> RelayInfo {
+        RelayInfo {
+            channel: 0,
+            address: 0x3B,
+            state: None,
+            pulse_until: None,
+        }
+    }
+
+    #[test]
+    fn input_events_are_stored_with_their_action() {
+        let actions = crate::settings::LcdActions {
+            left_click: Action::Mark,
+            ..Default::default()
+        };
+        let (mut hub, _rx) = with_actions(actions, Mode::Full);
+        hub.on_input(click(Input::Left, InputKind::Click));
+        // A press with no action is an event too.
+        hub.on_input(click(Input::Right, InputKind::Hold));
+        let events = stored(&hub);
+        assert_eq!(events.len(), 2);
+        assert_eq!(
+            (events[1].input, events[1].event, events[1].action),
+            (Input::Left, InputKind::Click, Action::Mark)
+        );
+        assert_eq!(events[0].action, Action::None);
+        assert_eq!(events[1].ts, 5_000);
+    }
+
+    #[test]
+    fn a_relay_action_sends_the_command() {
+        let actions = crate::settings::LcdActions {
+            left_click: Action::RelayFalse,
+            left_hold: Action::RelayPulseTrue,
+            ..Default::default()
+        };
+        let (mut hub, rx) = with_actions(actions, Mode::Full);
+        *hub.state.relay.write() = Some(relay_module());
+        hub.on_input(click(Input::Left, InputKind::Click));
+        hub.on_input(click(Input::Left, InputKind::Hold));
+        let commands: Vec<AcqCommand> = rx.try_iter().collect();
+        assert_eq!(commands.len(), 2);
+        assert!(matches!(commands[0], AcqCommand::SetRelay(false, None)));
+        let pulse = Duration::from_millis(hub.state.settings().relay.pulse_duration_ms);
+        assert!(matches!(
+            &commands[1],
+            AcqCommand::PulseRelay { state: Some(true), duration, reply: None } if *duration == pulse
+        ));
+    }
+
+    #[test]
+    fn a_relay_action_without_a_relay_module_only_warns() {
+        let actions = crate::settings::LcdActions {
+            left_click: Action::RelayTrue,
+            ..Default::default()
+        };
+        let (mut hub, rx) = with_actions(actions, Mode::Full);
+        hub.on_input(click(Input::Left, InputKind::Click));
+        assert!(rx.try_iter().next().is_none(), "no command without a relay");
+        assert_eq!(stored(&hub).len(), 1, "the event is stored with its action");
+        assert_eq!(stored(&hub)[0].action, Action::RelayTrue);
+    }
+
+    #[test]
+    fn acknowledge_action_silences_the_led_signal() {
+        let mut settings = Settings::default();
+        settings.lcd.actions.right_click = Action::AcknowledgeAlerts;
+        settings.alerts.temperature = tower_bridge_core::alerts::AlertRule {
+            enabled: true,
+            min: None,
+            max: Some(25.0),
+            ..Default::default()
+        };
+        let (mut hub, rx) = hub_with(settings, Mode::Full);
+        hub.on_reading(temperature(1_000, 26.0));
+        assert_eq!(signals(&rx), vec![true]);
+        hub.on_input(click(Input::Right, InputKind::Click));
+        assert_eq!(signals(&rx), vec![false]);
+        assert_eq!(
+            hub.state.alerts.read().len(),
+            1,
+            "the alert is still active"
+        );
+    }
+
+    #[test]
+    fn a_session_does_nothing_with_events() {
+        let actions = crate::settings::LcdActions {
+            left_click: Action::RelayTrue,
+            ..Default::default()
+        };
+        let (mut hub, rx) = with_actions(actions, Mode::Session);
+        *hub.state.relay.write() = Some(relay_module());
+        hub.on_input(click(Input::Left, InputKind::Click));
+        assert!(rx.try_iter().next().is_none());
+        assert!(stored(&hub).is_empty());
     }
 }

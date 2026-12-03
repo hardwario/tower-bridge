@@ -6,7 +6,8 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
-//                   &lcd=1|blink|signal (an LCD Module on channel 0; its LED blinking, or signalling an alert)
+//                   &lcd=1|blink|signal|marks (an LCD Module on channel 0; its LED blinking, or signalling an alert;
+//                   with marks in the data made by its buttons)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
@@ -300,7 +301,7 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
-  lcd: { led_alert: true },
+  lcd: { led_alert: true, actions: { left_click: "none", left_hold: "none", right_click: "none", right_hold: "none" } },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -451,6 +452,13 @@ mockIPC(
         return { first: Date.now() - (params.has("gap") ? 30 : 14) * 86_400_000, last: Date.now() };
       case "get_history":
         return history(a.from as number, a.to as number, a.max_points as number | undefined);
+      case "get_marks": {
+        // ?lcd=marks: two marks in the shown span and one three days back, before it.
+        if (lcdParam !== "marks") return [];
+        return [now - 3_600_000, now - 7_200_000, now - 3 * 86_400_000].filter(
+          (ts) => ts >= (a.from as number) && ts < (a.to as number),
+        );
+      }
       case "get_alert_log":
         return [
           {

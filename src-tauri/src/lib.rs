@@ -61,6 +61,7 @@ pub fn run() {
             commands::get_snapshot,
             commands::get_history,
             commands::get_alert_log,
+            commands::get_marks,
             commands::save_settings,
             commands::set_open_at_login,
             commands::export_csv,

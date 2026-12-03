@@ -27,6 +27,8 @@ export const api = {
   dataRange: () => invoke<{ first: number; last: number } | null>("get_data_range"),
   history: (from: number, to: number, maxPoints?: number) =>
     invoke<History>("get_history", { from, to, max_points: maxPoints }),
+  /** Times (Unix ms) of the marks made in the data with the LCD Module's buttons in [from, to). */
+  marks: (from: number, to: number) => invoke<number[]>("get_marks", { from, to }),
   alertLog: (limit = 50) => invoke<AlertLogEntry[]>("get_alert_log", { limit }),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   setOpenAtLogin: (enabled: boolean) => invoke<boolean>("set_open_at_login", { enabled }),

@@ -1260,6 +1260,16 @@ impl SimulatedBridge {
         &self.lcd
     }
 
+    /// The simulated person at the module: the left button is clicked for
+    /// 300 ms every 30 s and the right one held for 1.5 s every 90 s, half a
+    /// period later, so that a run shows both gestures without anyone there.
+    fn update_buttons(&mut self, wall: f64) {
+        if let Ok(mut pins) = self.lcd.expander.lock() {
+            pins.left = wall % 30.0 < 0.3;
+            pins.right = (45.0..46.5).contains(&(wall % 90.0));
+        }
+    }
+
     fn update_env(&mut self) {
         self.env_at = Some(std::time::Instant::now());
         let wall = std::time::SystemTime::now()
@@ -1362,6 +1372,13 @@ impl I2cBus for SimulatedBridge {
     }
 
     fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+        if addr == crate::lcd::EXPANDER {
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            self.update_buttons(wall);
+        }
         self.bus.write_read(addr, wr, rd)
     }
 
@@ -1457,6 +1474,32 @@ mod tests {
         bus.write(crate::lcd::APDS, &[0x92, 0x00])?;
         bus.write_read(crate::lcd::APDS, &[0x92], &mut id)?;
         assert_eq!(id[0], 0xAB);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_buttons_press_on_schedule() -> Result<(), BusError> {
+        let mut bridge = SimulatedBridge::new();
+        let mut buttons = |wall: f64| -> Result<u8, BusError> {
+            bridge.update_buttons(wall);
+            // The inner bus: the bridge itself follows the real clock.
+            bridge.bus.write(SWITCH_ADDR, &[0x01])?;
+            let mut input = [0u8];
+            bridge
+                .bus
+                .write_read(crate::lcd::EXPANDER, &[0x00], &mut input)?;
+            Ok(input[0] & 0b0000_1010)
+        };
+        // The left button is clicked for 300 ms every 30 s.
+        assert_eq!(buttons(60.0)?, 0b1000);
+        assert_eq!(buttons(60.25)?, 0b1000);
+        assert_eq!(buttons(60.35)?, 0);
+        assert_eq!(buttons(75.0)?, 0);
+        // The right one is held for 1.5 s every 90 s, in between.
+        assert_eq!(buttons(135.0)?, 0b0010);
+        assert_eq!(buttons(136.4)?, 0b0010);
+        assert_eq!(buttons(136.6)?, 0);
+        assert_eq!(buttons(225.0)?, 0b0010);
         Ok(())
     }
 

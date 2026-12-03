@@ -42,6 +42,7 @@
     history,
     group,
     rule,
+    markers = [],
     alerts = [],
     footer,
     maximized = false,
@@ -58,6 +59,8 @@
     history: History | null;
     group: ChartGroup;
     rule?: AlertRule;
+    /** Times (Unix ms) of marks made in the data, drawn in the chart. */
+    markers?: number[];
     /** Active alerts of this metric, on any channel. */
     alerts?: ActiveAlert[];
     footer?: Snippet;
@@ -163,6 +166,7 @@
       {unit}
       {group}
       {rule}
+      {markers}
       lines={lines.map((l, i) => ({ key: l.key, color: colorOf(l.key), name: labels[i], hidden: hidden.has(l.key) }))}
       show={{ min: style.show_min, avg: style.show_avg, max: style.show_max }}
       height={chartHeight}

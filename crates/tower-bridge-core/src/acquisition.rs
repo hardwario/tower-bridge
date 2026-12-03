@@ -16,7 +16,7 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, ClimateR1, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
-use crate::lcd::{LcdInfo, LcdModule, LcdWanted, LedChange};
+use crate::lcd::{InputEvent, LcdInfo, LcdModule, LcdWanted, LedChange};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
@@ -148,6 +148,8 @@ pub enum AcqEvent {
     Gps(Option<GpsInfo>),
     /// LCD Module found, its LED changed, or gone (`None`).
     Lcd(Option<LcdInfo>),
+    /// A button of the LCD Module was clicked or held.
+    Input(InputEvent),
 }
 
 #[derive(Clone, Debug)]
@@ -612,12 +614,19 @@ impl Worker {
         if module.next_poll() > clock.now() {
             return Ok(());
         }
-        module.poll(&mut *s.bus, clock.as_ref())?;
+        let inputs = module.poll(&mut *s.bus, clock.as_ref())?;
+        self.emit_inputs(inputs);
         if module.gone() {
             *s.lcd = None;
             self.emit_lcd(None);
         }
         Ok(())
+    }
+
+    fn emit_inputs(&self, inputs: Vec<InputEvent>) {
+        for input in inputs {
+            let _ = self.events.send(AcqEvent::Input(input));
+        }
     }
 
     /// Clock time of the next background job.
@@ -929,11 +938,13 @@ impl Worker {
             {
                 used = true;
                 match module.poll(bus, self.clock.as_ref()) {
-                    Ok(_) if module.gone() => {
-                        *lcd = None;
-                        self.emit_lcd(None);
+                    Ok(inputs) => {
+                        self.emit_inputs(inputs);
+                        if module.gone() {
+                            *lcd = None;
+                            self.emit_lcd(None);
+                        }
                     }
-                    Ok(_) => {}
                     // The transport failed: the measurement notices on its
                     // own next transfer.
                     Err(e) => warn!("LCD Module poll: {e}"),
@@ -2375,6 +2386,33 @@ mod tests {
                 .and_then(|l| l.expander.lock().ok().map(|p| p.output()))
         });
         assert_eq!(output, Some(crate::lcd::OUT_IDLE));
+    }
+
+    #[test]
+    fn a_button_click_is_reported() {
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        // Let a poll see the buttons up first: one already down is no press.
+        std::thread::sleep(Duration::from_millis(300));
+        let press = |left: bool| {
+            let sim = slot.lock().ok().and_then(|s| s.clone());
+            if let Some(mut pins) = sim.as_ref().and_then(|l| l.expander.lock().ok()) {
+                pins.left = left;
+            }
+        };
+        press(true);
+        std::thread::sleep(Duration::from_millis(150));
+        press(false);
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = found else {
+            panic!("no button event: {found:?}");
+        };
+        assert_eq!(
+            (event.channel, event.input, event.event),
+            (0, crate::lcd::Input::Left, crate::lcd::InputKind::Click)
+        );
+        acq.shutdown(Duration::from_secs(2));
     }
 
     #[test]

@@ -324,7 +324,19 @@ export const en = {
     lcd: {
       title: "LCD Module",
       ledAlert: "Signal alerts with the LED",
-      ledAlertHint: "Blinks red while an alert is active.",
+      ledAlertHint: "Blinks red while an alert is active and not acknowledged.",
+      triggers: {
+        left_click: "Left button, click",
+        left_hold: "Left button, hold",
+        right_click: "Right button, click",
+        right_hold: "Right button, hold",
+      },
+      actions: {
+        none: "Nothing",
+        relay: "Relay: {action}",
+        acknowledge_alerts: "Acknowledge alerts",
+        mark: "Mark the data",
+      },
     },
     data: "Data",
     keepHistory: "Keep history for",

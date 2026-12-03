@@ -173,6 +173,18 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
     .map_err(Into::into)
 }
 
+/// Times of the marks made in the data with the LCD Module's buttons.
+#[tauri::command]
+pub async fn get_marks(app: AppHandle, from: i64, to: i64) -> CmdResult<Vec<i64>> {
+    let db = app.state::<AppState>().paths.db_file();
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = store::open_reader(&db)?;
+        store::mark_times(&conn, from, to, 5000)
+    })
+    .await?
+    .map_err(Into::into)
+}
+
 #[tauri::command]
 pub async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings> {
     // Off the main thread: re-binding the API server waits for its requests.

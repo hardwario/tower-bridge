@@ -94,11 +94,13 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 Panel **Przyciski i LED** pojawia się, gdy jest podłączony TOWER LCD Module. Przez Bridge Module aplikacja steruje diodą RGB modułu. Sześć diod LED dzieli trzy linie kolorów, więc wszystkie świecą tym samym kolorem: czerwonym, zielonym, niebieskim, żółtym, cyjan, magenta, białym albo są wyłączone. Jasności nie da się ustawić.
 
 - Kliknięcie koloru ustawia go. **Miganie** sprawia, że dioda błyska raz na sekundę.
-- Dopóki alarm jest aktywny, dioda miga na czerwono bez względu na ustawienie, a po jego zakończeniu wraca do Twojego wyboru (zobacz [LCD Module](#lcd-settings) w ustawieniach). Panel o tym informuje.
+- Dopóki alarm jest aktywny, dioda miga na czerwono bez względu na ustawienie, a po jego zakończeniu lub potwierdzeniu wraca do Twojego wyboru (zobacz [LCD Module](#lcd-settings) w ustawieniach). Panel o tym informuje.
 - Dioda gaśnie, gdy TOWER Bridge się kończy.
-- Wyświetlacza i jego podświetlenia nie da się użyć: wyświetlacz wymaga Core Module, którego Bridge Module nie zastąpi. Dwóch przycisków modułu i czujnika światła aplikacja jeszcze nie wykorzystuje.
+- Wyświetlacza i jego podświetlenia nie da się użyć: wyświetlacz wymaga Core Module, którego Bridge Module nie zastąpi. Czujnika światła modułu aplikacja jeszcze nie wykorzystuje.
 
 To samo działa z wiersza poleceń (`tower-bridge-cli lcd led red --blink`), a po włączeniu **Zezwalaj na zmiany** także przez REST API i MCP.
+
+Dwa przyciski modułu aplikacja odczytuje około dziesięć razy na sekundę. Naciśnięcie puszczone w ciągu sekundy to **kliknięcie**; przycisk trzymany całą sekundę to **przytrzymanie**, zgłaszane raz, gdy sekunda minie. Co każde z nich robi, ustawisz w [LCD Module](#lcd-settings) w ustawieniach. Bardzo krótkie stuknięcia (poniżej około jednej dziesiątej sekundy) mogą zostać pominięte, podobnie jak naciśnięcia podczas wyszukiwania modułów, które trwa około sekundy i odbywa się raz na minutę.
 
 ### CO₂ i VOC {#air}
 
@@ -169,7 +171,9 @@ Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP 
 
 ### LCD Module {#lcd-settings}
 
-**Sygnalizuj alarmy diodą LED** (domyślnie włączone) sprawia, że dioda TOWER LCD Module miga na czerwono, dopóki alarm jest aktywny, a TOWER Bridge działa.
+**Sygnalizuj alarmy diodą LED** (domyślnie włączone) sprawia, że dioda TOWER LCD Module miga na czerwono, dopóki alarm jest aktywny i niepotwierdzony, a TOWER Bridge działa.
+
+Poniżej ustawisz, co robi każdy przycisk: **Lewy przycisk, kliknięcie**, **Lewy przycisk, przytrzymanie**, **Prawy przycisk, kliknięcie** i **Prawy przycisk, przytrzymanie**. Każdy może nie robić nic, przełączyć przekaźnik modułu Relay Module (aktywować TRUE lub FALSE albo impuls o długości ustawionej przy przekaźniku), potwierdzić alarmy albo **Oznacz w danych**. Potwierdzenie zatrzymuje miganie diody; alarmy pozostają aktywne, a nowy alarm znów uruchamia miganie. Znacznik to cienka pionowa linia na wykresach Pulpitu, a każde naciśnięcie, cokolwiek robi, jest dodatkowo zapisywane, wpisywane do logu i wysyłane przez MQTT (`tower/button/0/left` i `.../right`). Przyciski działają tak, jak tu ustawisz, niezależnie od **Zezwalaj na zmiany** i **Zezwalaj na sterowanie przekaźnikiem**.
 
 ### Aktualizacje {#updates}
 

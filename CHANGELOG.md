@@ -45,6 +45,16 @@ Every sensor gets its own series (GitHub issue #2).
   (the last two need Allow changes). Settings, LCD Module, *Signal alerts with
   the LED* (on by default) makes it blink red while an alert is active. The LED
   goes dark when the program ends. Not yet tried on hardware.
+- TOWER LCD Module: a click (let go within a second) and a hold (a second) of
+  each button is recognised. Settings, LCD Module, sets what each does:
+  nothing, a relay command (on, off, or a pulse either way), acknowledge the
+  alerts (the LED then stops blinking until a new alert starts) or mark the
+  data, which draws a thin vertical line in the Dashboard's charts. Every
+  press is written to the log, stored (a new `events` table) and published on
+  MQTT as `tower/button/0/left` and `.../right` (`click` or `hold`, not
+  retained), and listed by `GET /api/v1/events`. The simulated bridge presses
+  the left button every 30 s and holds the right one every 90 s. A tap
+  shorter than a poll (about 100 ms) can be missed. Not yet tried on hardware.
 
 ## 1.1.1 (2026-11-10)
 

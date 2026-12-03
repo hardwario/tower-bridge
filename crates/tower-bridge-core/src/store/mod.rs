@@ -29,7 +29,7 @@ pub use retention::purge_older_than;
 pub use xlsx::{XlsxLabels, export_xlsx_to_file};
 
 use crate::alerts::{AlertEvent, AlertKind, Bound};
-use crate::model::{Metric, ModuleKind, Reading, SensorSource};
+use crate::model::{Action, EventRecord, Metric, ModuleKind, Reading, SensorSource};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -198,6 +198,21 @@ impl Store {
         Ok(())
     }
 
+    pub fn log_event(&mut self, ev: &EventRecord) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT INTO events (ts, channel, input, event, action) VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                ev.ts,
+                ev.channel,
+                snake(&ev.input),
+                snake(&ev.event),
+                snake(&ev.action)
+            ])?;
+        Ok(())
+    }
+
     /// Record which module carries which sensor from `ts` on, when it
     /// changed since the last record (see [`sources_at`]).
     pub fn log_sources(&mut self, ts: i64, sources: &[SensorSource]) -> Result<()> {
@@ -300,6 +315,14 @@ fn kind_str(k: AlertKind) -> &'static str {
         AlertKind::Triggered => "triggered",
         AlertKind::Recovered => "recovered",
     }
+}
+
+/// The snake_case name serde gives a unit-variant enum.
+fn snake<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn module_str(m: ModuleKind) -> String {
@@ -476,6 +499,51 @@ pub fn alert_log(conn: &Connection, limit: usize) -> Result<Vec<AlertLogEntry>> 
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// The input events in `[from, to)`, newest first. A row this build cannot
+/// read (an action a newer build added) is left out.
+pub fn events(conn: &Connection, from: i64, to: i64, limit: usize) -> Result<Vec<EventRecord>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT ts, channel, input, event, action FROM events
+         WHERE ts >= ?1 AND ts < ?2 ORDER BY ts DESC LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(params![from, to, limit as i64], |r| {
+        let name = |i| r.get::<_, String>(i).map(serde_json::Value::String);
+        Ok((r.get(0)?, r.get(1)?, name(2)?, name(3)?, name(4)?))
+    })?;
+    let mut events = Vec::new();
+    for row in rows {
+        let (ts, channel, input, event, action) = row?;
+        if let (Ok(input), Ok(event), Ok(action)) = (
+            serde_json::from_value(input),
+            serde_json::from_value(event),
+            serde_json::from_value(action),
+        ) {
+            events.push(EventRecord {
+                ts,
+                channel,
+                input,
+                event,
+                action,
+            });
+        }
+    }
+    Ok(events)
+}
+
+/// The times of the events that ran the mark action in `[from, to)`, newest
+/// first: what the charts draw, however many other presses there were.
+pub fn mark_times(conn: &Connection, from: i64, to: i64, limit: usize) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT ts FROM events WHERE action = ?1 AND ts >= ?2 AND ts < ?3
+         ORDER BY ts DESC LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(
+        params![Action::Mark.as_str(), from, to, limit as i64],
+        |r| r.get(0),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 /// Number of reading rows (one per channel and cycle, and one per further
 /// sensor and cycle) in `[from, to)`.
 pub fn count(conn: &Connection, from: i64, to: i64) -> Result<u64> {
@@ -587,6 +655,76 @@ mod tests {
         assert_eq!(log[0].bound, "high");
         assert_eq!(log[0].channel, 1);
         assert_eq!(log[0].sensor.as_deref(), Some("sht20-40"));
+        Ok(())
+    }
+
+    pub(crate) fn event(ts: i64, action: crate::model::Action) -> crate::model::EventRecord {
+        crate::model::EventRecord {
+            ts,
+            channel: 0,
+            input: crate::lcd::Input::Left,
+            event: crate::lcd::InputKind::Click,
+            action,
+        }
+    }
+
+    #[test]
+    fn events_roundtrip_newest_first() -> Result<()> {
+        use crate::model::Action;
+        let mut s = Store::open_in_memory()?;
+        let mut hold = event(2000, Action::Mark);
+        hold.channel = 1;
+        hold.input = crate::lcd::Input::Right;
+        hold.event = crate::lcd::InputKind::Hold;
+        s.log_event(&event(1000, Action::None))?;
+        s.log_event(&hold)?;
+        s.log_event(&event(3000, Action::RelayPulseTrue))?;
+        let all = events(s.conn(), 0, 10_000, 100)?;
+        let times: Vec<i64> = all.iter().map(|e| e.ts).collect();
+        assert_eq!(times, vec![3000, 2000, 1000]);
+        assert_eq!(all[1], hold);
+        assert_eq!(all[0].action, Action::RelayPulseTrue);
+        // `from` is included and `to` is not, as in the history.
+        let times: Vec<i64> = events(s.conn(), 2000, 3000, 100)?
+            .iter()
+            .map(|e| e.ts)
+            .collect();
+        assert_eq!(times, vec![2000]);
+        assert_eq!(events(s.conn(), 0, 10_000, 2)?.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn marks_are_found_among_any_number_of_other_events() -> Result<()> {
+        use crate::model::Action;
+        let mut s = Store::open_in_memory()?;
+        s.log_event(&event(1000, Action::Mark))?;
+        for i in 0..1500 {
+            s.log_event(&event(2000 + i, Action::None))?;
+        }
+        s.log_event(&event(9000, Action::Mark))?;
+        // Newer events than the mark, many times the size of a page.
+        assert_eq!(mark_times(s.conn(), 0, 10_000, 100)?, vec![9000, 1000]);
+        assert_eq!(mark_times(s.conn(), 0, 9000, 100)?, vec![1000]);
+        assert_eq!(mark_times(s.conn(), 0, 10_000, 1)?, vec![9000]);
+        Ok(())
+    }
+
+    #[test]
+    fn an_event_this_build_cannot_read_is_left_out() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        s.log_event(&event(1000, crate::model::Action::Mark))?;
+        // What a newer build may have written.
+        s.conn().execute(
+            "INSERT INTO events (ts, channel, input, event, action)
+             VALUES (2000, 0, 'left', 'click', 'relay_toggle')",
+            [],
+        )?;
+        let times: Vec<i64> = events(s.conn(), 0, 10_000, 100)?
+            .iter()
+            .map(|e| e.ts)
+            .collect();
+        assert_eq!(times, vec![1000]);
         Ok(())
     }
 
