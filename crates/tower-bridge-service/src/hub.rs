@@ -120,7 +120,7 @@ struct Hub {
 /// Whether the LCD Module's LED should blink for an alert: only when the
 /// service runs in full (a short command would leave the LED blinking with
 /// nobody to keep the alerts up to date), the setting is on, and an alert is
-/// active.
+/// active and not acknowledged (`alerts` are those).
 fn led_signal(mode: Mode, lcd: &LcdSettings, alerts: &[ActiveAlert]) -> bool {
     mode == Mode::Full && lcd.led_alert && !alerts.is_empty()
 }
@@ -303,15 +303,17 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
-        self.signal_alerts_on_led(&active);
+        self.signal_alerts_on_led();
     }
 
     /// Tell the acquisition whether the LED is to signal an alert, when that
     /// changed. It keeps the wish for a module that is not there yet. The
     /// active alerts change with every reading (their values do), the signal
-    /// only when the first alert starts or the last one ends.
-    fn signal_alerts_on_led(&mut self, active: &[ActiveAlert]) {
-        let on = led_signal(self.state.mode, &self.state.settings().lcd, active);
+    /// only when the first alert starts or the last one ends (or is
+    /// acknowledged).
+    fn signal_alerts_on_led(&mut self) {
+        let open = self.engine.unacknowledged();
+        let on = led_signal(self.state.mode, &self.state.settings().lcd, &open);
         if on != self.led_signal {
             self.led_signal = on;
             let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
@@ -533,8 +535,7 @@ impl Hub {
             self.state.observer().alerts_active(&self.state, &active);
         }
         if old.alerts != new.alerts || old.lcd != new.lcd {
-            let active = self.engine.active();
-            self.signal_alerts_on_led(&active);
+            self.signal_alerts_on_led();
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
@@ -808,5 +809,21 @@ mod tests {
         hub.on_reading(temperature(4_000, 20.0));
         hub.on_reading(temperature(5_000, 21.0));
         assert_eq!(signals(&rx), vec![false]);
+    }
+
+    #[test]
+    fn the_led_signals_only_unacknowledged_alerts() {
+        let (mut hub, rx) = hub_with_temperature_alert();
+        hub.on_reading(temperature(1_000, 26.0));
+        assert_eq!(signals(&rx), vec![true]);
+        hub.engine.acknowledge_all();
+        hub.signal_alerts_on_led();
+        assert_eq!(signals(&rx), vec![false]);
+        // The alert goes on without a new signal, until it ends and returns.
+        hub.on_reading(temperature(2_000, 27.0));
+        assert!(signals(&rx).is_empty());
+        hub.on_reading(temperature(3_000, 20.0));
+        hub.on_reading(temperature(4_000, 28.0));
+        assert_eq!(signals(&rx), vec![true]);
     }
 }
