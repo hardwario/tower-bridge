@@ -53,6 +53,26 @@ pub fn document(info: &ApiInfo) -> Value {
                         "pulse_until": { "type": ["integer", "null"], "description": "End of a running pulse (Unix ms)" }
                     }
                 },
+                "Led": {
+                    "type": "object",
+                    "properties": {
+                        "color": { "type": "string",
+                            "enum": ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"] },
+                        "blink": { "type": "boolean", "description": "Blinks with a period of one second." }
+                    }
+                },
+                "Lcd": {
+                    "type": "object",
+                    "description": "TOWER LCD Module: two buttons, an RGB LED and a light sensor reached through the Bridge Module; its display is not.",
+                    "properties": {
+                        "channel": { "type": "integer", "description": "I2C switch channel" },
+                        "address": { "type": "integer", "description": "I2C address of the expander" },
+                        "led": { "$ref": "#/components/schemas/Led" },
+                        "alert_signal": { "type": "boolean",
+                            "description": "The LED blinks red because an alert is active and not acknowledged; led is what the user set." },
+                        "gestures": { "type": "boolean", "description": "Gestures and proximity are read." }
+                    }
+                },
                 "Reading": {
                     "type": "object",
                     "properties": {
@@ -157,6 +177,11 @@ pub fn document(info: &ApiInfo) -> Value {
                 "get": { "summary": "GPS Module: fix, position (WGS 84 degrees), altitude (m above sea level), horizontal accuracy (m), satellites, UTC time (Unix ms)",
                     "responses": guarded(json!({ "200": { "description": "GPS" },
                         "404": { "description": "No GPS Module connected (code no_gps)", "content": error["content"].clone() } })) }
+            },
+            "/api/v1/lcd": {
+                "get": { "summary": "TOWER LCD Module: I2C channel and address, the LED as set, whether it signals an alert, whether gestures are read",
+                    "responses": guarded(json!({ "200": { "description": "LCD Module", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Lcd" } } } },
+                        "404": { "description": "No LCD Module connected (code no_lcd)", "content": error["content"].clone() } })) }
             },
             "/api/v1/nfc": {
                 "get": { "summary": "TOWER NFC Tag: I2C channel and address, chip, the URL on it (null when none), whether it is NDEF formatted",

@@ -202,6 +202,27 @@ fn value_of(metric: Metric, v: f64, unit: TemperatureUnit) -> String {
     value(metric, Some(v), unit)
 }
 
+/// The LED as set: `off`, `red`, `red, blinking`.
+pub fn lcd_led(led: tower_bridge_core::lcd::LedState) -> String {
+    match (led.color, led.blink) {
+        (tower_bridge_core::lcd::LedColor::Off, _) => "off".into(),
+        (c, true) => format!("{}, blinking", c.as_str()),
+        (c, false) => c.as_str().into(),
+    }
+}
+
+/// `on channel 0: LED red, blinking; alert signal off; gestures on`.
+pub fn lcd_summary(l: &tower_bridge_core::lcd::LcdInfo) -> String {
+    let on = |b: bool| if b { "on" } else { "off" };
+    format!(
+        "on channel {}: LED {}; alert signal {}; gestures {}",
+        l.channel,
+        lcd_led(l.led),
+        on(l.alert_signal),
+        on(l.gestures)
+    )
+}
+
 pub fn relay_state(state: Option<bool>) -> &'static str {
     match state {
         Some(true) => "TRUE",

@@ -16,6 +16,7 @@ use serde::Serialize;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -57,6 +58,7 @@ pub enum Event {
     Relay(Option<RelayInfo>),
     Nfc(Option<NfcInfo>),
     Gps(Option<GpsInfo>),
+    Lcd(Option<LcdInfo>),
     Alert(AlertEvent),
     Mqtt(MqttState),
     /// Something shown may have changed (also every few seconds).
@@ -85,6 +87,9 @@ impl Observer for Forward {
     fn gps(&self, _: &ServiceState, g: Option<&GpsInfo>) {
         let _ = self.0.send(Event::Gps(g.cloned()));
     }
+    fn lcd(&self, _: &ServiceState, l: Option<&LcdInfo>) {
+        let _ = self.0.send(Event::Lcd(l.copied()));
+    }
     fn alert(&self, _: &ServiceState, ev: &AlertEvent) {
         let _ = self.0.send(Event::Alert(ev.clone()));
     }
@@ -101,6 +106,7 @@ pub struct Snapshot {
     pub relay: Option<RelayInfo>,
     pub nfc: Option<NfcInfo>,
     pub gps: Option<GpsInfo>,
+    pub lcd: Option<LcdInfo>,
     pub active_alerts: Vec<ActiveAlert>,
     /// `None` when not known (a short session publishes nothing).
     pub mqtt: Option<MqttState>,
@@ -175,6 +181,7 @@ impl Access {
                     relay: *s.relay.read(),
                     nfc: s.nfc.read().clone(),
                     gps: s.gps.read().clone(),
+                    lcd: *s.lcd.read(),
                     active_alerts: s.alerts.read().clone(),
                     mqtt: (s.mode == Mode::Full).then(|| s.mqtt.read().clone()),
                     sample_interval_ms: settings.sample_interval_ms,
@@ -191,6 +198,7 @@ impl Access {
                     relay: status.relay,
                     nfc: status.nfc,
                     gps: r.gps()?,
+                    lcd: status.lcd,
                     active_alerts: status.active_alerts,
                     mqtt: status.mqtt,
                     sample_interval_ms: status.sample_interval_ms,
@@ -334,6 +342,9 @@ fn acq(e: AcqError) -> anyhow::Error {
             crate::failure(exit::NOT_FOUND, "no TOWER Relay Module is connected", None)
         }
         AcqError::NoNfc => crate::failure(exit::NOT_FOUND, "no TOWER NFC Tag is connected", None),
+        AcqError::NoLcd => {
+            crate::failure(exit::NOT_FOUND, "no TOWER LCD Module is connected", None)
+        }
         AcqError::Nfc(m) | AcqError::Bus(m) => anyhow::anyhow!(m),
     }
 }

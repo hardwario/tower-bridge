@@ -16,12 +16,16 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, ClimateR1, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
+use crate::lcd::{LcdInfo, LcdModule, LcdWanted};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
 
 pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
 pub const NO_MODULE_RETRY: Duration = Duration::from_secs(2);
+/// The same while an LCD Module is connected: looking for sensors takes about
+/// 0.7 s, during which its buttons are not read.
+pub const NO_MODULE_RETRY_WITH_LCD: Duration = Duration::from_secs(10);
 pub const MIN_INTERVAL: Duration = Duration::from_secs(2);
 const FAILED_CYCLES_REDETECT: u32 = 3;
 const FAILED_CYCLES_REOPEN: u32 = 5;
@@ -30,6 +34,10 @@ const FAILED_CYCLES_REOPEN: u32 = 5;
 const PROBE_INTERVAL: Duration = Duration::from_secs(60);
 /// Switch channels searched for a Relay Module.
 const RELAY_CHANNELS: [u8; 2] = [0, 1];
+/// An LCD Module is polled in the idle time of a measurement only when this
+/// much of it is left: a poll takes up to 90 ms, and the CO2 Module borrows
+/// the hook in 10 ms pauses with deadlines of its own.
+const POLL_ROOM: Duration = Duration::from_millis(150);
 /// A measurement cycle takes about a second; one is not started when a relay
 /// pulse ends sooner than this, so the pulse ends on time.
 const PULSE_GUARD: Duration = Duration::from_millis(1500);
@@ -51,6 +59,8 @@ pub enum AcqError {
     NoRelay,
     #[error("TOWER NFC Tag not found")]
     NoNfc,
+    #[error("LCD Module not found")]
+    NoLcd,
     #[error("{0}")]
     Nfc(String),
     #[error("{0}")]
@@ -126,6 +136,8 @@ pub enum AcqEvent {
     Nfc(Option<NfcInfo>),
     /// GPS Module found, its position or fix changed, or gone (`None`).
     Gps(Option<GpsInfo>),
+    /// LCD Module found, its LED changed, or gone (`None`).
+    Lcd(Option<LcdInfo>),
 }
 
 #[derive(Clone, Debug)]
@@ -255,20 +267,7 @@ fn supervise(
     rx: Receiver<AcqCommand>,
     events: Sender<AcqEvent>,
 ) {
-    let mut worker = Worker {
-        config,
-        clock: Arc::from(clock),
-        rx,
-        events,
-        last_state: None,
-        last_relay: None,
-        last_nfc: None,
-        last_gps: None,
-        gps_rejected_until: [None; 2],
-        pulse: None,
-        deferred: VecDeque::new(),
-        pending_rescan: Vec::new(),
-    };
+    let mut worker = Worker::new(config, Arc::from(clock), rx, events);
     loop {
         let r = catch_unwind(AssertUnwindSafe(|| worker.run(&mut opener)));
         match r {
@@ -342,6 +341,7 @@ struct Session<'a> {
     relay: &'a mut Option<RelayModule>,
     nfc: &'a mut Option<NfcTag>,
     gps: &'a mut Option<GpsModule>,
+    lcd: &'a mut Option<LcdModule>,
     /// Waiting for the next measurement tick (a new interval re-aligns it).
     ticking: bool,
 }
@@ -355,6 +355,10 @@ struct Worker {
     last_relay: Option<RelayInfo>,
     last_nfc: Option<NfcInfo>,
     last_gps: Option<GpsInfo>,
+    last_lcd: Option<LcdInfo>,
+    /// What is wanted of the LCD Module. Kept here, not in the module, so
+    /// that it survives a rescan, a new connection and a restart.
+    lcd_wanted: LcdWanted,
     /// Per channel, the clock time until which no GPS Module is looked for
     /// there (something else answered at its expander address).
     gps_rejected_until: [Option<Duration>; 2],
@@ -365,6 +369,30 @@ struct Worker {
 }
 
 impl Worker {
+    fn new(
+        config: AcqConfig,
+        clock: Arc<dyn Clock>,
+        rx: Receiver<AcqCommand>,
+        events: Sender<AcqEvent>,
+    ) -> Self {
+        Self {
+            config,
+            clock,
+            rx,
+            events,
+            last_state: None,
+            last_relay: None,
+            last_nfc: None,
+            last_gps: None,
+            last_lcd: None,
+            lcd_wanted: LcdWanted::default(),
+            gps_rejected_until: [None; 2],
+            pulse: None,
+            deferred: VecDeque::new(),
+            pending_rescan: Vec::new(),
+        }
+    }
+
     fn resolve_rescan(&mut self, result: Result<RescanOutcome, AcqError>) {
         for reply in self.pending_rescan.drain(..) {
             let _ = reply.send(result.clone());
@@ -456,6 +484,31 @@ impl Worker {
         }
     }
 
+    fn emit_lcd(&mut self, lcd: Option<LcdInfo>) {
+        if self.last_lcd != lcd {
+            if self.last_lcd.is_none() != lcd.is_none() {
+                match &lcd {
+                    Some(l) => info!("TOWER LCD Module found on I2C channel {}", l.channel),
+                    None => info!("TOWER LCD Module gone"),
+                }
+            }
+            self.last_lcd = lcd;
+            let _ = self.events.send(AcqEvent::Lcd(lcd));
+        }
+    }
+
+    /// Look for an LCD Module (transport failures propagate).
+    fn probe_lcd(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        lcd: &mut Option<LcdModule>,
+    ) -> Result<(), BusError> {
+        *lcd = LcdModule::detect(bus, &RELAY_CHANNELS, &self.lcd_wanted)?;
+        let info = lcd.as_ref().map(LcdModule::info);
+        self.emit_lcd(info);
+        Ok(())
+    }
+
     /// Look for a GPS Module on either channel and power its receiver.
     fn probe_gps(
         &mut self,
@@ -496,6 +549,12 @@ impl Worker {
         let clock = Arc::clone(&self.clock);
         // Only transport failures come back; sensor failures are counted.
         s.sensors.service(&mut *s.bus, clock.as_ref())?;
+        self.serve_gps(s)?;
+        self.serve_lcd(s)
+    }
+
+    fn serve_gps(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {
+        let clock = Arc::clone(&self.clock);
         let Some(module) = s.gps.as_mut() else {
             return Ok(());
         };
@@ -533,13 +592,34 @@ impl Worker {
         Ok(())
     }
 
+    /// Read the LCD Module's buttons when due. A module that stopped
+    /// answering is dropped and looked for again with the next probe.
+    fn serve_lcd(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {
+        let clock = Arc::clone(&self.clock);
+        let Some(module) = s.lcd.as_mut() else {
+            return Ok(());
+        };
+        if module.next_poll() > clock.now() {
+            return Ok(());
+        }
+        module.poll(&mut *s.bus, clock.as_ref())?;
+        if module.gone() {
+            *s.lcd = None;
+            self.emit_lcd(None);
+        }
+        Ok(())
+    }
+
     /// Clock time of the next background job.
     fn background_due(s: &Session<'_>) -> Option<Duration> {
-        let gps = s.gps.as_ref().map(GpsModule::next);
-        match (s.sensors.next_service(), gps) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        [
+            s.sensors.next_service(),
+            s.gps.as_ref().map(GpsModule::next),
+            s.lcd.as_ref().map(LcdModule::next_poll),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// Look for the NFC Tag again; it also catches a URL a phone wrote.
@@ -708,7 +788,7 @@ impl Worker {
         (cmd, replaced)
     }
 
-    fn relay_command(
+    fn immediate_command(
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
@@ -753,6 +833,7 @@ impl Worker {
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
+        lcd: &mut Option<LcdModule>,
         until: Duration,
     ) -> bool {
         let mut used = false;
@@ -762,11 +843,32 @@ impl Worker {
                 used = true;
             }
             while let Ok(cmd) = self.rx.try_recv() {
-                used |= self.relay_command(bus, relay, cmd);
+                used |= self.immediate_command(bus, relay, cmd);
             }
             let now = self.clock.now();
             if now >= until {
                 return used;
+            }
+            // Only with room to spare: a poll that ran into the next step of
+            // the measurement would break its timing. The bus is then no
+            // longer on the measurement's channel, whether the poll worked
+            // or not.
+            if let Some(module) = lcd.as_mut()
+                && module.next_poll() <= now
+                && until - now >= POLL_ROOM
+            {
+                used = true;
+                match module.poll(bus, self.clock.as_ref()) {
+                    Ok(_) if module.gone() => {
+                        *lcd = None;
+                        self.emit_lcd(None);
+                    }
+                    Ok(_) => {}
+                    // The transport failed: the measurement notices on its
+                    // own next transfer.
+                    Err(e) => warn!("LCD Module poll: {e}"),
+                }
+                continue;
             }
             self.clock.sleep((until - now).min(IDLE_SLICE));
         }
@@ -791,6 +893,9 @@ impl Worker {
                         if self.last_gps.take().is_some() {
                             let _ = self.events.send(AcqEvent::Gps(None));
                         }
+                        // The last word on the LCD Module is its LED off
+                        // (sent by `close`), which an MQTT client shows.
+                        self.last_lcd = None;
                         return;
                     }
                     Exit::Lost(e) => {
@@ -802,6 +907,7 @@ impl Worker {
                         self.emit_relay(None);
                         self.emit_nfc(None);
                         self.emit_gps(None);
+                        self.emit_lcd(None);
                         warn!("bridge lost: {e}");
                         self.emit_state(DeviceState::Searching);
                         // A bridge that opens but fails right away must not
@@ -836,6 +942,7 @@ impl Worker {
         let mut gps: Option<GpsModule> = None;
         let mut relay: Option<RelayModule> = None;
         let mut nfc: Option<NfcTag> = None;
+        let mut lcd: Option<LcdModule> = None;
         let mut probed = self.clock.now();
         let mut failed_cycles = 0u32;
         let mut deadline: Option<Duration> = None;
@@ -851,6 +958,11 @@ impl Worker {
             if sensors.is_empty() {
                 if relay.is_none()
                     && let Err(e) = self.probe_relay(bus, &mut relay)
+                {
+                    return Exit::Lost(e);
+                }
+                if lcd.is_none()
+                    && let Err(e) = self.probe_lcd(bus, &mut lcd)
                 {
                     return Exit::Lost(e);
                 }
@@ -884,11 +996,23 @@ impl Worker {
                             relay: &mut relay,
                             nfc: &mut nfc,
                             gps: &mut gps,
+                            lcd: &mut lcd,
                             ticking: false,
                         };
-                        match self.wait(NO_MODULE_RETRY, Some(session)) {
+                        let retry = if session.lcd.is_some() {
+                            NO_MODULE_RETRY_WITH_LCD
+                        } else {
+                            NO_MODULE_RETRY
+                        };
+                        match self.wait(retry, Some(session)) {
                             Flow::Shutdown => {
-                                return self.close(bus, &sensors, gps.as_ref(), &mut relay);
+                                return self.close(
+                                    bus,
+                                    &sensors,
+                                    gps.as_ref(),
+                                    &mut relay,
+                                    lcd.as_mut(),
+                                );
                             }
                             Flow::Lost(e) => return Exit::Lost(e),
                             Flow::Elapsed | Flow::Now => continue,
@@ -905,10 +1029,13 @@ impl Worker {
                     relay: &mut relay,
                     nfc: &mut nfc,
                     gps: &mut gps,
+                    lcd: &mut lcd,
                     ticking: true,
                 };
                 match self.wait(d, Some(session)) {
-                    Flow::Shutdown => return self.close(bus, &sensors, gps.as_ref(), &mut relay),
+                    Flow::Shutdown => {
+                        return self.close(bus, &sensors, gps.as_ref(), &mut relay, lcd.as_mut());
+                    }
                     Flow::Lost(e) => return Exit::Lost(e),
                     Flow::Elapsed | Flow::Now => {}
                 }
@@ -927,11 +1054,18 @@ impl Worker {
                         relay: &mut relay,
                         nfc: &mut nfc,
                         gps: &mut gps,
+                        lcd: &mut lcd,
                         ticking: false,
                     };
                     match self.wait(left, Some(session)) {
                         Flow::Shutdown => {
-                            return self.close(bus, &sensors, gps.as_ref(), &mut relay);
+                            return self.close(
+                                bus,
+                                &sensors,
+                                gps.as_ref(),
+                                &mut relay,
+                                lcd.as_mut(),
+                            );
                         }
                         Flow::Lost(e) => return Exit::Lost(e),
                         Flow::Elapsed | Flow::Now => {}
@@ -946,6 +1080,11 @@ impl Worker {
                 self.recount(opener, &mut device);
                 if relay.is_none()
                     && let Err(e) = self.probe_relay(bus, &mut relay)
+                {
+                    return Exit::Lost(e);
+                }
+                if lcd.is_none()
+                    && let Err(e) = self.probe_lcd(bus, &mut lcd)
                 {
                     return Exit::Lost(e);
                 }
@@ -966,7 +1105,7 @@ impl Worker {
             let ts = unix_ms();
             let clock = Arc::clone(&self.clock);
             let measured = sensors.measure_with(bus, clock.as_ref(), &mut |bus, until| {
-                self.measure_idle(bus, &mut relay, until)
+                self.measure_idle(bus, &mut relay, &mut lcd, until)
             });
             match measured {
                 Ok(reports) => {
@@ -1041,6 +1180,7 @@ impl Worker {
         sensors: &Sensors,
         gps: Option<&GpsModule>,
         relay: &mut Option<RelayModule>,
+        lcd: Option<&mut LcdModule>,
     ) -> Exit {
         // A pulse ends with the program: a latching relay left switched over
         // would keep a heater or a pump running.
@@ -1053,6 +1193,14 @@ impl Worker {
         sensors.stop(bus);
         if let Some(gps) = gps {
             let _ = gps.stop(bus);
+        }
+        // The LEDs shine only while the program runs.
+        if let Some(lcd) = lcd {
+            let _ = lcd.stop(bus);
+            self.emit_lcd(Some(LcdInfo {
+                led: crate::lcd::LedState::default(),
+                ..lcd.info()
+            }));
         }
         let _ = bus.set_led(false);
         Exit::Shutdown
@@ -1117,7 +1265,7 @@ impl Worker {
             if cmd.is_relay()
                 && let Some(s) = target.as_mut()
             {
-                self.relay_command(&mut *s.bus, s.relay, cmd);
+                self.immediate_command(&mut *s.bus, s.relay, cmd);
                 continue;
             }
             match cmd {
@@ -1156,6 +1304,7 @@ impl Worker {
                         if self.pulse.is_none() {
                             *s.relay = None;
                         }
+                        *s.lcd = None;
                     }
                     return Flow::Now;
                 }
@@ -2101,5 +2250,184 @@ mod tests {
         let n = recovers.load(Ordering::Relaxed);
         acq.shutdown(Duration::from_secs(2));
         assert!(n > 0, "the bus was never recovered");
+    }
+
+    /// Opener for a bus with an LCD Module on channel 0 and, with `climate`,
+    /// a Climate Module on channel 1; the module's simulation lands in `slot`.
+    fn lcd_opener(slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>>, climate: bool) -> Opener {
+        Box::new(move || {
+            let mut bus = MockBus::new();
+            if climate {
+                crate::bus::mock::attach_climate(
+                    &mut bus,
+                    ClimateRevision::R2,
+                    1,
+                    Arc::new(Mutex::new(Values::default())),
+                );
+            }
+            let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+            if let Ok(mut s) = slot.lock() {
+                *s = Some(sim);
+            }
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        })
+    }
+
+    fn lcd_polls(slot: &Arc<Mutex<Option<crate::bus::mock::LcdSim>>>) -> u32 {
+        slot.lock()
+            .ok()
+            .and_then(|s| {
+                s.as_ref()
+                    .and_then(|l| l.expander.lock().ok().map(|p| p.polls))
+            })
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn reports_the_lcd_module_and_turns_its_leds_off_on_shutdown() {
+        let slot = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_))));
+        let Some(AcqEvent::Lcd(Some(info))) = found else {
+            panic!("LCD Module not reported: {found:?}");
+        };
+        assert_eq!((info.channel, info.address), (0, 0x3C));
+        acq.shutdown(Duration::from_secs(2));
+        let output = slot.lock().ok().and_then(|s| {
+            s.as_ref()
+                .and_then(|l| l.expander.lock().ok().map(|p| p.output()))
+        });
+        assert_eq!(output, Some(crate::lcd::OUT_IDLE));
+    }
+
+    #[test]
+    fn an_lcd_alone_does_not_starve_its_polls() {
+        let slot = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), false), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        let before = lcd_polls(&slot);
+        std::thread::sleep(Duration::from_millis(1500));
+        let polls = lcd_polls(&slot) - before;
+        assert!(polls >= 8, "only {polls} polls in 1.5 s");
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn lcd_polls_wait_for_room_in_a_measurement() {
+        let mut bus = MockBus::new();
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (_commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let clock = Arc::new(MockClock::new());
+        let mut worker = Worker::new(AcqConfig::default(), clock.clone(), rx, events);
+        let mut relay = None;
+        let mut lcd = match LcdModule::detect(&mut bus, &[0], &LcdWanted::default()) {
+            Ok(Some(m)) => Some(m),
+            other => panic!("LCD Module not detected: {:?}", other.map(|m| m.is_some())),
+        };
+        let polls = || sim.expander.lock().map(|p| p.polls).unwrap_or(0);
+
+        // 100 ms left: less than the room a poll needs.
+        let until = clock.now() + Duration::from_millis(100);
+        assert!(!worker.measure_idle(&mut bus, &mut relay, &mut lcd, until));
+        assert_eq!(polls(), 0);
+
+        // A second left: polled several times, and the bus counts as used.
+        let until = clock.now() + Duration::from_secs(1);
+        assert!(worker.measure_idle(&mut bus, &mut relay, &mut lcd, until));
+        assert!(polls() >= 3, "{} polls", polls());
+        // None in the last 150 ms.
+        let late = polls();
+        let until = clock.now() + Duration::from_millis(140);
+        worker.measure_idle(&mut bus, &mut relay, &mut lcd, until);
+        assert_eq!(polls(), late);
+    }
+
+    /// A bus on which the LCD Module can be hidden, as if unplugged.
+    struct HidesLcd {
+        inner: MockBus,
+        hidden: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl HidesLcd {
+        fn check(&self, addr: u8) -> Result<(), BusError> {
+            let lcd = addr == crate::lcd::EXPANDER || addr == crate::lcd::APDS;
+            if lcd && self.hidden.load(std::sync::atomic::Ordering::Relaxed) {
+                Err(BusError::AddrNack)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl I2cBus for HidesLcd {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.write(addr, data)
+        }
+
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.read(addr, buf)
+        }
+
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.check(addr)?;
+            self.inner.write_read(addr, wr, rd)
+        }
+
+        fn recover(&mut self) -> Result<(), BusError> {
+            Ok(())
+        }
+
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn rescan_forgets_the_lcd_module() {
+        let hidden = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let h = hidden.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 1, Arc::default());
+            crate::bus::mock::attach_lcd_module(&mut bus, 0);
+            Ok(Box::new(HidesLcd {
+                inner: bus,
+                hidden: h.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_fast(opener, 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        hidden.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = acq.sender().send(AcqCommand::Rescan(None));
+        let gone = recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(None)));
+        assert!(
+            gone.is_some(),
+            "the LCD Module is looked for again and not found"
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn unplugging_the_bridge_reports_the_lcd_module_gone() {
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let g = gone.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 1, Arc::default());
+            crate::bus::mock::attach_lcd_module(&mut bus, 0);
+            Ok(Box::new(Unpluggable {
+                inner: bus,
+                gone: g.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (acq, rx) = spawn_fast(opener, 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        gone.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(None))).is_some(),
+            "the lost bridge takes the module with it"
+        );
+        acq.shutdown(Duration::from_secs(2));
     }
 }

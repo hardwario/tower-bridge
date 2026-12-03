@@ -10,6 +10,7 @@ import type {
   AppInfo,
   DeviceState,
   GpsInfo,
+  LcdInfo,
   MqttState,
   NfcInfo,
   Reading,
@@ -26,6 +27,7 @@ class Live {
   relay = $state<RelayInfo | null>(null);
   nfc = $state<NfcInfo | null>(null);
   gps = $state<GpsInfo | null>(null);
+  lcd = $state<LcdInfo | null>(null);
   /** The latest reading of each I²C channel, in channel order. */
   latest = $state<Reading[]>([]);
   settings = $state<Settings | null>(null);
@@ -68,6 +70,10 @@ class Live {
         fresh.add("gps");
         this.gps = g;
       }),
+      on("lcd-state", (l) => {
+        fresh.add("lcd");
+        this.lcd = l;
+      }),
       on("settings-changed", (s) => {
         fresh.add("settings");
         // An echo of a save still under way would undo later changes.
@@ -100,6 +106,7 @@ class Live {
     if (!fresh.has("relay")) this.relay = s.relay;
     if (!fresh.has("nfc")) this.nfc = s.nfc ?? null;
     if (!fresh.has("gps")) this.gps = s.gps ?? null;
+    if (!fresh.has("lcd")) this.lcd = s.lcd ?? null;
     this.app = s.app;
     if (!fresh.has("settings") || !this.settings) this.setSettings(s.settings);
     if (!fresh.has("login")) this.openAtLogin = s.open_at_login;

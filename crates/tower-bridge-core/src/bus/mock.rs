@@ -571,6 +571,232 @@ impl SimDevice for SimGpsReceiver {
     }
 }
 
+/// The TOWER LCD Module as a test or the simulation sees it: the pins of its
+/// expander and the registers of its APDS-9960, shared so that a button can be
+/// pressed and the light changed from outside.
+#[derive(Clone)]
+pub struct LcdSim {
+    pub expander: Arc<Mutex<SimLcdPins>>,
+    pub apds: Arc<Mutex<SimApds>>,
+}
+
+/// Attach an LCD Module (its expander at 0x3C and its APDS-9960 at 0x39).
+pub fn attach_lcd_module(bus: &mut MockBus, channel: usize) -> LcdSim {
+    let sim = LcdSim {
+        expander: Arc::new(Mutex::new(SimLcdPins::default())),
+        apds: Arc::new(Mutex::new(SimApds::default())),
+    };
+    bus.attach(
+        channel,
+        crate::lcd::EXPANDER,
+        Box::new(SimLcdExpander(sim.expander.clone())),
+    );
+    bus.attach(
+        channel,
+        crate::lcd::APDS,
+        Box::new(SimApds9960(sim.apds.clone())),
+    );
+    sim
+}
+
+/// The LCD Module's TCA9534A: P1 (right) and P3 (left) are the buttons, which
+/// read 1 while pressed; output pins read what they drive.
+#[derive(Debug)]
+pub struct SimLcdPins {
+    pub left: bool,
+    pub right: bool,
+    /// XOR masks applied to the next input reads, one per read (garbled
+    /// transfers on a noisy bus).
+    pub garble: std::collections::VecDeque<u8>,
+    /// Input register reads so far.
+    pub polls: u32,
+    regs: [u8; 4],
+    pointer: usize,
+}
+
+impl Default for SimLcdPins {
+    fn default() -> Self {
+        Self {
+            left: false,
+            right: false,
+            garble: Default::default(),
+            polls: 0,
+            regs: Self::RESET,
+            pointer: 0,
+        }
+    }
+}
+
+impl SimLcdPins {
+    const RESET: [u8; 4] = [0xFF, 0xFF, 0x00, 0xFF];
+    const BUTTONS: u8 = 0b0000_1010;
+
+    pub fn output(&self) -> u8 {
+        self.regs[1]
+    }
+
+    pub fn config(&self) -> u8 {
+        self.regs[3]
+    }
+
+    /// The module lost power: the registers are back at their defaults.
+    pub fn power_cycle(&mut self) {
+        self.regs = Self::RESET;
+        self.pointer = 0;
+    }
+
+    fn input(&self) -> u8 {
+        let [_, output, polarity, config] = self.regs;
+        let mut pins = !Self::BUTTONS;
+        if self.right {
+            pins |= 1 << 1;
+        }
+        if self.left {
+            pins |= 1 << 3;
+        }
+        ((output & !config) | (pins & config)) ^ polarity
+    }
+}
+
+struct SimLcdExpander(Arc<Mutex<SimLcdPins>>);
+
+impl SimDevice for SimLcdExpander {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        let Some((&cmd, rest)) = data.split_first() else {
+            return Ok(());
+        };
+        if cmd > 3 {
+            return Err(BusError::DataNack);
+        }
+        s.pointer = usize::from(cmd);
+        if let Some(&v) = rest.first()
+            && s.pointer != 0
+        {
+            let p = s.pointer;
+            s.regs[p] = v;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        let value = if s.pointer == 0 {
+            s.polls += 1;
+            let garble = s.garble.pop_front().unwrap_or(0);
+            s.input() ^ garble
+        } else {
+            s.regs[s.pointer]
+        };
+        buf.fill(value);
+        Ok(())
+    }
+}
+
+/// The APDS-9960's registers (0x80 to 0xFF) and the light it sees.
+#[derive(Debug)]
+pub struct SimApds {
+    pub id: u8,
+    /// Clear, red, green and blue counts of the ambient light channels.
+    pub rgbc: [u16; 4],
+    /// Register writes received, as address and bytes.
+    pub writes: Vec<(u8, Vec<u8>)>,
+    regs: [u8; 128],
+    pointer: u8,
+}
+
+impl Default for SimApds {
+    fn default() -> Self {
+        let mut s = Self {
+            id: 0xAB,
+            rgbc: [0; 4],
+            writes: Vec::new(),
+            regs: [0; 128],
+            pointer: 0x80,
+        };
+        s.power_cycle();
+        s
+    }
+}
+
+impl SimApds {
+    pub const ENABLE: u8 = 0x80;
+    pub const STATUS: u8 = 0x93;
+    const ID: u8 = 0x92;
+    const DATA: std::ops::RangeInclusive<u8> = 0x94..=0x9B;
+
+    /// The sensor lost power: registers at their reset values.
+    pub fn power_cycle(&mut self) {
+        self.regs = [0; 128];
+        let reset: [(u8, u8); 5] = [
+            (0x81, 0xFF),
+            (0x83, 0xFF),
+            (0x8D, 0x40),
+            (0x8E, 0x40),
+            (0xA0, 0x00),
+        ];
+        for (reg, value) in reset {
+            self.regs[usize::from(reg - 0x80)] = value;
+        }
+        self.pointer = 0x80;
+    }
+
+    /// A register as the chip reports it.
+    pub fn register(&self, reg: u8) -> u8 {
+        let reg = reg.max(0x80);
+        let on = self.regs[0] & 0b11 == 0b11;
+        match reg {
+            Self::ID => self.id,
+            Self::STATUS => u8::from(on),
+            r if Self::DATA.contains(&r) => {
+                let i = usize::from(r - 0x94);
+                let [lo, hi] = self.rgbc[i / 2].to_le_bytes();
+                if i % 2 == 0 { lo } else { hi }
+            }
+            r => self.regs[usize::from(r - 0x80)],
+        }
+    }
+}
+
+struct SimApds9960(Arc<Mutex<SimApds>>);
+
+impl SimDevice for SimApds9960 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        let Some((&reg, rest)) = data.split_first() else {
+            return Ok(());
+        };
+        // 0xE4 to 0xE7 are the special function commands, which carry no data.
+        if reg < 0x80 {
+            return Err(BusError::DataNack);
+        }
+        s.pointer = reg;
+        if !rest.is_empty() {
+            s.writes.push((reg, rest.to_vec()));
+        }
+        for (i, &b) in rest.iter().enumerate() {
+            let at = reg.wrapping_add(i as u8);
+            if at >= 0x80
+                && at != SimApds::ID
+                && at != SimApds::STATUS
+                && !SimApds::DATA.contains(&at)
+            {
+                s.regs[usize::from(at - 0x80)] = b;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
+        for b in buf.iter_mut() {
+            *b = s.register(s.pointer);
+            s.pointer = s.pointer.wrapping_add(1);
+        }
+        Ok(())
+    }
+}
+
 /// Virtual time: `sleep` advances the clock instantly.
 #[derive(Default)]
 pub struct MockClock {
@@ -968,9 +1194,9 @@ impl SimDevice for SimCollision {
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2 with a Humidity Tag and a Temperature
 /// Tag next to it (each a series of its own), a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// VOC-LP Tag, an NFC Tag and an LCD Module on channel 0, and the Humidity,
+/// Lux Meter and Barometer Tags (somewhere a bit cooler and brighter) and a
+/// GPS Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -980,7 +1206,11 @@ pub struct SimulatedBridge {
     lp8: Arc<Mutex<SimLp8>>,
     sgp: Arc<Mutex<SimSgpc3>>,
     gps: Arc<Mutex<SimGps>>,
+    lcd: LcdSim,
     seed: u64,
+    /// When the environment was last updated: the LCD Module's polls select
+    /// the channel ten times a second, which must not move it that often.
+    env_at: Option<std::time::Instant>,
 }
 
 impl SimulatedBridge {
@@ -999,6 +1229,7 @@ impl SimulatedBridge {
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
+        let lcd = attach_lcd_module(&mut bus, 0);
         let mut s = Self {
             bus,
             env,
@@ -1007,7 +1238,9 @@ impl SimulatedBridge {
             lp8,
             sgp,
             gps,
+            lcd,
             seed: 0x2545_F491_4F6C_DD1D,
+            env_at: None,
         };
         s.update_env();
         s
@@ -1022,7 +1255,13 @@ impl SimulatedBridge {
         (x >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 
+    /// The simulated LCD Module (its buttons and light).
+    pub fn lcd(&self) -> &LcdSim {
+        &self.lcd
+    }
+
     fn update_env(&mut self) {
+        self.env_at = Some(std::time::Instant::now());
         let wall = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
@@ -1105,8 +1344,14 @@ impl Default for SimulatedBridge {
 impl I2cBus for SimulatedBridge {
     fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
         if addr == SWITCH_ADDR {
-            // Start of a measurement cycle.
-            self.update_env();
+            // Start of a measurement cycle (the channel is selected again
+            // for every poll of the LCD Module, which is no cycle).
+            if self
+                .env_at
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+            {
+                self.update_env();
+            }
             self.bus.log.clear();
         }
         self.bus.write(addr, data)
@@ -1130,5 +1375,96 @@ impl I2cBus for SimulatedBridge {
 
     fn info(&self) -> &DeviceInfo {
         self.bus.info()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lcd_bus() -> (MockBus, LcdSim) {
+        let mut bus = MockBus::new();
+        let sim = attach_lcd_module(&mut bus, 0);
+        (bus, sim)
+    }
+
+    fn select_zero(bus: &mut MockBus) -> Result<(), BusError> {
+        bus.write(SWITCH_ADDR, &[0x01])
+    }
+
+    #[test]
+    fn the_simulated_lcd_expander_reads_buttons_and_its_outputs() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let mut input = [0u8];
+        // Power-up: all pins are inputs; the buttons pull low when idle.
+        bus.write_read(crate::lcd::EXPANDER, &[0x00], &mut input)?;
+        assert_eq!(input[0] & 0b0000_1010, 0, "idle buttons read 0");
+        assert_eq!(input[0] & !0b0000_1010, !0b0000_1010, "open pins read 1");
+
+        bus.write(crate::lcd::EXPANDER, &[0x01, 0xD1])?;
+        bus.write(crate::lcd::EXPANDER, &[0x03, 0x0A])?;
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.left = true;
+        }
+        bus.write_read(crate::lcd::EXPANDER, &[0x00], &mut input)?;
+        assert_eq!(
+            input[0],
+            0xD1 | 0x08,
+            "outputs read back, left button is P3"
+        );
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.left = false;
+            pins.right = true;
+        }
+        bus.write_read(crate::lcd::EXPANDER, &[0x00], &mut input)?;
+        assert_eq!(input[0], 0xD1 | 0x02, "right button is P1");
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_answers_its_id() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let mut id = [0u8];
+        bus.write_read(crate::lcd::APDS, &[0x92], &mut id)?;
+        assert_eq!(id[0], 0xAB);
+
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.rgbc = [0x1234, 0x0102, 0x0304, 0x0506];
+        }
+        bus.write(crate::lcd::APDS, &[0x80, 0x03])?;
+        let mut status = [0u8];
+        bus.write_read(crate::lcd::APDS, &[0x93], &mut status)?;
+        assert_eq!(status[0] & 1, 1, "AVALID with PON and AEN");
+
+        // One block from ENABLE through BDATA, as the driver reads it.
+        let mut block = [0u8; 28];
+        bus.write_read(crate::lcd::APDS, &[0x80], &mut block)?;
+        assert_eq!(block[0], 0x03);
+        assert_eq!(block[0x12], 0xAB);
+        assert_eq!(
+            block[0x14..0x1C],
+            [0x34, 0x12, 0x02, 0x01, 0x04, 0x03, 0x06, 0x05]
+        );
+
+        // Without the ADC enabled nothing is valid.
+        bus.write(crate::lcd::APDS, &[0x80, 0x01])?;
+        bus.write_read(crate::lcd::APDS, &[0x93], &mut status)?;
+        assert_eq!(status[0] & 1, 0);
+
+        // Writing 0x92 changes nothing (read-only).
+        bus.write(crate::lcd::APDS, &[0x92, 0x00])?;
+        bus.write_read(crate::lcd::APDS, &[0x92], &mut id)?;
+        assert_eq!(id[0], 0xAB);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_bridge_has_an_lcd_module() -> Result<(), BusError> {
+        let mut bus = SimulatedBridge::new();
+        let module = crate::lcd::LcdModule::detect(&mut bus, &[0, 1], &Default::default())?;
+        assert_eq!(module.map(|m| m.info().channel), Some(0));
+        Ok(())
     }
 }

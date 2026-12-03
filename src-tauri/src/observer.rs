@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter, Manager};
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent, AlertKind, Bound};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Reading, source_label};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -54,6 +55,10 @@ impl Observer for AppObserver {
 
     fn device(&self, _: &ServiceState, device: &DeviceState) {
         let _ = self.app.emit("device-state", device);
+    }
+
+    fn lcd(&self, _: &ServiceState, lcd: Option<&LcdInfo>) {
+        let _ = self.app.emit("lcd-state", lcd);
     }
 
     fn relay(&self, _: &ServiceState, relay: Option<&RelayInfo>) {

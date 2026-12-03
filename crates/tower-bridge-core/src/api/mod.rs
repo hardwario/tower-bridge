@@ -94,6 +94,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn gps(&self) -> Option<crate::gps::GpsInfo> {
         None
     }
+    /// The LCD Module, when one is connected.
+    fn lcd(&self) -> Option<crate::lcd::LcdInfo> {
+        None
+    }
     /// The NFC Tag and its URL, when one is connected.
     fn nfc(&self) -> Option<crate::nfc::NfcInfo> {
         None
@@ -164,6 +168,7 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub lcd: Mutex<Option<crate::lcd::LcdInfo>>,
     }
 
     impl FakeBackend {
@@ -186,6 +191,13 @@ pub(crate) mod testing {
                     part: "NT3H2111".into(),
                     url: None,
                     formatted: true,
+                })),
+                lcd: Mutex::new(Some(crate::lcd::LcdInfo {
+                    channel: 0,
+                    address: 0x3C,
+                    led: crate::lcd::LedState::default(),
+                    alert_signal: false,
+                    gestures: false,
                 })),
             }
         }
@@ -366,6 +378,9 @@ pub(crate) mod testing {
         }
         fn relay(&self) -> Option<RelayInfo> {
             self.relay.lock().ok().and_then(|r| *r)
+        }
+        fn lcd(&self) -> Option<crate::lcd::LcdInfo> {
+            self.lcd.lock().ok().and_then(|l| *l)
         }
         fn nfc(&self) -> Option<crate::nfc::NfcInfo> {
             self.nfc.lock().ok().and_then(|n| n.clone())

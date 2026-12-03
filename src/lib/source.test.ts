@@ -292,6 +292,18 @@ describe("data source", () => {
     expect(moduleLines(sources, null)).toHaveLength(3);
   });
 
+  it("lists the LCD Module once, also when its light sensor is a source", () => {
+    const sources = ready.status === "ready" ? ready.sources : [];
+    const led = { color: "off" as const, blink: false };
+    const lcd = { channel: 0, address: 0x3c, led, alert_signal: false, gestures: false };
+    expect(moduleLines([], null, null, null, lcd)).toEqual([
+      { channel: 0, product: "TOWER LCD Module", revision: null },
+    ]);
+    const apds = { ...sources[0], metric: "illuminance" as const, module: "lcd_module" as const, sensor: "APDS9960" };
+    expect(moduleLines([apds], null, null, null, lcd)).toHaveLength(1);
+    expect(moduleLines(sources, null, null, null, null).some((l) => l.product === "TOWER LCD Module")).toBe(false);
+  });
+
   it("names the relay's expander from its address", () => {
     const relay = (address: number) => ({ channel: 0, address, state: null, pulse_until: null });
     expect(relaySource(ready, relay(0x3b))?.part).toBe("TCA9534A");

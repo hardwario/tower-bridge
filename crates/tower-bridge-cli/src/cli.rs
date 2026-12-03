@@ -71,6 +71,8 @@ pub enum Command {
     },
     /// Show the GPS position and fix.
     Gps,
+    /// Show the LCD Module: its LED and whether it signals an alert.
+    Lcd,
     /// Show the URL on the NFC Tag, or write a new one.
     Nfc {
         #[command(subcommand)]

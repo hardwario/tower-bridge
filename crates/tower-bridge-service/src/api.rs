@@ -215,6 +215,10 @@ impl ApiBackend for Backend {
         self.state.upgrade().and_then(|s| *s.relay.read())
     }
 
+    fn lcd(&self) -> Option<tower_bridge_core::lcd::LcdInfo> {
+        self.state.upgrade().and_then(|s| *s.lcd.read())
+    }
+
     fn gps(&self) -> Option<tower_bridge_core::gps::GpsInfo> {
         self.state.upgrade().and_then(|s| s.gps.read().clone())
     }
@@ -256,7 +260,7 @@ impl ApiBackend for Backend {
 
 fn api_error(e: AcqError) -> ApiError {
     match e {
-        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc => {
+        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc | AcqError::NoLcd => {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),

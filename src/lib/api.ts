@@ -8,6 +8,7 @@ import type {
   DeviceState,
   ExportResult,
   GpsInfo,
+  LcdInfo,
   History,
   MqttState,
   NfcInfo,
@@ -60,6 +61,7 @@ export interface Events {
   "relay-state": RelayInfo | null;
   "nfc-state": NfcInfo | null;
   "gps-state": GpsInfo | null;
+  "lcd-state": LcdInfo | null;
   "settings-changed": Settings;
   "open-at-login-changed": boolean;
   alert: AlertEvent;

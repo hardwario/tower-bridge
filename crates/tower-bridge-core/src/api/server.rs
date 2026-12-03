@@ -578,6 +578,39 @@ mod tests {
     }
 
     #[test]
+    fn get_lcd_returns_the_module_or_404() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        let r = get(&server, "/api/v1/lcd", &[])?;
+        assert_eq!(r.status, 200);
+        let body = json_body(&r);
+        assert_eq!(body["channel"], 0);
+        assert_eq!(body["address"], 0x3C);
+        assert_eq!(body["led"]["color"], "off");
+        assert_eq!(body["led"]["blink"], false);
+        assert_eq!(body["alert_signal"], false);
+        assert_eq!(body["gestures"], false);
+        assert_eq!(
+            json_body(&get(&server, "/api/v1/status", &[])?)["lcd"]["address"],
+            0x3C
+        );
+        assert_eq!(
+            json_body(&get(&server, "/api/v1", &[])?)["endpoints"]["lcd"],
+            "/api/v1/lcd"
+        );
+        if let Ok(mut lcd) = backend.lcd.lock() {
+            *lcd = None;
+        }
+        let r = get(&server, "/api/v1/lcd", &[])?;
+        assert_eq!(r.status, 404);
+        assert_eq!(json_body(&r)["error"]["code"], "no_lcd");
+        assert_eq!(
+            json_body(&get(&server, "/api/v1/status", &[])?)["lcd"],
+            Value::Null
+        );
+        Ok(())
+    }
+
+    #[test]
     fn relay_endpoints() -> std::io::Result<()> {
         let (server, backend) = start(open_policy())?;
         let addr = server.local_addr();

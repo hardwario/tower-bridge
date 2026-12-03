@@ -32,6 +32,13 @@ Every sensor gets its own series (GitHub issue #2).
   simulated bridge (`--simulate`) has a Humidity Tag and a Temperature Tag
   next to its Climate Module.
 - Dependencies: url 2.5.9 (RUSTSEC-2026-0592).
+- TOWER LCD Module: found on either channel of the Bridge Module (its
+  expander at 0x3C and APDS-9960 at 0x39) and shown on the Dashboard's
+  Bridge Module card, in the sidebar, in `tower-bridge-cli status` and `lcd`,
+  `GET /api/v1/lcd`, the MCP device status and the CLI dashboard. Its LED,
+  buttons and light sensor follow in later entries; the display cannot be
+  driven through the Bridge Module. `toolbox i2c-identify` names its chips,
+  and the simulated bridge has one. Not yet tried on hardware.
 
 ## 1.1.1 (2026-11-10)
 

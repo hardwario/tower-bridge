@@ -37,6 +37,7 @@ fn help_lists_the_commands() {
         "watch",
         "relay",
         "gps",
+        "lcd",
         "nfc",
         "identify",
         "rescan",
@@ -96,7 +97,8 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         .stdout(predicate::str::contains("Temperature"))
         // GitHub issue #2: the tags next to the Climate Module are measured.
         .stdout(predicate::str::contains("TOWER Humidity Tag"))
-        .stdout(predicate::str::contains("SHT20 0x40 (sht20-40)"));
+        .stdout(predicate::str::contains("SHT20 0x40 (sht20-40)"))
+        .stdout(predicate::str::contains("TOWER LCD Module"));
     let json = cli(&d)
         .args(["--simulate", "--json", "status"])
         .assert()
@@ -140,6 +142,34 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
 }
 
 #[test]
+fn lcd_shows_the_simulated_module() {
+    let d = data();
+    cli(&d)
+        .args(["--simulate", "lcd"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "TOWER LCD Module on channel 0: LED off; alert signal off; gestures off",
+        ));
+    let json = cli(&d)
+        .args(["--simulate", "--json", "lcd"])
+        .assert()
+        .success();
+    let v: serde_json::Value =
+        serde_json::from_slice(&json.get_output().stdout).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        v,
+        serde_json::json!({
+            "channel": 0,
+            "address": 60,
+            "led": { "color": "off", "blink": false },
+            "alert_signal": false,
+            "gestures": false
+        })
+    );
+}
+
+#[test]
 fn watch_prints_ndjson() {
     let d = data();
     let out = cli(&d)
@@ -147,13 +177,21 @@ fn watch_prints_ndjson() {
         .timeout(Duration::from_secs(60))
         .assert()
         .success();
-    let readings: Vec<serde_json::Value> = String::from_utf8_lossy(&out.get_output().stdout)
+    let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&out.get_output().stdout)
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
-        .filter(|v: &serde_json::Value| v["type"] == "reading")
         .collect();
+    let readings: Vec<&serde_json::Value> =
+        lines.iter().filter(|v| v["type"] == "reading").collect();
     assert_eq!(readings.len(), 2);
     assert!(readings[0]["temperature"].is_number());
+    // The simulated bridge has an LCD Module, reported once it is found.
+    assert!(
+        lines
+            .iter()
+            .any(|v| v["type"] == "lcd" && v["lcd"]["address"] == 60),
+        "{lines:?}"
+    );
 }
 
 #[test]

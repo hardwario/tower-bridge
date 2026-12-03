@@ -6,6 +6,7 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
+//                   &lcd=1 (an LCD Module on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &sensors=1 (a Humidity Tag and a Temperature Tag next to the Climate Module on channel 0,
 //                   each with series of their own, as in GitHub issue #2)
@@ -24,6 +25,7 @@ import type {
   DeviceState,
   GpsInfo,
   History,
+  LcdInfo,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -386,11 +388,17 @@ const gps: GpsInfo | null =
           time: null,
         };
 
+// ?lcd=1 shows an LCD Module on channel 0.
+const lcd: LcdInfo | null = params.get("lcd")
+  ? { channel: 0, address: 0x3c, led: { color: "off", blink: false }, alert_signal: false, gestures: false }
+  : null;
+
 const snapshot: Snapshot = {
   device,
   relay,
   nfc,
   gps,
+  lcd,
   latest,
   settings,
   open_at_login: true,

@@ -11,6 +11,7 @@ use crossbeam_channel::{Receiver, select, tick};
 use serde_json::{Value, json};
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent, AlertKind};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -140,6 +141,20 @@ impl Printer {
         )
     }
 
+    fn lcd(&self, l: Option<&LcdInfo>) -> Result<()> {
+        self.meta(
+            "lcd",
+            json!({ "lcd": l }),
+            &format!(
+                "LCD Module: {}",
+                l.map_or("not connected".into(), |l| format!(
+                    "LED {}",
+                    output::lcd_led(l.led)
+                ))
+            ),
+        )
+    }
+
     fn nfc(&self, n: Option<&NfcInfo>) -> Result<()> {
         self.meta(
             "nfc",
@@ -204,6 +219,7 @@ fn follow(p: &mut Printer, rx: &Receiver<Event>, stop: &Receiver<()>) -> Result<
                     Event::Relay(r) => p.relay(r.as_ref())?,
                     Event::Nfc(n) => p.nfc(n.as_ref())?,
                     Event::Gps(g) => p.gps(g.as_ref())?,
+                    Event::Lcd(l) => p.lcd(l.as_ref())?,
                     Event::Alert(a) => p.alert(&a)?,
                     Event::Mqtt(_) | Event::Refresh => {}
                 }
@@ -239,6 +255,7 @@ fn poll(access: &Access, p: &mut Printer, stop: &Receiver<()>) -> Result<()> {
     p.relay(last.relay.as_ref())?;
     p.nfc(last.nfc.as_ref())?;
     p.gps(last.gps.as_ref())?;
+    p.lcd(last.lcd.as_ref())?;
     for r in &last.latest {
         seen.insert((r.channel, r.sensor.clone()), r.ts);
     }
@@ -258,6 +275,9 @@ fn poll(access: &Access, p: &mut Printer, stop: &Receiver<()>) -> Result<()> {
                 }
                 if now.gps != last.gps {
                     p.gps(now.gps.as_ref())?;
+                }
+                if now.lcd != last.lcd {
+                    p.lcd(now.lcd.as_ref())?;
                 }
                 let key = |a: &ActiveAlert| (a.metric, a.channel, a.sensor.clone(), a.bound);
                 for a in &now.active_alerts {
