@@ -94,7 +94,7 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 Das Panel **Tasten und LED** erscheint, wenn ein TOWER LCD Module angeschlossen ist. Über das Bridge Module steuert die App die RGB-LED des Moduls. Die sechs LEDs teilen sich drei Farbleitungen und zeigen daher alle dieselbe Farbe: Rot, Grün, Blau, Gelb, Cyan, Magenta, Weiß oder aus. Eine Helligkeit gibt es nicht.
 
 - Ein Klick auf eine Farbe stellt sie ein. **Blinken** lässt die LED einmal pro Sekunde aufleuchten.
-- Solange ein Alarm aktiv ist, blinkt die LED rot, was Sie auch eingestellt haben, und zeigt danach wieder Ihre Einstellung (siehe [LCD Module](#lcd-settings) in den Einstellungen). Das Panel weist darauf hin.
+- Solange ein Alarm aktiv ist, blinkt die LED rot, was Sie auch eingestellt haben, und zeigt danach, wenn der Alarm vorbei oder bestätigt ist, wieder Ihre Einstellung (siehe [LCD Module](#lcd-settings) in den Einstellungen). Das Panel weist darauf hin.
 - Die LED erlischt, wenn TOWER Bridge beendet wird.
 - Das Display und seine Hintergrundbeleuchtung lassen sich nicht nutzen: Das Display braucht ein Core Module, das das Bridge Module nicht ersetzen kann. Der Lichtsensor des Moduls wird von der App noch nicht verwendet.
 
@@ -173,7 +173,7 @@ Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen 
 
 **Alarme mit der LED anzeigen** (standardmäßig an) lässt die LED des TOWER LCD Module rot blinken, solange ein Alarm aktiv und nicht bestätigt ist und TOWER Bridge läuft.
 
-Darunter legen Sie fest, was jede Taste tut: **Linke Taste, Klick**, **Linke Taste, halten**, **Rechte Taste, Klick** und **Rechte Taste, halten**. Jede kann nichts tun, das Relais eines Relay Module schalten (TRUE oder FALSE aktivieren oder einen Impuls in der beim Relais eingestellten Länge), Alarme bestätigen oder **Daten markieren**. Das Bestätigen beendet das Blinken der LED; die Alarme bleiben aktiv, und ein neuer Alarm lässt die LED wieder blinken. Eine Markierung ist eine dünne senkrechte Linie in den Diagrammen des Dashboards, und jeder Tastendruck wird, was er auch bewirkt, zusätzlich gespeichert, ins Protokoll geschrieben und per MQTT gesendet (`tower/button/0/left` und `.../right`). Die Tasten arbeiten, wie hier eingestellt, unabhängig von **Änderungen erlauben**.
+Darunter legen Sie fest, was jede Taste tut: **Linke Taste, Klick**, **Linke Taste, halten**, **Rechte Taste, Klick** und **Rechte Taste, halten**. Jede kann nichts tun, das Relais eines Relay Module schalten (TRUE oder FALSE aktivieren oder einen Impuls in der beim Relais eingestellten Länge), Alarme bestätigen oder **Daten markieren**. Das Bestätigen beendet das Blinken der LED; die Alarme bleiben aktiv, und ein neuer Alarm lässt die LED wieder blinken. Eine Markierung ist eine dünne senkrechte Linie in den Diagrammen des Dashboards, und jeder Tastendruck wird, was er auch bewirkt, zusätzlich gespeichert, ins Protokoll geschrieben und per MQTT gesendet (`tower/button/0/left` und `.../right`). Die Tasten arbeiten, wie hier eingestellt, unabhängig von **Änderungen erlauben** und **Relaissteuerung erlauben**.
 
 ### Updates {#updates}
 

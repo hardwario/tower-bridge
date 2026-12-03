@@ -94,7 +94,7 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 The **Buttons and LED** panel appears when a TOWER LCD Module is connected. Through the Bridge Module the app reaches the module's RGB LED. The six LEDs share three colour lines, so they all show the same colour: red, green, blue, yellow, cyan, magenta, white, or off. There is no brightness.
 
 - Click a colour to set it. **Blink** makes the LED flash once a second.
-- While an alert is active, the LED blinks red, whatever you set, and shows your setting again when the alert is over (see [LCD Module](#lcd-settings) in the settings). The panel says so.
+- While an alert is active, the LED blinks red, whatever you set, and shows your setting again when the alert is over or acknowledged (see [LCD Module](#lcd-settings) in the settings). The panel says so.
 - The LED goes dark when TOWER Bridge quits.
 - The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace. The module's light sensor is not used by the app yet.
 
@@ -173,7 +173,7 @@ The optional local server offers a REST API, Prometheus metrics and an MCP serve
 
 **Signal alerts with the LED** (on by default) makes the LED of the TOWER LCD Module blink red while an alert is active and not acknowledged, as long as TOWER Bridge runs.
 
-Below it you set what each button does: **Left button, click**, **Left button, hold**, **Right button, click** and **Right button, hold**. Each can do nothing, switch the relay of a Relay Module (activate TRUE or FALSE, or a pulse of the length set for the relay), acknowledge alerts, or **Mark the data**. Acknowledging stops the LED blinking; the alerts stay active, and a new alert makes the LED blink again. A mark is a thin vertical line in the Dashboard's charts, and every press, whatever it does, is also stored, written to the log and published on MQTT (`tower/button/0/left` and `.../right`). The buttons work as set here, whatever **Allow changes** says.
+Below it you set what each button does: **Left button, click**, **Left button, hold**, **Right button, click** and **Right button, hold**. Each can do nothing, switch the relay of a Relay Module (activate TRUE or FALSE, or a pulse of the length set for the relay), acknowledge alerts, or **Mark the data**. Acknowledging stops the LED blinking; the alerts stay active, and a new alert makes the LED blink again. A mark is a thin vertical line in the Dashboard's charts, and every press, whatever it does, is also stored, written to the log and published on MQTT (`tower/button/0/left` and `.../right`). The buttons work as set here, whatever **Allow changes** and **Allow relay control** say.
 
 ### Updates {#updates}
 

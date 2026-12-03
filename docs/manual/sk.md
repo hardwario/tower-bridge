@@ -94,7 +94,7 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 Panel **Tlačidlá a LED** sa zobrazí, keď je pripojený TOWER LCD Module. Cez Bridge Module aplikácia ovláda RGB LED modulu. Šesť LED zdieľa tri farebné linky, takže všetky svietia rovnakou farbou: červenou, zelenou, modrou, žltou, azúrovou, purpurovou, bielou, alebo sú vypnuté. Jas nastaviť nejde.
 
 - Kliknutím na farbu ju nastavíte. **Blikať** rozbliká LED raz za sekundu.
-- Kým je aktívne upozornenie, LED bliká načerveno bez ohľadu na nastavenie a po skončení upozornenia sa vráti k vašej voľbe (pozri [LCD Module](#lcd-settings) v nastaveniach). Panel to oznámi.
+- Kým je aktívne upozornenie, LED bliká načerveno bez ohľadu na nastavenie a po skončení alebo potvrdení upozornenia sa vráti k vašej voľbe (pozri [LCD Module](#lcd-settings) v nastaveniach). Panel to oznámi.
 - LED zhasne, keď sa TOWER Bridge ukončí.
 - Displej a jeho podsvietenie použiť nejde: displej potrebuje Core Module, ktorý Bridge Module nenahradí. Svetelný senzor modulu aplikácia zatiaľ nevyužíva.
 
@@ -173,7 +173,7 @@ Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP
 
 **Signalizovať upozornenia LED** (predvolene zapnuté) rozbliká LED modulu TOWER LCD Module načerveno, kým je aktívne a nepotvrdené upozornenie, a to po dobu, keď TOWER Bridge beží.
 
-Pod tým nastavíte, čo robí ktoré tlačidlo: **Ľavé tlačidlo, stlačenie**, **Ľavé tlačidlo, podržanie**, **Pravé tlačidlo, stlačenie** a **Pravé tlačidlo, podržanie**. Každé môže nerobiť nič, prepnúť relé modulu Relay Module (aktivovať TRUE alebo FALSE, alebo impulz dĺžky nastavenej pri relé), potvrdiť upozornenia, alebo **Označiť v dátach**. Potvrdenie zastaví blikanie LED; upozornenia zostanú aktívne a nové upozornenie LED rozbliká znova. Značka je tenká zvislá čiara v grafoch na Nástenke a každé stlačenie, nech robí čokoľvek, sa navyše uloží, zapíše do logu a odošle na MQTT (`tower/button/0/left` a `.../right`). Tlačidlá fungujú tak, ako ich tu nastavíte, bez ohľadu na **Povoliť zmeny**.
+Pod tým nastavíte, čo robí ktoré tlačidlo: **Ľavé tlačidlo, stlačenie**, **Ľavé tlačidlo, podržanie**, **Pravé tlačidlo, stlačenie** a **Pravé tlačidlo, podržanie**. Každé môže nerobiť nič, prepnúť relé modulu Relay Module (aktivovať TRUE alebo FALSE, alebo impulz dĺžky nastavenej pri relé), potvrdiť upozornenia, alebo **Označiť v dátach**. Potvrdenie zastaví blikanie LED; upozornenia zostanú aktívne a nové upozornenie LED rozbliká znova. Značka je tenká zvislá čiara v grafoch na Nástenke a každé stlačenie, nech robí čokoľvek, sa navyše uloží, zapíše do logu a odošle na MQTT (`tower/button/0/left` a `.../right`). Tlačidlá fungujú tak, ako ich tu nastavíte, bez ohľadu na **Povoliť zmeny** a **Povoliť ovládanie relé**.
 
 ### Aktualizácie {#updates}
 
