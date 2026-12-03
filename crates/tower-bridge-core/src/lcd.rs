@@ -43,6 +43,10 @@ const INPUT_PINS: u8 = 0x0A;
 pub const POLL: Duration = Duration::from_millis(100);
 /// How long a blinking LED stays lit, and how long dark.
 const BLINK_HALF: Duration = Duration::from_millis(500);
+/// How long a button is held down for a press to be a hold, not a click.
+const HOLD: Duration = Duration::from_secs(1);
+/// The buttons' pins, left and right.
+const BUTTON_PINS: [(Input, u8); 2] = [(Input::Left, 0x08), (Input::Right, 0x02)];
 /// Polls in a row that fail before the module counts as gone.
 const LOST_AFTER: u8 = 3;
 /// Disagreeing reads of the output pins in a row that mean a reset expander.
@@ -214,6 +218,21 @@ fn absent_on_nack<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
     }
 }
 
+/// What a poll last saw of a button.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Button {
+    /// Not read yet: a button already down is no press.
+    #[default]
+    Unknown,
+    Up,
+    /// Down at the first read: nothing is reported until it is let go.
+    Stale,
+    Down {
+        since: Duration,
+        hold_sent: bool,
+    },
+}
+
 pub struct LcdModule {
     channel: u8,
     wanted: LcdWanted,
@@ -227,6 +246,8 @@ pub struct LcdModule {
     next_poll: Duration,
     failed_polls: u8,
     disagreeing_reads: u8,
+    /// Left, right.
+    buttons: [Button; 2],
 }
 
 impl LcdModule {
@@ -263,6 +284,7 @@ impl LcdModule {
                 next_poll: Duration::ZERO,
                 failed_polls: 0,
                 disagreeing_reads: 0,
+                buttons: [Button::Unknown; 2],
             };
             if absent_on_nack(module.init(bus))?.is_none() {
                 continue;
@@ -391,12 +413,60 @@ impl LcdModule {
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
     ) -> Result<Vec<InputEvent>, BusError> {
-        let result = self.read_inputs(bus).and_then(|()| {
-            self.blink(clock.now());
+        let mut events = Vec::new();
+        let result = self.read_inputs(bus).and_then(|pins| {
+            let now = clock.now();
+            if let Some(pins) = pins {
+                events = self.press_events(pins, now);
+            }
+            self.blink(now);
             self.show(bus)
         });
         self.next_poll = clock.now() + POLL;
-        result.map(|()| Vec::new())
+        result.map(|()| events)
+    }
+
+    /// A click is reported when the button is let go within [`HOLD`], a hold
+    /// once, when [`HOLD`] is reached. Taps shorter than a poll go unseen.
+    fn press_events(&mut self, pins: u8, now: Duration) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        let mut report = |input, event| {
+            events.push(InputEvent {
+                ts: crate::acquisition::unix_ms(),
+                channel: self.channel,
+                input,
+                event,
+            });
+        };
+        for (state, &(input, mask)) in self.buttons.iter_mut().zip(&BUTTON_PINS) {
+            let down = pins & mask != 0;
+            *state = match (*state, down) {
+                (Button::Unknown | Button::Up | Button::Stale, false) => Button::Up,
+                (Button::Unknown | Button::Stale, true) => Button::Stale,
+                (Button::Up, true) => Button::Down {
+                    since: now,
+                    hold_sent: false,
+                },
+                (Button::Down { since, hold_sent }, down) => {
+                    let hold = !hold_sent && now.saturating_sub(since) >= HOLD;
+                    if hold {
+                        report(input, InputKind::Hold);
+                    }
+                    if down {
+                        Button::Down {
+                            since,
+                            hold_sent: hold_sent || hold,
+                        }
+                    } else {
+                        if !hold_sent && !hold {
+                            report(input, InputKind::Click);
+                        }
+                        Button::Up
+                    }
+                }
+            };
+        }
+        events
     }
 
     /// Write a change of the blink's half, on the channel the read of the
@@ -416,7 +486,8 @@ impl LcdModule {
         }
     }
 
-    fn read_inputs(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+    /// The input register, or `None` when this poll's read cannot be trusted.
+    fn read_inputs(&mut self, bus: &mut dyn I2cBus) -> Result<Option<u8>, BusError> {
         let mut input = [0u8];
         let read = select_channel(bus, self.channel)
             .and_then(|()| bus.write_read(EXPANDER, &[REG_INPUT], &mut input));
@@ -425,7 +496,7 @@ impl LcdModule {
                 return Err(e);
             }
             self.fail();
-            return Ok(());
+            return Ok(None);
         }
         // The output pins must read what was written; anything else is a
         // garbled transfer, or a module that lost power.
@@ -450,11 +521,11 @@ impl LcdModule {
                     return Err(e);
                 }
             }
-            return Ok(());
+            return Ok(None);
         }
         self.failed_polls = 0;
         self.disagreeing_reads = 0;
-        Ok(())
+        Ok(Some(input[0]))
     }
 
     /// Count a poll that failed, and say so when the module is given up.
@@ -966,6 +1037,143 @@ mod tests {
         bus.detach_all(0);
         module.poll(&mut bus, &clock)?;
         assert_eq!(module.next_poll(), clock.now() + POLL);
+        Ok(())
+    }
+
+    fn press(sim: &LcdSim, left: bool, right: bool) {
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.left = left;
+            pins.right = right;
+        }
+    }
+
+    /// One poll after `wait`, reduced to who did what.
+    fn poll_after(
+        module: &mut LcdModule,
+        bus: &mut MockBus,
+        clock: &MockClock,
+        wait: u64,
+    ) -> Result<Vec<(Input, InputKind)>, BusError> {
+        clock.sleep(Duration::from_millis(wait));
+        let events = module.poll(bus, clock)?;
+        Ok(events.iter().map(|e| (e.input, e.event)).collect())
+    }
+
+    #[test]
+    fn a_press_released_within_a_second_is_a_click() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(1);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        assert!(poll_after(&mut module, &mut bus, &clock, 0)?.is_empty());
+        press(&sim, true, false);
+        assert!(poll_after(&mut module, &mut bus, &clock, 100)?.is_empty());
+        assert!(poll_after(&mut module, &mut bus, &clock, 300)?.is_empty());
+        press(&sim, false, false);
+        clock.sleep(Duration::from_millis(100));
+        let events = module.poll(&mut bus, &clock)?;
+        assert_eq!(events.len(), 1);
+        assert_eq!(
+            (events[0].channel, events[0].input, events[0].event),
+            (1, Input::Left, InputKind::Click)
+        );
+        assert!(events[0].ts > 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_press_held_for_a_second_is_one_hold_and_no_click() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        press(&sim, true, false);
+        assert!(poll_after(&mut module, &mut bus, &clock, 0)?.is_empty());
+        assert!(poll_after(&mut module, &mut bus, &clock, 900)?.is_empty());
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 100)?,
+            vec![(Input::Left, InputKind::Hold)]
+        );
+        assert!(poll_after(&mut module, &mut bus, &clock, 500)?.is_empty());
+        press(&sim, false, false);
+        assert!(poll_after(&mut module, &mut bus, &clock, 100)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_press_that_ended_after_a_second_between_polls_is_a_hold() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        press(&sim, false, true);
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        press(&sim, false, false);
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 1200)?,
+            vec![(Input::Right, InputKind::Hold)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_garbled_read_is_no_press() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        // The read that shows the button also has an output pin wrong: it is
+        // thrown away whole, so the button was never seen going down.
+        press(&sim, true, false);
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.garble = [0x10].into();
+        }
+        assert!(poll_after(&mut module, &mut bus, &clock, 100)?.is_empty());
+        press(&sim, false, false);
+        assert!(poll_after(&mut module, &mut bus, &clock, 100)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn buttons_are_independent() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        press(&sim, true, false);
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        press(&sim, true, true);
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        press(&sim, false, true);
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 100)?,
+            vec![(Input::Left, InputKind::Click)]
+        );
+        press(&sim, false, false);
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 100)?,
+            vec![(Input::Right, InputKind::Click)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_button_held_at_detection_is_no_click() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        press(&sim, true, false);
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        // Held past a second: still nothing, and nothing when let go.
+        assert!(poll_after(&mut module, &mut bus, &clock, 1500)?.is_empty());
+        press(&sim, false, false);
+        assert!(poll_after(&mut module, &mut bus, &clock, 100)?.is_empty());
+        press(&sim, true, false);
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        press(&sim, false, false);
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 100)?,
+            vec![(Input::Left, InputKind::Click)]
+        );
         Ok(())
     }
 
