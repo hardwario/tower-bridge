@@ -327,6 +327,11 @@ export const de: Messages = {
       tokenHint: "Wird als „Authorization: Bearer …“ gesendet. Für Netzwerkzugriff erforderlich.",
       newToken: "Neu",
     },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Alarme mit der LED anzeigen",
+      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv ist.",
+    },
     data: "Daten",
     keepHistory: "Verlauf aufbewahren",
     dataFolder: "Datenordner",

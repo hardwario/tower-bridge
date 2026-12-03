@@ -333,6 +333,11 @@ export const pl: Messages = {
       tokenHint: "Wysyłany jako „Authorization: Bearer …”. Wymagany przy dostępie z sieci.",
       newToken: "Nowy",
     },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Sygnalizuj alarmy diodą LED",
+      ledAlertHint: "Miga na czerwono, dopóki alarm jest aktywny.",
+    },
     data: "Dane",
     keepHistory: "Przechowuj historię przez",
     dataFolder: "Folder danych",

@@ -321,6 +321,11 @@ export const en = {
       tokenHint: "Send as “Authorization: Bearer …”. Required for network access.",
       newToken: "New",
     },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signal alerts with the LED",
+      ledAlertHint: "Blinks red while an alert is active.",
+    },
     data: "Data",
     keepHistory: "Keep history for",
     dataFolder: "Data folder",

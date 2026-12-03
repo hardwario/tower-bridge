@@ -332,6 +332,11 @@ export const cs: Messages = {
       tokenHint: "Posílá se jako „Authorization: Bearer …“. Vyžadován pro přístup ze sítě.",
       newToken: "Nový",
     },
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signalizovat alerty LED",
+      ledAlertHint: "Bliká červeně, dokud je alert aktivní.",
+    },
     data: "Data",
     keepHistory: "Uchovávat historii",
     dataFolder: "Složka s daty",

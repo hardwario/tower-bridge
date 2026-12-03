@@ -484,6 +484,16 @@
       {/if}
     </Section>
 
+    <Section title={st.lcd.title}>
+      <Field label={st.lcd.ledAlert} hint={st.lcd.ledAlertHint}>
+        <Toggle
+          checked={s.lcd.led_alert}
+          label={st.lcd.ledAlert}
+          onchange={(v) => live.save((x) => (x.lcd.led_alert = v))}
+        />
+      </Field>
+    </Section>
+
     <Section title={st.data}>
       <Field label={st.keepHistory}>
         <select
