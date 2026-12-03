@@ -8,8 +8,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
-use tower_bridge_core::acquisition::AcqEvent;
-use tower_bridge_core::alerts::{AlertEngine, AlertEvent, Watched};
+use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
+use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent, Watched};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
@@ -20,7 +20,7 @@ use tower_bridge_core::store::Store;
 use tracing::{error, info, warn};
 
 use crate::service::Mode;
-use crate::settings::Settings;
+use crate::settings::{LcdSettings, Settings};
 use crate::state::{MqttState, ServiceState};
 
 const RETENTION_EVERY: Duration = Duration::from_secs(3600);
@@ -113,6 +113,14 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+}
+
+/// Whether the LCD Module's LED should blink for an alert: only when the
+/// service runs in full (a short command would leave the LED blinking with
+/// nobody to keep the alerts up to date), the setting is on, and an alert is
+/// active.
+fn led_signal(mode: Mode, lcd: &LcdSettings, alerts: &[ActiveAlert]) -> bool {
+    mode == Mode::Full && lcd.led_alert && !alerts.is_empty()
 }
 
 /// The series measured from `sources`: each metric of a channel, and of
@@ -291,6 +299,14 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
+        self.signal_alerts_on_led(&active);
+    }
+
+    /// Tell the acquisition whether the LED is to signal an alert. It keeps
+    /// the wish for a module that is not there yet.
+    fn signal_alerts_on_led(&self, active: &[ActiveAlert]) {
+        let on = led_signal(self.state.mode, &self.state.settings().lcd, active);
+        let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -507,6 +523,9 @@ impl Hub {
             *self.state.alerts.write() = active.clone();
             self.state.observer().alerts_active(&self.state, &active);
         }
+        if old.alerts != new.alerts || old.lcd != new.lcd {
+            self.signal_alerts_on_led(&self.engine.active());
+        }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
         }
@@ -578,9 +597,23 @@ impl Hub {
 mod tests {
     use std::time::Duration;
 
-    use tower_bridge_core::model::{Backend, DeviceErrorKind, DeviceInfo};
+    use tower_bridge_core::alerts::Bound;
+    use tower_bridge_core::model::{Backend, DeviceErrorKind, DeviceInfo, Metric};
 
     use super::*;
+    use crate::settings::LcdSettings;
+
+    fn active_alert() -> ActiveAlert {
+        ActiveAlert {
+            metric: Metric::Temperature,
+            channel: 0,
+            sensor: None,
+            bound: Bound::High,
+            since: 0,
+            threshold: 25.0,
+            value: 26.0,
+        }
+    }
 
     fn info() -> DeviceInfo {
         DeviceInfo {
@@ -655,5 +688,21 @@ mod tests {
         let mut p = Presence::default();
         p.device(&gone(), t0);
         assert!(!p.tick(t0 + DEVICE_LOST_AFTER * 2, true));
+    }
+
+    #[test]
+    fn the_led_signals_active_alerts_only_in_full_mode() {
+        let lcd = LcdSettings::default();
+        let alerts = [active_alert()];
+        assert!(led_signal(Mode::Full, &lcd, &alerts));
+        assert!(!led_signal(Mode::Full, &lcd, &[]), "nothing active");
+        // A short command must not start a signal nobody keeps up.
+        assert!(!led_signal(Mode::Session, &lcd, &alerts));
+    }
+
+    #[test]
+    fn turning_led_alert_off_stops_the_signal() {
+        let lcd = LcdSettings { led_alert: false };
+        assert!(!led_signal(Mode::Full, &lcd, &[active_alert()]));
     }
 }
