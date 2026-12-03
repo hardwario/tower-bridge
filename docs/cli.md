@@ -66,6 +66,7 @@ tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli lcd                  # the LCD Module: its LED and alert signal
+tower-bridge-cli lcd led red --blink  # the LED blinks red (colours: off, red, green, blue, yellow, cyan, magenta, white)
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
@@ -75,6 +76,10 @@ tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config get api.token # the REST and MCP token (secrets show only by their own key)
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
 ```
+
+When `lcd led` runs the service itself (no app or `run` holds the bridge), the
+LED goes dark as the command ends, so it keeps running with the LED lit until
+Ctrl+C. Through a running instance it returns at once and the LED stays as set.
 
 `--help` after any command lists its options. `--simulate` uses a simulated
 bridge with every module; its data is kept apart from the real data (in
@@ -281,7 +286,7 @@ Unix milliseconds.
 | 2 | Usage: an unknown command or option, an invalid value, or no terminal for the dashboard |
 | 3 | Busy: another instance or program holds the bridge, or a setting cannot change while the service runs |
 | 4 | Not found: no bridge, or not the module the command needs, or no history yet |
-| 130 | Stopped with Ctrl+C before it was done; the bridge was released cleanly (`run`, `watch` and the dashboard end with 0, since Ctrl+C is how they end) |
+| 130 | Stopped with Ctrl+C before it was done; the bridge was released cleanly (`run`, `watch`, `lcd led` and the dashboard end with 0, since Ctrl+C is how they end) |
 
 Errors go to stderr as `error: ...`, often with a `hint: ...` line that says
 the way out.

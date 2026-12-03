@@ -39,6 +39,12 @@ Every sensor gets its own series (GitHub issue #2).
   buttons and light sensor follow in later entries; the display cannot be
   driven through the Bridge Module. `toolbox i2c-identify` names its chips,
   and the simulated bridge has one. Not yet tried on hardware.
+- TOWER LCD Module: the RGB LED can be set to one of seven colours or off, and
+  made to blink, from a new Dashboard card (Buttons and LED), `tower-bridge-cli
+  lcd led red --blink`, `PUT /api/v1/lcd/led` and the MCP tool `set_led`
+  (the last two need Allow changes). Settings, LCD Module, *Signal alerts with
+  the LED* (on by default) makes it blink red while an alert is active. The LED
+  goes dark when the program ends. Not yet tried on hardware.
 
 ## 1.1.1 (2026-11-10)
 
