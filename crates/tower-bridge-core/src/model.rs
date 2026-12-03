@@ -153,6 +153,8 @@ pub enum ModuleKind {
     BarometerTag,
     Co2Module,
     VocLpTag,
+    /// The TOWER LCD Module; its APDS-9960 is a light sensor.
+    LcdModule,
 }
 
 impl ModuleKind {
@@ -167,6 +169,7 @@ impl ModuleKind {
             ModuleKind::BarometerTag => "Barometer Tag",
             ModuleKind::Co2Module => "CO2 Module",
             ModuleKind::VocLpTag => "VOC-LP Tag",
+            ModuleKind::LcdModule => "LCD Module",
         }
     }
 
