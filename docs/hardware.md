@@ -80,6 +80,7 @@ limit this to one channel):
 | SHT20 | `0x40` | soft reset `FE` acknowledged (not an HDC2080, whose register `0xFC` reads `0x4954`) |
 | TMP112 | `0x48`, `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
+| APDS-9960 (LCD Module) | `0x39` | ID register `0x92` reads `0xAB` (`0xA8` and `0x9C` are accepted too) |
 
 Every address is probed, and every part found is measured: a Humidity Tag
 next to a Climate Module R2, or a Lux Meter Tag at `0x45` next to one at
@@ -115,6 +116,7 @@ quantity has one part:
 | any other TMP112 | Temperature Tag | TMP112 |
 | any other OPT3001 | Lux Meter Tag | |
 | any other MPL3115A2 | Barometer Tag | |
+| an APDS-9960 at `0x39` | LCD Module | light only; the LCD Module's buttons and LED are found by [their own detection](#tower-lcd-module) |
 
 A Climate Module R1 has no part of its own to recognise it by: a Humidity,
 Temperature, Lux Meter and Barometer Tag at their default addresses are the
@@ -503,6 +505,70 @@ sensors can be missed.
 
 Revisions 2.2 and 2.3 of the module are not verified: if they carry no
 APDS-9960, the app does not find them.
+
+### Light
+
+The APDS-9960 is one more light sensor in the measurement cycle, named
+`apds9960-39` like any other sensor (history, charts, alerts, exports, MQTT
+`tower/illuminance/<channel>/apds9960-39`, REST, Prometheus). It is the
+channel's light sensor where nothing else measures light. Where an OPT3001 is on the channel (a Climate
+Module or a Lux Meter Tag), that stays the channel's light and the APDS-9960
+is a further sensor, so a Lux Meter Tag plugged in later takes the role over
+and the channel's chart jumps by the difference between the two sensors.
+
+The ADC runs on its own (103 ms integration, gain 4x), so the cycle reads one
+block of 28 bytes from `0x80` (the registers from ENABLE through BDATA) after
+the wait the OPT3001 needs. Lux is worked out from the colour counts as
+`y = -0.32466 R + 1.57837 G - 0.73191 B` (negative is 0), divided by the gain
+and the integration time and scaled by a factor that the datasheet does not
+give. **That factor (`LUX_FACTOR` in `sensors/apds9960.rs`) is an estimate
+that has not been calibrated:** until it has been compared with an OPT3001
+the values are of the right kind but not in true lux. A saturated reading
+lowers the gain to 1x and gives no value in that cycle; a low reading at 1x
+brings 4x back. Without a value (the first cycle after power-up, a saturated
+reading, a hand over the sensor, see below) the line has a gap, not a frozen
+value. A block with another ID, or without PON or AEN set (the sensor lost
+power), is an error: the part is set up again, and given up after three in a
+row, like any sensor.
+
+### Gestures and proximity
+
+Off by default; *Settings, LCD Module, Read gestures and proximity* turns the
+gesture engine on. The app then writes the engine's configuration (WTIME
+`0xEE`, CONFIG1 `0x60`, PPULSE `0x87`, CONFIG2 `0x01`, CONFIG3 `0`, GPENTH 40,
+GEXTH 30, GCONF1 `0x40`, GCONF2 `0x26`, the four offsets 0, GPULSE `0xC9`,
+GCONF3 `0`) and last switches on PEN, GEN and WEN in ENABLE, each time by
+reading the register and changing only those bits: PON and AEN belong to the
+light measurement, and turning the gestures off clears only PEN, GEN and WEN.
+GCONF2 sets a gesture gain of 2x, 100 mA and a 30.8 ms wait; 4x saturates on
+the LCD Module. Once a minute ENABLE is read, and when GEN is gone (the sensor
+lost power) the configuration is written again.
+
+The engine runs a gesture on its own whenever a hand is near. The app reads
+GCONF4 and the two registers after it (GFLVL, GSTATUS) with one five-byte
+read from `0xAB`, in the same poll as the buttons: every poll while a hand is
+over the sensor, every second poll otherwise. GMODE rising starts a stay; for
+two seconds the FIFO (datasets of U, D, L, R, up to 32) is read in chunks of
+at most 60 bytes. When GMODE has been set for a second, the hand is **near**
+and the FIFO is left alone; when it falls, **far** follows. Otherwise the
+gesture is judged when GMODE falls: from the first and the last dataset with
+all four channels over 30, the balance of each pair, `(U - D) * 100 / (U + D)`
+and `(L - R) * 100 / (L + R)`, is compared; the axis that changed more, by
+more than 20, gives the direction (a hand crossing from the D side to the U
+side is up, from the L side to the R side is right). Then the FIFO is cleared
+with GCONF4 = `0x04`. GMODE is never written back: writing 1 to it forces the
+engine into a gesture. Which direction the module calls up depends on how the
+chip sits on it; the constant `GESTURE_ORIENTATION` in `lcd.rs` (quarter turns,
+now 0) is to be set when tried on hardware, and nothing about the
+gestures has been tried there yet.
+
+The gestures cost bus time: a five-byte register read (the transfer times of
+the FT260 driver suggest about 33 ms, not measured) in every second poll, and
+while a hand is over the sensor one in every poll plus the FIFO reads. A poll
+that has to wait for a measurement can delay a relay command by up to about
+90 ms. While a hand is over the sensor the light sensor shows no value. A
+swipe shorter than the interval between two reads of an idle engine, or one
+that ends between a read and the next, can be missed.
 
 ## Diagnostics CLI
 

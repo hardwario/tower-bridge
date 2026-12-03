@@ -55,6 +55,19 @@ Every sensor gets its own series (GitHub issue #2).
   retained), and listed by `GET /api/v1/events`. The simulated bridge presses
   the left button every 30 s and holds the right one every 90 s. A tap
   shorter than a poll (about 100 ms) can be missed. Not yet tried on hardware.
+- TOWER LCD Module: its APDS-9960 measures the light as a further sensor,
+  `apds9960-39` (the channel's light sensor where there is no OPT3001), with
+  history, charts, alerts, exports, MQTT, REST and Prometheus like any other.
+  The conversion to lux uses an estimated factor that still has to be
+  calibrated against an OPT3001, so the values are not yet true lux. Settings,
+  LCD Module, *Read gestures and proximity* (off by default) reads the four
+  swipes and the hand held over the sensor for a second (`near`, then `far`),
+  each with an action like the buttons, stored as events, listed by
+  `GET /api/v1/events` and published on MQTT as `tower/gesture/0` and
+  `tower/proximity/0` (not retained). Reading them keeps the Bridge Module
+  busier and makes measurements slightly longer, and the light shows no value
+  while a hand is over the sensor. The simulated bridge swipes every 20 s and
+  holds a hand for 2 s every 2 minutes. Not yet tried on hardware.
 
 ## 1.1.1 (2026-11-10)
 
