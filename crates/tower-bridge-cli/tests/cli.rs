@@ -98,7 +98,8 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         // GitHub issue #2: the tags next to the Climate Module are measured.
         .stdout(predicate::str::contains("TOWER Humidity Tag"))
         .stdout(predicate::str::contains("SHT20 0x40 (sht20-40)"))
-        .stdout(predicate::str::contains("TOWER LCD Module"));
+        .stdout(predicate::str::contains("TOWER LCD Module"))
+        .stdout(predicate::str::contains("APDS9960 0x39 (apds9960-39)"));
     let json = cli(&d)
         .args(["--simulate", "--json", "status"])
         .assert()
@@ -124,7 +125,7 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
     further.sort_unstable();
     assert_eq!(
         further,
-        ["sht20-40", "tmp112-48"],
+        ["apds9960-39", "sht20-40", "tmp112-48"],
         "and one per further sensor"
     );
 
