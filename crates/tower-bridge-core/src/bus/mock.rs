@@ -1194,9 +1194,9 @@ impl SimDevice for SimCollision {
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2 with a Humidity Tag and a Temperature
 /// Tag next to it (each a series of its own), a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// VOC-LP Tag, an NFC Tag and an LCD Module on channel 0, and the Humidity,
+/// Lux Meter and Barometer Tags (somewhere a bit cooler and brighter) and a
+/// GPS Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -1206,7 +1206,11 @@ pub struct SimulatedBridge {
     lp8: Arc<Mutex<SimLp8>>,
     sgp: Arc<Mutex<SimSgpc3>>,
     gps: Arc<Mutex<SimGps>>,
+    lcd: LcdSim,
     seed: u64,
+    /// When the environment was last updated: the LCD Module's polls select
+    /// the channel ten times a second, which must not move it that often.
+    env_at: Option<std::time::Instant>,
 }
 
 impl SimulatedBridge {
@@ -1225,6 +1229,7 @@ impl SimulatedBridge {
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
+        let lcd = attach_lcd_module(&mut bus, 0);
         let mut s = Self {
             bus,
             env,
@@ -1233,7 +1238,9 @@ impl SimulatedBridge {
             lp8,
             sgp,
             gps,
+            lcd,
             seed: 0x2545_F491_4F6C_DD1D,
+            env_at: None,
         };
         s.update_env();
         s
@@ -1248,7 +1255,13 @@ impl SimulatedBridge {
         (x >> 11) as f64 / (1u64 << 53) as f64 - 0.5
     }
 
+    /// The simulated LCD Module (its buttons and light).
+    pub fn lcd(&self) -> &LcdSim {
+        &self.lcd
+    }
+
     fn update_env(&mut self) {
+        self.env_at = Some(std::time::Instant::now());
         let wall = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
@@ -1331,8 +1344,14 @@ impl Default for SimulatedBridge {
 impl I2cBus for SimulatedBridge {
     fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
         if addr == SWITCH_ADDR {
-            // Start of a measurement cycle.
-            self.update_env();
+            // Start of a measurement cycle (the channel is selected again
+            // for every poll of the LCD Module, which is no cycle).
+            if self
+                .env_at
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+            {
+                self.update_env();
+            }
             self.bus.log.clear();
         }
         self.bus.write(addr, data)
@@ -1438,6 +1457,14 @@ mod tests {
         bus.write(crate::lcd::APDS, &[0x92, 0x00])?;
         bus.write_read(crate::lcd::APDS, &[0x92], &mut id)?;
         assert_eq!(id[0], 0xAB);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_bridge_has_an_lcd_module() -> Result<(), BusError> {
+        let mut bus = SimulatedBridge::new();
+        let module = crate::lcd::LcdModule::detect(&mut bus, &[0, 1], &Default::default())?;
+        assert_eq!(module.map(|m| m.info().channel), Some(0));
         Ok(())
     }
 }
