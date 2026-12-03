@@ -865,8 +865,10 @@ impl Worker {
         if let Some(module) = lcd.as_mut() {
             // A write the sensor does not take is made good by the check of
             // its enable register within a minute.
-            if let Err(e) = module.set_gestures(bus, on) {
-                warn!("LCD Module gestures: {e}");
+            match module.set_gestures(bus, on) {
+                // A `far` owed to a hand that was reported near.
+                Ok(events) => self.emit_inputs(events),
+                Err(e) => warn!("LCD Module gestures: {e}"),
             }
             let info = module.info();
             self.emit_lcd(Some(info));
@@ -2544,6 +2546,38 @@ mod tests {
                 crate::lcd::Input::Gesture,
                 crate::lcd::oriented(crate::lcd::InputKind::Right)
             )
+        );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn switching_the_gestures_off_after_near_sends_far() {
+        let slot: Arc<Mutex<Option<crate::bus::mock::LcdSim>>> = Arc::default();
+        let (acq, rx) = spawn_fast(lcd_opener(Arc::clone(&slot), true), 2);
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Lcd(Some(_)))).is_some());
+        let _ = acq.sender().send(AcqCommand::SetGestures(true));
+        wait_for("the gesture engine", || apds_enable(&slot) & 0x4F == 0x4F);
+        let sim = slot.lock().ok().and_then(|s| s.clone());
+        let Some(sim) = sim else {
+            panic!("no simulated module");
+        };
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        let near = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = near else {
+            panic!("no near: {near:?}");
+        };
+        assert_eq!(event.event, crate::lcd::InputKind::Near);
+        // The hand is still there when the setting is turned off.
+        let _ = acq.sender().send(AcqCommand::SetGestures(false));
+        let far = recv_until(&rx, |e| matches!(e, AcqEvent::Input(_)));
+        let Some(AcqEvent::Input(event)) = far else {
+            panic!("no far: {far:?}");
+        };
+        assert_eq!(
+            (event.input, event.event),
+            (crate::lcd::Input::Proximity, crate::lcd::InputKind::Far)
         );
         acq.shutdown(Duration::from_secs(2));
     }

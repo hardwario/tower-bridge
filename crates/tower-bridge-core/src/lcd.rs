@@ -517,22 +517,47 @@ impl LcdModule {
 
     /// Read the gestures and the proximity, or stop reading them. The wish
     /// is kept when the write fails; the check of ENABLE writes it again.
-    pub fn set_gestures(&mut self, bus: &mut dyn I2cBus, on: bool) -> Result<(), BusError> {
+    /// Switching off with a hand reported `near` returns the `far` that its
+    /// leaving would have brought, which nothing reads any more; it is
+    /// returned also when the write fails, other than by a lost bridge.
+    pub fn set_gestures(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        on: bool,
+    ) -> Result<Vec<InputEvent>, BusError> {
         self.wanted.gestures = on;
         self.gestures_checked = None;
-        self.hand = Hand::default();
-        select_channel(bus, self.channel)?;
-        if on {
-            return self.write_gestures(bus);
+        let mut events = Vec::new();
+        if !on && self.hand.near_sent {
+            events.push(InputEvent {
+                ts: crate::acquisition::unix_ms(),
+                channel: self.channel,
+                input: Input::Proximity,
+                event: InputKind::Far,
+            });
         }
-        let enable = Self::read_enable(bus)?;
-        bus.write(
-            APDS,
-            &[
-                crate::sensors::apds9960::REG_ENABLE,
-                enable & !GESTURE_ENGINES,
-            ],
-        )
+        self.hand = Hand::default();
+        let written = select_channel(bus, self.channel).and_then(|()| {
+            if on {
+                return self.write_gestures(bus);
+            }
+            let enable = Self::read_enable(bus)?;
+            bus.write(
+                APDS,
+                &[
+                    crate::sensors::apds9960::REG_ENABLE,
+                    enable & !GESTURE_ENGINES,
+                ],
+            )
+        });
+        match written {
+            Ok(()) => Ok(events),
+            Err(e) if e.is_fatal() || events.is_empty() => Err(e),
+            Err(e) => {
+                warn!("LCD Module gestures: {e}");
+                Ok(events)
+            }
+        }
     }
 
     /// Once in [`PROBE_INTERVAL`]: when the gesture engine is wanted but its
@@ -1876,6 +1901,34 @@ mod tests {
         }
         let far = poll_after(&mut module, &mut bus, &clock, 100)?;
         assert_eq!(far, vec![(Input::Proximity, InputKind::Far)]);
+        Ok(())
+    }
+
+    #[test]
+    fn switching_gestures_off_after_near_reports_far() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        let mut events = Vec::new();
+        for _ in 0..16 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        assert_eq!(events, vec![(Input::Proximity, InputKind::Near)]);
+
+        // The hand is still there when the gestures are switched off: its
+        // leaving would never be seen, so `far` is reported now.
+        let far = module.set_gestures(&mut bus, false)?;
+        assert_eq!(
+            far.iter().map(|e| (e.input, e.event)).collect::<Vec<_>>(),
+            vec![(Input::Proximity, InputKind::Far)]
+        );
+        assert_eq!(far[0].channel, 0);
+        // Once: nothing more is owed, and nothing without a `near`.
+        assert!(module.set_gestures(&mut bus, false)?.is_empty());
+        module.set_gestures(&mut bus, true)?;
+        assert!(module.set_gestures(&mut bus, false)?.is_empty());
         Ok(())
     }
 
