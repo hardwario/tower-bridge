@@ -705,6 +705,32 @@ pub struct SimApds {
     pub writes: Vec<(u8, Vec<u8>)>,
     regs: [u8; 128],
     pointer: u8,
+    /// The gesture FIFO as the bytes U, D, L, R of each dataset, oldest first.
+    fifo: std::collections::VecDeque<u8>,
+    /// GMODE: the gesture engine is running (a hand is over the sensor).
+    gmode: bool,
+    /// GFOV: a dataset was lost because the FIFO was full.
+    gfov: bool,
+}
+
+/// One of the four photodiodes of the gesture engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Photodiode {
+    U,
+    D,
+    L,
+    R,
+}
+
+impl Photodiode {
+    fn index(self) -> usize {
+        match self {
+            Photodiode::U => 0,
+            Photodiode::D => 1,
+            Photodiode::L => 2,
+            Photodiode::R => 3,
+        }
+    }
 }
 
 impl Default for SimApds {
@@ -716,6 +742,9 @@ impl Default for SimApds {
             writes: Vec::new(),
             regs: [0; 128],
             pointer: 0x80,
+            fifo: std::collections::VecDeque::new(),
+            gmode: false,
+            gfov: false,
         };
         s.power_cycle();
         s
@@ -727,6 +756,15 @@ impl SimApds {
     pub const STATUS: u8 = 0x93;
     const ID: u8 = 0x92;
     const DATA: std::ops::RangeInclusive<u8> = 0x94..=0x9B;
+    const GCONF4: u8 = 0xAB;
+    const GFLVL: u8 = 0xAE;
+    const GSTATUS: u8 = 0xAF;
+    /// FIFO reads from 0xFC to 0xFF; the pointer wraps within them.
+    const FIFO: std::ops::RangeInclusive<u8> = 0xFC..=0xFF;
+    /// The gesture FIFO holds 32 datasets of four bytes.
+    const FIFO_BYTES: usize = 128;
+    const ENABLE_PON: u8 = 0x01;
+    const ENABLE_GEN: u8 = 0x40;
 
     /// The sensor lost power: registers at their reset values.
     pub fn power_cycle(&mut self) {
@@ -742,6 +780,71 @@ impl SimApds {
             self.regs[usize::from(reg - 0x80)] = value;
         }
         self.pointer = 0x80;
+        self.fifo.clear();
+        self.gmode = false;
+        self.gfov = false;
+    }
+
+    /// The gesture engine runs: PON and GEN are set.
+    fn gesture_engine_on(&self) -> bool {
+        let on = Self::ENABLE_PON | Self::ENABLE_GEN;
+        self.regs[0] & on == on
+    }
+
+    fn push_dataset(&mut self, dataset: [u8; 4]) {
+        if self.fifo.len() + 4 > Self::FIFO_BYTES {
+            // A full FIFO keeps its old data.
+            self.gfov = true;
+        } else {
+            self.fifo.extend(dataset);
+        }
+    }
+
+    /// A hand crosses the sensor from the `from` photodiode to the `to`
+    /// one: six datasets in the FIFO, the engine still running (see
+    /// [`SimApds::hand_away`]). Nothing happens while the engine is off.
+    pub fn swipe(&mut self, from: Photodiode, to: Photodiode) {
+        if !self.gesture_engine_on() {
+            return;
+        }
+        self.gmode = true;
+        const STEPS: usize = 6;
+        for step in 0..STEPS {
+            let at = step as f64 / (STEPS - 1) as f64;
+            let mut dataset = [100u8; 4];
+            // The two photodiodes of the movement: strong where the hand is.
+            dataset[from.index()] = (40.0 + 160.0 * (1.0 - at)) as u8;
+            dataset[to.index()] = (40.0 + 160.0 * at) as u8;
+            self.push_dataset(dataset);
+        }
+    }
+
+    /// A hand stays over the sensor: the engine runs and keeps filling the
+    /// FIFO, which overflows.
+    pub fn hand_over(&mut self) {
+        if !self.gesture_engine_on() {
+            return;
+        }
+        self.gmode = true;
+        for _ in 0..Self::FIFO_BYTES / 4 + 1 {
+            self.push_dataset([150; 4]);
+        }
+    }
+
+    /// The hand leaves: the engine stops (the FIFO keeps what it holds).
+    pub fn hand_away(&mut self) {
+        self.gmode = false;
+    }
+
+    /// The next byte a read returns, and the pointer after it.
+    fn read_next(&mut self) -> u8 {
+        let at = self.pointer;
+        if Self::FIFO.contains(&at) {
+            self.pointer = if at == 0xFF { 0xFC } else { at + 1 };
+            return self.fifo.pop_front().unwrap_or(0);
+        }
+        self.pointer = at.wrapping_add(1);
+        self.register(at)
     }
 
     /// A register as the chip reports it.
@@ -751,6 +854,9 @@ impl SimApds {
         match reg {
             Self::ID => self.id,
             Self::STATUS => u8::from(on && self.avalid),
+            Self::GCONF4 => (self.regs[usize::from(reg - 0x80)] & !0b101) | u8::from(self.gmode),
+            Self::GFLVL => (self.fifo.len() / 4) as u8,
+            Self::GSTATUS => u8::from(!self.fifo.is_empty()) | u8::from(self.gfov) << 1,
             r if Self::DATA.contains(&r) => {
                 let i = usize::from(r - 0x94);
                 let [lo, hi] = self.rgbc[i / 2].to_le_bytes();
@@ -779,10 +885,22 @@ impl SimDevice for SimApds9960 {
         }
         for (i, &b) in rest.iter().enumerate() {
             let at = reg.wrapping_add(i as u8);
+            if at == SimApds::GCONF4 {
+                // GMODE written 1 or 0 enters or leaves the gesture engine;
+                // GFIFO_CLR empties the FIFO.
+                s.gmode = b & 0b001 != 0;
+                if b & 0b100 != 0 {
+                    s.fifo.clear();
+                    s.gfov = false;
+                }
+            }
             if at >= 0x80
                 && at != SimApds::ID
                 && at != SimApds::STATUS
+                && at != SimApds::GFLVL
+                && at != SimApds::GSTATUS
                 && !SimApds::DATA.contains(&at)
+                && !SimApds::FIFO.contains(&at)
             {
                 s.regs[usize::from(at - 0x80)] = b;
             }
@@ -793,8 +911,7 @@ impl SimDevice for SimApds9960 {
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
         let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
         for b in buf.iter_mut() {
-            *b = s.register(s.pointer);
-            s.pointer = s.pointer.wrapping_add(1);
+            *b = s.read_next();
         }
         Ok(())
     }
@@ -1502,6 +1619,83 @@ mod tests {
             (lux - wanted).abs() < 0.02 * wanted,
             "{lux} lx against the room's {wanted} lx"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_plays_a_swipe() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let apds = crate::lcd::APDS;
+        // PON and GEN: the gesture engine runs.
+        bus.write(apds, &[0x80, 0x41])?;
+        // GCONF4, two unused registers, GFLVL and GSTATUS, in one read.
+        let mut five = [0u8; 5];
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!((five[0] & 1, five[3], five[4]), (0, 0, 0), "{five:?}");
+
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::L, Photodiode::R);
+        }
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 1, "the hand is over the sensor");
+        assert_eq!(five[3], 6, "six datasets");
+        assert_eq!(five[4] & 0b01, 1, "GVALID");
+
+        // The FIFO is read from 0xFC on, U D L R per dataset, oldest first.
+        let mut fifo = [0u8; 24];
+        bus.write_read(apds, &[0xFC], &mut fifo)?;
+        let (first, last) = (&fifo[..4], &fifo[20..]);
+        assert!(first[2] > first[3] + 100, "left first: {first:?}");
+        assert!(last[3] > last[2] + 100, "right last: {last:?}");
+        assert_eq!(first[0], first[1], "up and down stay level");
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[3], 0, "read datasets are gone");
+
+        if let Ok(mut s) = sim.apds.lock() {
+            s.hand_away();
+        }
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 0, "the hand left");
+
+        // Writing GFIFO_CLR empties the FIFO.
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::D, Photodiode::U);
+        }
+        bus.write(apds, &[0xAB, 0x04])?;
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[3], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_hand_held_over_the_simulated_apds_fills_the_fifo_up_to_32_datasets() -> Result<(), BusError>
+    {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        let apds = crate::lcd::APDS;
+        bus.write(apds, &[0x80, 0x41])?;
+        if let Ok(mut s) = sim.apds.lock() {
+            s.hand_over();
+        }
+        let mut five = [0u8; 5];
+        bus.write_read(apds, &[0xAB], &mut five)?;
+        assert_eq!(five[0] & 1, 1);
+        assert_eq!(five[3], 32);
+        assert_eq!(five[4] & 0b10, 0b10, "GFOV: it overflowed");
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_sees_no_hand_while_the_gesture_engine_is_off() -> Result<(), BusError> {
+        let (mut bus, sim) = lcd_bus();
+        select_zero(&mut bus)?;
+        if let Ok(mut s) = sim.apds.lock() {
+            s.swipe(Photodiode::L, Photodiode::R);
+        }
+        let mut five = [0u8; 5];
+        bus.write_read(crate::lcd::APDS, &[0xAB], &mut five)?;
+        assert_eq!((five[0] & 1, five[3]), (0, 0));
         Ok(())
     }
 
