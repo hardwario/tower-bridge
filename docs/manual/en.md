@@ -96,9 +96,11 @@ The **Buttons and LED** panel appears when a TOWER LCD Module is connected. Thro
 - Click a colour to set it. **Blink** makes the LED flash once a second.
 - While an alert is active, the LED blinks red, whatever you set, and shows your setting again when the alert is over (see [LCD Module](#lcd-settings) in the settings). The panel says so.
 - The LED goes dark when TOWER Bridge quits.
-- The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace. The module's two buttons and light sensor are not used by the app yet.
+- The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace. The module's light sensor is not used by the app yet.
 
 The same works from the command line (`tower-bridge-cli lcd led red --blink`) and, with **Allow changes**, over the REST API and MCP.
+
+The module's two buttons are read about ten times a second. A press let go within a second is a **click**; a button held for a whole second is a **hold**, reported once when the second is up. What each does is set under [LCD Module](#lcd-settings) in the settings. Very short taps (under about a tenth of a second) can be missed, and so can presses during the search for modules, which takes about a second once a minute.
 
 ### CO₂ and VOC {#air}
 
@@ -169,7 +171,9 @@ The optional local server offers a REST API, Prometheus metrics and an MCP serve
 
 ### LCD Module {#lcd-settings}
 
-**Signal alerts with the LED** (on by default) makes the LED of the TOWER LCD Module blink red while an alert is active, as long as TOWER Bridge runs.
+**Signal alerts with the LED** (on by default) makes the LED of the TOWER LCD Module blink red while an alert is active and not acknowledged, as long as TOWER Bridge runs.
+
+Below it you set what each button does: **Left button, click**, **Left button, hold**, **Right button, click** and **Right button, hold**. Each can do nothing, switch the relay of a Relay Module (activate TRUE or FALSE, or a pulse of the length set for the relay), acknowledge alerts, or **Mark the data**. Acknowledging stops the LED blinking; the alerts stay active, and a new alert makes the LED blink again. A mark is a thin vertical line in the Dashboard's charts, and every press, whatever it does, is also stored, written to the log and published on MQTT (`tower/button/0/left` and `.../right`). The buttons work as set here, whatever **Allow changes** says.
 
 ### Updates {#updates}
 
