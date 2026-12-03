@@ -87,6 +87,17 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 ![Impuls do stanu TRUE](diagrams/relay-pulse.svg)
 
+### TOWER LCD Module {#lcd}
+
+Panel **Przyciski i LED** pojawia się, gdy jest podłączony TOWER LCD Module. Przez Bridge Module aplikacja steruje diodą RGB modułu. Sześć diod LED dzieli trzy linie kolorów, więc wszystkie świecą tym samym kolorem: czerwonym, zielonym, niebieskim, żółtym, cyjan, magenta, białym albo są wyłączone. Jasności nie da się ustawić.
+
+- Kliknięcie koloru ustawia go. **Miganie** sprawia, że dioda błyska raz na sekundę.
+- Dopóki alarm jest aktywny, dioda miga na czerwono bez względu na ustawienie, a po jego zakończeniu wraca do Twojego wyboru (zobacz [LCD Module](#lcd-settings) w ustawieniach). Panel o tym informuje.
+- Dioda gaśnie, gdy TOWER Bridge się kończy.
+- Wyświetlacza i jego podświetlenia nie da się użyć: wyświetlacz wymaga Core Module, którego Bridge Module nie zastąpi. Dwóch przycisków modułu i czujnika światła aplikacja jeszcze nie wykorzystuje.
+
+To samo działa z wiersza poleceń (`tower-bridge-cli lcd led red --blink`), a po włączeniu **Zezwalaj na zmiany** także przez REST API i MCP.
+
 ### CO₂ i VOC {#air}
 
 Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module lub VOC-LP Tag.
@@ -154,6 +165,10 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
 
+### LCD Module {#lcd-settings}
+
+**Sygnalizuj alarmy diodą LED** (domyślnie włączone) sprawia, że dioda TOWER LCD Module miga na czerwono, dopóki alarm jest aktywny, a TOWER Bridge działa.
+
 ### Aktualizacje {#updates}
 
 Raz dziennie TOWER Bridge pyta GitHub o najnowszą wersję; nic więcej nie jest wysyłane. Gdy ukaże się nowsza wersja, menu na pasku menu lub w zasobniku zaczyna się od pozycji **Dostępna aktualizacja**, pulpit pokazuje baner, a powiadomienie informuje o tym raz dla każdej wersji. **Pobierz** otwiera stronę wersji z plikami i listą zmian. Aplikacja nie aktualizuje się sama.
@@ -173,7 +188,7 @@ Sekcja O aplikacji na końcu ustawień pokazuje wersję, wynik ostatniego sprawd
 `tower-bridge-cli` to wersja tej aplikacji bez okna, do terminala lub na komputer bez środowiska graficznego, na przykład Raspberry Pi obok Bridge Module. Korzysta z tych samych ustawień i historii co ta aplikacja:
 
 - samo `tower-bridge-cli` otwiera pulpit w terminalu: wartości z wykresami, przekaźnik, GPS, NFC, alarmy i dziennik;
-- `status`, `watch`, `relay`, `gps`, `nfc` i `export` wypisują to, co pokazuje aplikacja, jako tekst albo jako JSON dla skryptów;
+- `status`, `watch`, `relay`, `gps`, `lcd`, `nfc` i `export` wypisują to, co pokazuje aplikacja, jako tekst albo jako JSON dla skryptów;
 - `tower-bridge-cli run` robi to samo co ta aplikacja, tylko bez okna: zapisuje historię, pilnuje limitów alarmów, publikuje do MQTT i udostępnia [API](#api).
 
 Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jeden program. Gdy działa ta aplikacja, polecenia przechodzą przez jej serwer API, więc włącz go w części [API i MCP](#api); przełączanie przekaźnika z wiersza poleceń wymaga **Zezwalaj na zmiany**. Pełny opis jest w pliku docs/cli.md w kodzie źródłowym.

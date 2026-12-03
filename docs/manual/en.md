@@ -87,6 +87,17 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 ![A pulse to TRUE](diagrams/relay-pulse.svg)
 
+### TOWER LCD Module {#lcd}
+
+The **Buttons and LED** panel appears when a TOWER LCD Module is connected. Through the Bridge Module the app reaches the module's RGB LED. The six LEDs share three colour lines, so they all show the same colour: red, green, blue, yellow, cyan, magenta, white, or off. There is no brightness.
+
+- Click a colour to set it. **Blink** makes the LED flash once a second.
+- While an alert is active, the LED blinks red, whatever you set, and shows your setting again when the alert is over (see [LCD Module](#lcd-settings) in the settings). The panel says so.
+- The LED goes dark when TOWER Bridge quits.
+- The display and its backlight cannot be used: the display needs a Core Module, which the Bridge Module cannot replace. The module's two buttons and light sensor are not used by the app yet.
+
+The same works from the command line (`tower-bridge-cli lcd led red --blink`) and, with **Allow changes**, over the REST API and MCP.
+
 ### CO₂ and VOC {#air}
 
 CO₂ and VOC panels appear when a TOWER CO2 Module or a VOC-LP Tag is connected.
@@ -154,6 +165,10 @@ With **Allow relay control** switched on, the relay accepts `true` or `false` on
 
 The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
 
+### LCD Module {#lcd-settings}
+
+**Signal alerts with the LED** (on by default) makes the LED of the TOWER LCD Module blink red while an alert is active, as long as TOWER Bridge runs.
+
 ### Updates {#updates}
 
 Once a day TOWER Bridge asks GitHub for the newest version; nothing else is sent. When a newer version is out, the menu bar or tray menu starts with **Update Available**, the Dashboard shows a banner, and a notification says so once per version. **Download** opens the version's page with its files and what changed. The app does not update itself.
@@ -173,7 +188,7 @@ About, at the end of the settings, shows the version, the result of the last che
 `tower-bridge-cli` is the headless sibling of this app, for a terminal or a computer without a desktop, such as a Raspberry Pi next to the bridge. It shares this app's settings and history:
 
 - `tower-bridge-cli` alone opens a dashboard in the terminal: the values with charts, the relay, GPS, NFC, alerts and the log;
-- `status`, `watch`, `relay`, `gps`, `nfc` and `export` print what the app shows, as text or as JSON for scripts;
+- `status`, `watch`, `relay`, `gps`, `lcd`, `nfc` and `export` print what the app shows, as text or as JSON for scripts;
 - `tower-bridge-cli run` does what this app does, without a window: it records the history, checks the alert limits, publishes to MQTT and serves the [API](#api).
 
 Only one of them runs at a time, because only one program can use the bridge. While this app runs, the commands go through its API server, so turn it on in [API and MCP](#api); switching the relay from there needs **Allow changes**. The full description is in docs/cli.md in the source code.

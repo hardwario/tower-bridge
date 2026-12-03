@@ -87,6 +87,17 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
+### TOWER LCD Module {#lcd}
+
+Panel **Tlačidlá a LED** sa zobrazí, keď je pripojený TOWER LCD Module. Cez Bridge Module aplikácia ovláda RGB LED modulu. Šesť LED zdieľa tri farebné linky, takže všetky svietia rovnakou farbou: červenou, zelenou, modrou, žltou, azúrovou, purpurovou, bielou, alebo sú vypnuté. Jas nastaviť nejde.
+
+- Kliknutím na farbu ju nastavíte. **Blikať** rozbliká LED raz za sekundu.
+- Kým je aktívne upozornenie, LED bliká načerveno bez ohľadu na nastavenie a po skončení upozornenia sa vráti k vašej voľbe (pozri [LCD Module](#lcd-settings) v nastaveniach). Panel to oznámi.
+- LED zhasne, keď sa TOWER Bridge ukončí.
+- Displej a jeho podsvietenie použiť nejde: displej potrebuje Core Module, ktorý Bridge Module nenahradí. Dve tlačidlá modulu a svetelný senzor aplikácia zatiaľ nevyužíva.
+
+To isté zvládne príkazový riadok (`tower-bridge-cli lcd led red --blink`) a s voľbou **Povoliť zmeny** aj REST API a MCP.
+
 ### CO₂ a VOC {#air}
 
 Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module alebo VOC-LP Tag.
@@ -154,6 +165,10 @@ So zapnutým **Povoliť ovládanie relé** prijíma relé `true` alebo `false` n
 
 Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach.
 
+### LCD Module {#lcd-settings}
+
+**Signalizovať upozornenia LED** (predvolene zapnuté) rozbliká LED modulu TOWER LCD Module načerveno, kým je aktívne upozornenie, a to po dobu, keď TOWER Bridge beží.
+
 ### Aktualizácie {#updates}
 
 Raz denne sa TOWER Bridge opýta GitHubu na najnovšiu verziu; nič ďalšie sa neodosiela. Keď vyjde novšia verzia, ponuka v lište ponúk alebo v oblasti oznámení začína položkou **Dostupná aktualizácia**, nástenka ukáže pruh s oznámením a raz príde upozornenie. **Stiahnuť** otvorí stránku verzie so súbormi a prehľadom zmien. Aplikácia sa sama neaktualizuje.
@@ -173,7 +188,7 @@ Sekcia O aplikácii na konci nastavení ukazuje verziu, výsledok poslednej kont
 `tower-bridge-cli` je verzia tejto aplikácie bez okna, pre terminál alebo počítač bez grafického prostredia, napríklad Raspberry Pi vedľa Bridge Module. Zdieľa s touto aplikáciou nastavenia aj históriu:
 
 - samotné `tower-bridge-cli` otvorí nástenku v termináli: hodnoty s grafmi, relé, GPS, NFC, upozornenia a protokol;
-- `status`, `watch`, `relay`, `gps`, `nfc` a `export` vypíšu to isté čo aplikácia, ako text alebo ako JSON pre skripty;
+- `status`, `watch`, `relay`, `gps`, `lcd`, `nfc` a `export` vypíšu to isté čo aplikácia, ako text alebo ako JSON pre skripty;
 - `tower-bridge-cli run` robí to isté čo táto aplikácia, len bez okna: ukladá históriu, stráži limity upozornení, publikuje do MQTT a ponúka [API](#api).
 
 Beží vždy len jedno z nich, pretože Bridge Module môže používať len jeden program. Keď beží táto aplikácia, príkazy idú cez jej API server, preto ho zapnite v časti [API a MCP](#api); prepínanie relé z príkazového riadka vyžaduje **Povoliť zmeny**. Úplný opis je v súbore docs/cli.md v zdrojovom kóde.

@@ -87,6 +87,17 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 ![Ein Impuls auf TRUE](diagrams/relay-pulse.svg)
 
+### TOWER LCD Module {#lcd}
+
+Das Panel **Tasten und LED** erscheint, wenn ein TOWER LCD Module angeschlossen ist. Über das Bridge Module steuert die App die RGB-LED des Moduls. Die sechs LEDs teilen sich drei Farbleitungen und zeigen daher alle dieselbe Farbe: Rot, Grün, Blau, Gelb, Cyan, Magenta, Weiß oder aus. Eine Helligkeit gibt es nicht.
+
+- Ein Klick auf eine Farbe stellt sie ein. **Blinken** lässt die LED einmal pro Sekunde aufleuchten.
+- Solange ein Alarm aktiv ist, blinkt die LED rot, was Sie auch eingestellt haben, und zeigt danach wieder Ihre Einstellung (siehe [LCD Module](#lcd-settings) in den Einstellungen). Das Panel weist darauf hin.
+- Die LED erlischt, wenn TOWER Bridge beendet wird.
+- Das Display und seine Hintergrundbeleuchtung lassen sich nicht nutzen: Das Display braucht ein Core Module, das das Bridge Module nicht ersetzen kann. Die zwei Tasten des Moduls und der Lichtsensor werden von der App noch nicht verwendet.
+
+Dasselbe geht auf der Kommandozeile (`tower-bridge-cli lcd led red --blink`) und mit **Änderungen erlauben** auch über die REST-API und MCP.
+
 ### CO₂ und VOC {#air}
 
 CO₂- und VOC-Panels erscheinen, wenn ein TOWER CO2 Module oder ein VOC-LP Tag angeschlossen ist.
@@ -154,6 +165,10 @@ Mit eingeschaltetem **Relaissteuerung erlauben** nimmt das Relais `true` oder `f
 
 Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden.
 
+### LCD Module {#lcd-settings}
+
+**Alarme mit der LED anzeigen** (standardmäßig an) lässt die LED des TOWER LCD Module rot blinken, solange ein Alarm aktiv ist und TOWER Bridge läuft.
+
 ### Updates {#updates}
 
 Einmal täglich fragt TOWER Bridge bei GitHub nach der neuesten Version; sonst wird nichts gesendet. Ist eine neuere Version erschienen, beginnt das Menü in der Menüleiste oder im Infobereich mit **Update verfügbar**, das Dashboard zeigt einen Hinweis, und eine Benachrichtigung meldet es einmal pro Version. **Herunterladen** öffnet die Seite der Version mit ihren Dateien und Änderungen. Die App aktualisiert sich nicht selbst.
@@ -173,7 +188,7 @@ Info am Ende der Einstellungen zeigt die Version, das Ergebnis der letzten Prüf
 `tower-bridge-cli` ist die fensterlose Variante dieser App, für ein Terminal oder einen Rechner ohne grafische Oberfläche, etwa einen Raspberry Pi neben der Bridge. Sie teilt die Einstellungen und den Verlauf mit dieser App:
 
 - `tower-bridge-cli` allein öffnet ein Dashboard im Terminal: die Werte mit Diagrammen, das Relais, GPS, NFC, Alarme und das Protokoll;
-- `status`, `watch`, `relay`, `gps`, `nfc` und `export` geben aus, was die App zeigt, als Text oder als JSON für Skripte;
+- `status`, `watch`, `relay`, `gps`, `lcd`, `nfc` und `export` geben aus, was die App zeigt, als Text oder als JSON für Skripte;
 - `tower-bridge-cli run` tut, was diese App tut, nur ohne Fenster: Es speichert den Verlauf, überwacht die Alarmgrenzen, veröffentlicht per MQTT und bietet die [API](#api).
 
 Es läuft immer nur eines davon, denn nur ein Programm kann die Bridge benutzen. Solange diese App läuft, gehen die Befehle über ihren API-Server; schalten Sie ihn deshalb unter [API und MCP](#api) ein. Um das Relais über die Kommandozeile zu schalten, muss **Änderungen erlauben** eingeschaltet sein. Die vollständige Beschreibung steht in docs/cli.md im Quellcode.
