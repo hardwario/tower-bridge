@@ -15,7 +15,7 @@ use super::http_client::request;
 use super::mcp::{self, LEGACY_VERSIONS, META_VERSION, McpServer, RpcError};
 use super::{ApiBackend, ApiError, ApiInfo, Policy};
 use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
-use crate::model::{DeviceState, Metric, Reading};
+use crate::model::{DeviceState, EventRecord, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
 
@@ -77,6 +77,9 @@ impl ApiBackend for OfflineBackend {
         Vec::new()
     }
     fn alert_log(&self, _: usize) -> Result<Vec<AlertLogEntry>, ApiError> {
+        Self::unavailable()
+    }
+    fn events(&self, _: i64, _: i64, _: usize) -> Result<Vec<EventRecord>, ApiError> {
         Self::unavailable()
     }
     fn set_alert_rule(&self, _: Metric, _: AlertRule) -> Result<AlertRules, ApiError> {

@@ -112,6 +112,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/readings.csv", get(readings_csv))
         .route("/api/v1/alerts", get(alerts))
         .route("/api/v1/alerts/log", get(alert_log))
+        .route("/api/v1/events", get(events))
         .route(
             "/api/v1/alerts/{metric}",
             get(alert_rule)
@@ -177,6 +178,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "csv": "/api/v1/readings.csv?hours=24",
             "alerts": "/api/v1/alerts",
             "alert_log": "/api/v1/alerts/log",
+            "events": "/api/v1/events",
             "relay": "/api/v1/relay",
             "gps": "/api/v1/gps",
             "lcd": "/api/v1/lcd",
@@ -392,6 +394,31 @@ async fn alert_log(
     let backend = ctx.backend.clone();
     let log = blocking(move || backend.alert_log(limit)).await?;
     Ok(Json(serde_json::to_value(log).unwrap_or_default()))
+}
+
+#[derive(Deserialize)]
+struct EventsQuery {
+    from: Option<String>,
+    to: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Input events (LCD Module buttons), newest first; the last 24 hours unless
+/// a range is given.
+async fn events(
+    State(ctx): State<Ctx>,
+    q: Result<Query<EventsQuery>, QueryRejection>,
+) -> HttpResult<Json<Value>> {
+    let Query(q) = q?;
+    let (from, to) = range(&RangeQuery {
+        from: q.from,
+        to: q.to,
+        ..RangeQuery::default()
+    })?;
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    let backend = ctx.backend.clone();
+    let events = blocking(move || backend.events(from, to, limit)).await?;
+    Ok(Json(serde_json::to_value(events).unwrap_or_default()))
 }
 
 fn parse_metric(s: &str) -> HttpResult<Metric> {

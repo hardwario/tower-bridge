@@ -84,6 +84,20 @@ pub fn document(info: &ApiInfo) -> Value {
                         "gestures": { "type": "boolean", "description": "Gestures and proximity are read." }
                     }
                 },
+                "Event": {
+                    "type": "object",
+                    "description": "A press of an LCD Module button.",
+                    "properties": {
+                        "ts": { "type": "integer", "description": "Unix ms" },
+                        "channel": { "type": "integer", "description": "I2C switch channel" },
+                        "input": { "type": "string", "enum": ["left", "right"] },
+                        "event": { "type": "string", "enum": ["click", "hold"],
+                            "description": "A click is a press let go within a second; a hold is reported once, when a second is reached." },
+                        "action": { "type": "string",
+                            "enum": ["none", "relay_true", "relay_false", "relay_pulse_true", "relay_pulse_false", "acknowledge_alerts", "mark"],
+                            "description": "What the press did, as set in the app at the time." }
+                    }
+                },
                 "Reading": {
                     "type": "object",
                     "properties": {
@@ -162,6 +176,19 @@ pub fn document(info: &ApiInfo) -> Value {
                     "description": "Values outside 1 to 1000 are clamped." }],
                 "responses": guarded(json!({ "200": { "description": "Events, newest first" },
                     "400": { "description": "Invalid limit", "content": error["content"].clone() } }))
+            } },
+            "/api/v1/events": { "get": {
+                "summary": "Input events of the LCD Module's buttons and the action each ran, newest first",
+                "parameters": [
+                    { "name": "from", "in": "query", "schema": { "type": "string" },
+                      "description": "Start, included: Unix milliseconds or RFC 3339. Default: 'to' minus 24 hours." },
+                    { "name": "to", "in": "query", "schema": { "type": "string" },
+                      "description": "End, not included: Unix milliseconds or RFC 3339. Default: now." },
+                    { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 },
+                      "description": "Values outside 1 to 1000 are clamped." }],
+                "responses": guarded(json!({ "200": { "description": "Events, newest first",
+                        "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Event" } } } } },
+                    "400": { "description": "Invalid range or limit", "content": error["content"].clone() } }))
             } },
             "/api/v1/alerts/{metric}": {
                 "get": { "summary": "Alert rule of one metric", "parameters": [metric_param],

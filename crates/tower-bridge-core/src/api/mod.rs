@@ -28,7 +28,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
-use crate::model::{DeviceState, Metric, Reading};
+use crate::model::{DeviceState, EventRecord, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
 
@@ -82,6 +82,8 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn alert_rules(&self) -> AlertRules;
     fn active_alerts(&self) -> Vec<ActiveAlert>;
     fn alert_log(&self, limit: usize) -> Result<Vec<AlertLogEntry>, ApiError>;
+    /// The input events (LCD Module buttons) in `[from, to)`, newest first.
+    fn events(&self, from: i64, to: i64, limit: usize) -> Result<Vec<EventRecord>, ApiError>;
     /// Replace the rule for one metric; returns all rules.
     fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError>;
     /// Blink the bridge LED.
@@ -170,7 +172,8 @@ pub(crate) mod testing {
 
     use super::*;
     use crate::alerts::Bound;
-    use crate::model::{Backend, DeviceInfo, ModuleKind, SensorSource, Values};
+    use crate::lcd::{Input, InputKind};
+    use crate::model::{Action, Backend, DeviceInfo, ModuleKind, SensorSource, Values};
     use crate::store::Series;
 
     /// Backend with fixed data for tests.
@@ -185,6 +188,8 @@ pub(crate) mod testing {
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
         pub lcd: Mutex<Option<crate::lcd::LcdInfo>>,
+        /// Input events, newest first.
+        pub events: Mutex<Vec<EventRecord>>,
     }
 
     impl FakeBackend {
@@ -215,6 +220,11 @@ pub(crate) mod testing {
                     alert_signal: false,
                     gestures: false,
                 })),
+                events: Mutex::new(vec![
+                    event(NOW - 1_000, Input::Left, InputKind::Click),
+                    event(NOW - 2_000, Input::Right, InputKind::Hold),
+                    event(NOW - 3_000, Input::Left, InputKind::Hold),
+                ]),
             }
         }
 
@@ -232,6 +242,16 @@ pub(crate) mod testing {
     }
 
     pub const NOW: i64 = 1_790_000_000_000;
+
+    fn event(ts: i64, input: Input, event: InputKind) -> EventRecord {
+        EventRecord {
+            ts,
+            channel: 0,
+            input,
+            event,
+            action: Action::Mark,
+        }
+    }
 
     impl ApiBackend for FakeBackend {
         fn info(&self) -> ApiInfo {
@@ -372,6 +392,18 @@ pub(crate) mod testing {
                 value: 23.4,
                 threshold: 23.0,
             }])
+        }
+        fn events(&self, from: i64, to: i64, limit: usize) -> Result<Vec<EventRecord>, ApiError> {
+            let events = self
+                .events
+                .lock()
+                .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            Ok(events
+                .iter()
+                .filter(|e| (from..to).contains(&e.ts))
+                .take(limit)
+                .copied()
+                .collect())
         }
         fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError> {
             let mut rules = self

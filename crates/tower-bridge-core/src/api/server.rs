@@ -296,7 +296,7 @@ mod tests {
     use super::*;
     use crate::api::Policy;
     use crate::api::http_client::{HttpResponse, request};
-    use crate::api::testing::FakeBackend;
+    use crate::api::testing::{FakeBackend, NOW};
 
     fn start(policy: Policy) -> Result<(ApiServer, Arc<FakeBackend>), std::io::Error> {
         let backend = Arc::new(FakeBackend::new(policy));
@@ -607,6 +607,67 @@ mod tests {
             json_body(&get(&server, "/api/v1/status", &[])?)["lcd"],
             Value::Null
         );
+        Ok(())
+    }
+
+    #[test]
+    fn events_endpoint_filters_and_limits() -> std::io::Result<()> {
+        let (server, _backend) = start(open_policy())?;
+        let from = NOW - 10_000;
+        let to = NOW;
+        let path = |q: &str| format!("/api/v1/events?from={from}&to={to}{q}");
+        let r = get(&server, &path(""), &[])?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        let events = json_body(&r);
+        // Newest first, with every field.
+        let times: Vec<i64> = events
+            .as_array()
+            .map(|a| a.iter().filter_map(|e| e["ts"].as_i64()).collect())
+            .unwrap_or_default();
+        assert_eq!(times, vec![NOW - 1_000, NOW - 2_000, NOW - 3_000]);
+        assert_eq!(events[0]["channel"], 0);
+        assert_eq!(events[0]["input"], "left");
+        assert_eq!(events[0]["event"], "click");
+        assert_eq!(events[0]["action"], "mark");
+        assert_eq!(events[1]["event"], "hold");
+        assert_eq!(events[1]["input"], "right");
+
+        let limited = json_body(&get(&server, &path("&limit=2"), &[])?);
+        assert_eq!(limited.as_array().map(Vec::len), Some(2));
+        // `from` is included and `to` is not.
+        let r = get(
+            &server,
+            &format!("/api/v1/events?from={}&to={}", NOW - 3_000, NOW - 1_000),
+            &[],
+        )?;
+        let times: Vec<i64> = json_body(&r)
+            .as_array()
+            .map(|a| a.iter().filter_map(|e| e["ts"].as_i64()).collect())
+            .unwrap_or_default();
+        assert_eq!(times, vec![NOW - 2_000, NOW - 3_000]);
+        // Out of range limits are clamped, like the alert log's.
+        assert_eq!(get(&server, &path("&limit=0"), &[])?.status, 200);
+        assert_eq!(
+            json_body(&get(&server, &path("&limit=0"), &[])?)
+                .as_array()
+                .map(Vec::len),
+            Some(1)
+        );
+
+        for bad in ["&limit=many", "&from=yesterday"] {
+            let r = get(&server, &path(bad), &[])?;
+            assert_eq!(r.status, 400, "{bad}");
+            assert_eq!(json_body(&r)["error"]["code"], "bad_request");
+        }
+        let r = get(&server, &format!("/api/v1/events?from={to}&to={from}"), &[])?;
+        assert_eq!(r.status, 400);
+
+        assert_eq!(
+            json_body(&get(&server, "/api/v1", &[])?)["endpoints"]["events"],
+            "/api/v1/events"
+        );
+        let spec = json_body(&get(&server, "/api/v1/openapi.json", &[])?);
+        assert!(spec["paths"]["/api/v1/events"]["get"].is_object());
         Ok(())
     }
 

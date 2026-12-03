@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{ApiBackend, ApiError, ApiInfo, ApiServer, Policy, stdio};
-use tower_bridge_core::model::{DeviceState, Metric, Reading};
+use tower_bridge_core::model::{DeviceState, EventRecord, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
@@ -193,6 +193,11 @@ impl ApiBackend for Backend {
     fn alert_log(&self, limit: usize) -> Result<Vec<AlertLogEntry>, ApiError> {
         let conn = self.reader()?;
         store::alert_log(&conn, limit).map_err(|e| ApiError::Internal(e.to_string()))
+    }
+
+    fn events(&self, from: i64, to: i64, limit: usize) -> Result<Vec<EventRecord>, ApiError> {
+        let conn = self.reader()?;
+        store::events(&conn, from, to, limit).map_err(|e| ApiError::Internal(e.to_string()))
     }
 
     fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError> {
