@@ -202,6 +202,7 @@ impl Hub {
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
                     Ok(AcqEvent::Lcd(l)) => self.on_lcd(l),
+                    Ok(AcqEvent::Input(_)) => {}
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
