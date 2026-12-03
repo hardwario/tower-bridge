@@ -799,8 +799,9 @@ impl Worker {
     }
 
     /// Change the LED of the LCD Module and report it. The wish is kept here
-    /// as well, for a module that is found again. A refused write is an
-    /// error to the caller, and the poll writes it again.
+    /// as well, for a module that is found again. A write the expander does
+    /// not take is no error to the caller: the change is kept and reported,
+    /// and the next poll writes it again. A failed transport is one.
     fn set_led(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -814,9 +815,14 @@ impl Worker {
         let result = module.set_led(bus, change);
         let info = module.info();
         self.emit_lcd(Some(info));
-        result
-            .map(|()| info)
-            .map_err(|e| AcqError::Bus(e.to_string()))
+        match result {
+            Err(e) if e.is_fatal() => Err(AcqError::Bus(e.to_string())),
+            Err(e) => {
+                warn!("LCD Module LED: {e}; it is written again at the next poll");
+                Ok(info)
+            }
+            Ok(()) => Ok(info),
+        }
     }
 
     /// Blink red for an active alert; kept without a module.
@@ -2642,6 +2648,72 @@ mod tests {
         assert!(matches!(relay_done.try_recv(), Ok(Ok(_))));
         assert!(matches!(led_done.try_recv(), Ok(Ok(i)) if i.led.color == LedColor::Red));
         assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
+    }
+
+    /// A bus on which the LCD Module's expander refuses writes: with a NACK,
+    /// or, `fatal`, as a lost bridge.
+    struct RefusesLcdWrites {
+        inner: MockBus,
+        refuse: bool,
+        fatal: bool,
+    }
+
+    impl I2cBus for RefusesLcdWrites {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            if self.refuse && addr == crate::lcd::EXPANDER {
+                return Err(if self.fatal {
+                    BusError::Hid("unplugged".into())
+                } else {
+                    BusError::AddrNack
+                });
+            }
+            self.inner.write(addr, data)
+        }
+
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.inner.read(addr, buf)
+        }
+
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.inner.write_read(addr, wr, rd)
+        }
+
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn a_refused_led_write_is_kept_and_not_an_error_but_a_lost_bridge_is() {
+        use crate::lcd::LedColor;
+        let mut inner = MockBus::new();
+        crate::bus::mock::attach_lcd_module(&mut inner, 0);
+        let mut bus = RefusesLcdWrites {
+            inner,
+            refuse: false,
+            fatal: false,
+        };
+        let (_commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let mut worker = Worker::new(AcqConfig::default(), Arc::new(MockClock::new()), rx, events);
+        let mut lcd = None;
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+
+        // The expander does not acknowledge: the change is kept, the next
+        // poll writes it, so the caller is told what the module now wants.
+        bus.refuse = true;
+        let info = worker.set_led(&mut bus, &mut lcd, led(LedColor::Red, None));
+        assert_eq!(info.map(|i| i.led.color), Ok(LedColor::Red));
+        assert_eq!(worker.lcd_wanted.led.color, LedColor::Red);
+
+        // The transport failed: that is an error, as for any command.
+        bus.fatal = true;
+        let failed = worker.set_led(&mut bus, &mut lcd, led(LedColor::Blue, None));
+        assert!(matches!(failed, Err(AcqError::Bus(_))), "{failed:?}");
     }
 
     #[test]
