@@ -712,7 +712,10 @@ mod tests {
 
     #[test]
     fn turning_led_alert_off_stops_the_signal() {
-        let lcd = LcdSettings { led_alert: false };
+        let lcd = LcdSettings {
+            led_alert: false,
+            ..LcdSettings::default()
+        };
         assert!(!led_signal(Mode::Full, &lcd, &[active_alert()]));
     }
 

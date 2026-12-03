@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tower_bridge_core::alerts::AlertRules;
 use tower_bridge_core::bus::discovery::BackendPref;
 use tower_bridge_core::climate::{ChannelMode, ClimateR1};
-use tower_bridge_core::model::{Metric, STANDARD_SEA_LEVEL_PA};
+use tower_bridge_core::model::{Action, Metric, STANDARD_SEA_LEVEL_PA};
 use tracing::warn;
 
 /// 2: chart colours differ per metric by default.
@@ -330,12 +330,28 @@ impl Default for RelaySettings {
 pub struct LcdSettings {
     /// The LED blinks red while an alert is active.
     pub led_alert: bool,
+    /// What each press of a button does.
+    pub actions: LcdActions,
 }
 
 impl Default for LcdSettings {
     fn default() -> Self {
-        Self { led_alert: true }
+        Self {
+            led_alert: true,
+            actions: LcdActions::default(),
+        }
     }
+}
+
+/// The action of each button and kind of press: a field each, so that an
+/// action a build does not know costs only that field.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct LcdActions {
+    pub left_click: Action,
+    pub left_hold: Action,
+    pub right_click: Action,
+    pub right_hold: Action,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -819,6 +835,42 @@ mod tests {
         let off: Settings = serde_json::from_str(r#"{"lcd": {"led_alert": false}}"#)?;
         assert!(!off.lcd.led_alert);
         assert_eq!(SETTINGS_VERSION, 6, "a new key needs no migration");
+        Ok(())
+    }
+
+    #[test]
+    fn lcd_actions_default_to_none() -> Result<(), serde_json::Error> {
+        let s = Settings::default();
+        assert_eq!(s.lcd.actions, LcdActions::default());
+        for a in [
+            s.lcd.actions.left_click,
+            s.lcd.actions.left_hold,
+            s.lcd.actions.right_click,
+            s.lcd.actions.right_hold,
+        ] {
+            assert_eq!(a, Action::None);
+        }
+        let set: Settings = serde_json::from_str(
+            r#"{"lcd": {"actions": {"left_click": "relay_pulse_true", "right_hold": "mark"}}}"#,
+        )?;
+        assert_eq!(set.lcd.actions.left_click, Action::RelayPulseTrue);
+        assert_eq!(set.lcd.actions.right_hold, Action::Mark);
+        assert_eq!(set.lcd.actions.right_click, Action::None);
+        assert_eq!(SETTINGS_VERSION, 6, "a new key needs no migration");
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_action_falls_back_to_none_and_keeps_the_rest() -> Result<(), serde_json::Error> {
+        // What a newer build may have saved.
+        let file: serde_json::Value = serde_json::from_str(
+            r#"{"lcd": {"led_alert": false,
+                        "actions": {"left_click": "relay_toggle", "right_click": "mark"}}}"#,
+        )?;
+        let s = lenient(&file);
+        assert_eq!(s.lcd.actions.left_click, Action::None);
+        assert_eq!(s.lcd.actions.right_click, Action::Mark);
+        assert!(!s.lcd.led_alert);
         Ok(())
     }
 
