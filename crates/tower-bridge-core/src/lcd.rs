@@ -452,8 +452,9 @@ impl LcdModule {
         result.map(|()| events)
     }
 
-    /// A click is reported when the button is let go within [`HOLD`], a hold
-    /// once, when [`HOLD`] is reached. Taps shorter than a poll go unseen.
+    /// A click is reported when the button is let go and no read saw it down
+    /// for [`HOLD`], a hold once, when a read sees [`HOLD`] reached. Taps
+    /// shorter than a poll go unseen.
     fn press_events(&mut self, pins: u8, now: Duration) -> Vec<InputEvent> {
         let mut events = Vec::new();
         let mut report = |input, event| {
@@ -473,22 +474,24 @@ impl LcdModule {
                     since: now,
                     hold_sent: false,
                 },
-                (Button::Down { since, hold_sent }, down) => {
+                (Button::Down { since, hold_sent }, true) => {
                     let hold = !hold_sent && now.saturating_sub(since) >= HOLD;
                     if hold {
                         report(input, InputKind::Hold);
                     }
-                    if down {
-                        Button::Down {
-                            since,
-                            hold_sent: hold_sent || hold,
-                        }
-                    } else {
-                        if !hold_sent && !hold {
-                            report(input, InputKind::Click);
-                        }
-                        Button::Up
+                    Button::Down {
+                        since,
+                        hold_sent: hold_sent || hold,
                     }
+                }
+                // A hold needs a read that saw the button down for a second:
+                // after a gap between polls (the search for modules) a press
+                // let go is a click, as no read saw it last longer.
+                (Button::Down { hold_sent, .. }, false) => {
+                    if !hold_sent {
+                        report(input, InputKind::Click);
+                    }
+                    Button::Up
                 }
             };
         }
@@ -1126,17 +1129,40 @@ mod tests {
     }
 
     #[test]
-    fn a_press_that_ended_after_a_second_between_polls_is_a_hold() -> Result<(), BusError> {
+    fn a_press_released_after_a_gap_between_polls_is_a_click() -> Result<(), BusError> {
         let (mut bus, sim) = bus_with_lcd(0);
         let clock = MockClock::new();
         let mut module = detected(&mut bus)?;
         poll_after(&mut module, &mut bus, &clock, 0)?;
         press(&sim, false, true);
         poll_after(&mut module, &mut bus, &clock, 0)?;
+        // No poll ran for a second (the search for modules): no read saw the
+        // button down for a second, so a hold is not claimed.
         press(&sim, false, false);
         assert_eq!(
             poll_after(&mut module, &mut bus, &clock, 1200)?,
-            vec![(Input::Right, InputKind::Hold)]
+            vec![(Input::Right, InputKind::Click)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_click_after_a_hold_is_still_reported() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        press(&sim, true, false);
+        poll_after(&mut module, &mut bus, &clock, 0)?;
+        poll_after(&mut module, &mut bus, &clock, 1000)?;
+        press(&sim, false, false);
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        press(&sim, true, false);
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        press(&sim, false, false);
+        assert_eq!(
+            poll_after(&mut module, &mut bus, &clock, 100)?,
+            vec![(Input::Left, InputKind::Click)]
         );
         Ok(())
     }

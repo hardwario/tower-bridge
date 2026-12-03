@@ -474,7 +474,9 @@ A press is seen by one read (contact bounce is far shorter than the poll;
 a garbled read is thrown away by the check of the output pins below). A
 button let go within a second is a click, reported when it is let go; a button
 still down after a second is a hold, reported once at that moment and followed
-by no click. A button already down when the module is found reports nothing
+by no click. Only what the polls saw counts: a button let go after a gap
+between polls (the search for modules) is a click, since no read saw it down
+for a second. A button already down when the module is found reports nothing
 until it has been let go. Each press is logged, stored in the `events` table
 with the action set for it, and published on MQTT (`docs/mqtt.md`). The
 APDS-9960's interrupt reaches the Bridge Module's FT260 through the I²C
