@@ -441,10 +441,10 @@ impl Hub {
             },
         };
         if self.state.relay.read().is_none() {
-            warn!(
+            mqtt::warn_rarely(&format!(
                 "no Relay Module: the button's action {} is skipped",
                 action.as_str()
-            );
+            ));
             return;
         }
         let _ = self.state.acq_tx.send(command);
