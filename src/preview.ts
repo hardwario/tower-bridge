@@ -453,9 +453,11 @@ mockIPC(
       case "get_history":
         return history(a.from as number, a.to as number, a.max_points as number | undefined);
       case "get_marks": {
-        // ?lcd=marks: two marks in the data.
+        // ?lcd=marks: two marks in the shown span and one three days back, before it.
         if (lcdParam !== "marks") return [];
-        return [now - 3_600_000, now - 7_200_000].filter((ts) => ts >= (a.from as number) && ts < (a.to as number));
+        return [now - 3_600_000, now - 7_200_000, now - 3 * 86_400_000].filter(
+          (ts) => ts >= (a.from as number) && ts < (a.to as number),
+        );
       }
       case "get_alert_log":
         return [

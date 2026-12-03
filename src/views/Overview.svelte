@@ -66,17 +66,20 @@
     lastFetch = t;
     const mine = ++loads;
     try {
-      const [h, range, found] = await Promise.all([
-        api.history(t - conf.ms, t + 1, 240),
-        api.dataRange(),
-        // The charts do not depend on the marks.
-        api.marks(t - conf.ms, t + 1).catch(() => []),
-      ]);
+      const [h, range] = await Promise.all([api.history(t - conf.ms, t + 1, 240), api.dataRange()]);
       if (mine !== loads) return;
       history = h;
-      marks = found;
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
+      // The marks of everything the charts can be panned to; they follow the
+      // history, and their failure leaves the charts without marks.
+      const found = range
+        ? await api.marks(range.first, t + 1).catch((e) => {
+            console.error(e);
+            return [];
+          })
+        : [];
+      if (mine === loads) marks = found;
     } catch (e) {
       console.error(e);
     }
