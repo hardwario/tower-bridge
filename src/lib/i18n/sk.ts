@@ -335,7 +335,19 @@ export const sk: Messages = {
     lcd: {
       title: "LCD Module",
       ledAlert: "Signalizovať upozornenia LED",
-      ledAlertHint: "Bliká načerveno, kým je upozornenie aktívne.",
+      ledAlertHint: "Bliká načerveno, kým je upozornenie aktívne a nepotvrdené.",
+      triggers: {
+        left_click: "Ľavé tlačidlo, stlačenie",
+        left_hold: "Ľavé tlačidlo, podržanie",
+        right_click: "Pravé tlačidlo, stlačenie",
+        right_hold: "Pravé tlačidlo, podržanie",
+      },
+      actions: {
+        none: "Nič",
+        relay: "Relé: {action}",
+        acknowledge_alerts: "Potvrdiť upozornenia",
+        mark: "Označiť v dátach",
+      },
     },
     data: "Dáta",
     keepHistory: "Uchovávať históriu",

@@ -150,9 +150,38 @@ export interface RelaySettings {
   pulse_duration_ms: number;
 }
 
+/** What a press of an LCD Module button does. */
+export type LcdAction =
+  | "none"
+  | "relay_true"
+  | "relay_false"
+  | "relay_pulse_true"
+  | "relay_pulse_false"
+  | "acknowledge_alerts"
+  | "mark";
+export const LCD_ACTIONS: LcdAction[] = [
+  "none",
+  "relay_true",
+  "relay_false",
+  "relay_pulse_true",
+  "relay_pulse_false",
+  "acknowledge_alerts",
+  "mark",
+];
+
+/** The action of each button and kind of press. */
+export interface LcdActions {
+  left_click: LcdAction;
+  left_hold: LcdAction;
+  right_click: LcdAction;
+  right_hold: LcdAction;
+}
+export const LCD_TRIGGERS: (keyof LcdActions)[] = ["left_click", "left_hold", "right_click", "right_hold"];
+
 export interface LcdSettings {
-  /** The LED blinks red while an alert is active. */
+  /** The LED blinks red while an alert is active and not acknowledged. */
   led_alert: boolean;
+  actions: LcdActions;
 }
 
 export interface ApiSettings {
@@ -245,7 +274,7 @@ export interface InputEvent {
   channel: number;
   input: "left" | "right";
   event: "click" | "hold";
-  action: "none" | "relay_true" | "relay_false" | "relay_pulse_true" | "relay_pulse_false" | "acknowledge_alerts" | "mark";
+  action: LcdAction;
 }
 
 export interface Series {

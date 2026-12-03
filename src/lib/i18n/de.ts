@@ -330,7 +330,19 @@ export const de: Messages = {
     lcd: {
       title: "LCD Module",
       ledAlert: "Alarme mit der LED anzeigen",
-      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv ist.",
+      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv und nicht bestätigt ist.",
+      triggers: {
+        left_click: "Linke Taste, Klick",
+        left_hold: "Linke Taste, halten",
+        right_click: "Rechte Taste, Klick",
+        right_hold: "Rechte Taste, halten",
+      },
+      actions: {
+        none: "Nichts",
+        relay: "Relais: {action}",
+        acknowledge_alerts: "Alarme bestätigen",
+        mark: "Daten markieren",
+      },
     },
     data: "Daten",
     keepHistory: "Verlauf aufbewahren",

@@ -336,7 +336,19 @@ export const pl: Messages = {
     lcd: {
       title: "LCD Module",
       ledAlert: "Sygnalizuj alarmy diodą LED",
-      ledAlertHint: "Miga na czerwono, dopóki alarm jest aktywny.",
+      ledAlertHint: "Miga na czerwono, dopóki alarm jest aktywny i niepotwierdzony.",
+      triggers: {
+        left_click: "Lewy przycisk, kliknięcie",
+        left_hold: "Lewy przycisk, przytrzymanie",
+        right_click: "Prawy przycisk, kliknięcie",
+        right_hold: "Prawy przycisk, przytrzymanie",
+      },
+      actions: {
+        none: "Nic",
+        relay: "Przekaźnik: {action}",
+        acknowledge_alerts: "Potwierdź alarmy",
+        mark: "Oznacz w danych",
+      },
     },
     data: "Dane",
     keepHistory: "Przechowuj historię przez",

@@ -15,17 +15,38 @@
   import {
     DATE_FORMATS,
     DECIMAL_SEPARATORS,
+    LCD_ACTIONS,
+    LCD_TRIGGERS,
     METRICS,
     TIME_FORMATS,
     type ChannelMode,
     type ClimateR1,
     type DateFormat,
     type DecimalSeparator,
+    type LcdAction,
     type Metric,
     type SensorSource,
     type TemperatureUnit,
     type TimeFormat,
   } from "../lib/types";
+
+  /** A relay action reads "Relay: Pulse TRUE", from the Relay card's own labels. */
+  function actionLabel(a: LcdAction): string {
+    const relay = t().relay;
+    const labels: Partial<Record<LcdAction, string>> = {
+      relay_true: relay.activateTrue,
+      relay_false: relay.activateFalse,
+      relay_pulse_true: relay.pulseTrue,
+      relay_pulse_false: relay.pulseFalse,
+    };
+    const relayLabel = labels[a];
+    if (relayLabel) return fill(st.lcd.actions.relay, { action: relayLabel });
+    return a === "acknowledge_alerts"
+      ? st.lcd.actions.acknowledge_alerts
+      : a === "mark"
+        ? st.lcd.actions.mark
+        : st.lcd.actions.none;
+  }
 
   const RETENTION = [7, 30, 90, 180, 365, 730, 1825];
   let loginError = $state<string | null>(null);
@@ -159,7 +180,7 @@
           id: "",
           primary: true,
         }));
-    const rows = mqttTopics(prefix, sources, live.relay, live.gps);
+    const rows = mqttTopics(prefix, sources, live.relay, live.gps, live.lcd);
     const width = Math.max(...rows.map(([topic]) => topic.length)) + 3;
     return rows.map(([topic, unit]) => topic.padEnd(width) + unit).join("\n");
   }
@@ -492,6 +513,22 @@
           onchange={(v) => live.save((x) => (x.lcd.led_alert = v))}
         />
       </Field>
+      {#each LCD_TRIGGERS as trigger (trigger)}
+        <Field label={st.lcd.triggers[trigger]}>
+          <select
+            class="select"
+            value={s.lcd.actions[trigger]}
+            onchange={(e) => {
+              const v = e.currentTarget.value as LcdAction;
+              live.save((x) => (x.lcd.actions[trigger] = v));
+            }}
+          >
+            {#each LCD_ACTIONS as a (a)}
+              <option value={a}>{actionLabel(a)}</option>
+            {/each}
+          </select>
+        </Field>
+      {/each}
     </Section>
 
     <Section title={st.data}>

@@ -1,4 +1,4 @@
-import type { GpsInfo, Metric, RelayInfo, SensorSource } from "./types";
+import type { GpsInfo, LcdInfo, Metric, RelayInfo, SensorSource } from "./types";
 
 /** Like the app's broker does: no wildcards or spaces, no empty levels; `tower` when nothing is left. */
 export function sanitizePrefix(prefix: string): string {
@@ -24,13 +24,15 @@ const ORDER: (Metric | "altitude")[] = ["temperature", "humidity", "illuminance"
  * The topics published now, with their units: each measured value on its
  * channel (altitude where there is pressure), then once more one level down
  * per sensor (`tower/humidity/0/sht20-40`, so a Humidity Tag next to a
- * Climate Module has its own), the relay and the app's status.
+ * Climate Module has its own), the relay, the LCD Module's buttons and the
+ * app's status.
  */
 export function mqttTopics(
   prefix: string,
   sources: SensorSource[],
   relay: RelayInfo | null,
   gps: GpsInfo | null = null,
+  lcd: LcdInfo | null = null,
 ): [string, string][] {
   const p = sanitizePrefix(prefix);
   const rows: [string, string][] = [];
@@ -52,6 +54,9 @@ export function mqttTopics(
   if (gps) {
     const g = `${p}/gps/${gps.channel}`;
     rows.push([`${g}/latitude`, "°"], [`${g}/longitude`, "°"], [`${g}/altitude`, "m"], [`${g}/satellites`, ""]);
+  }
+  if (lcd) {
+    for (const side of ["left", "right"]) rows.push([`${p}/button/${lcd.channel}/${side}`, "click | hold"]);
   }
   if (rows.length) rows.push([`${p}/status`, "online | offline"]);
   return rows;

@@ -163,6 +163,15 @@ CASES.push([
     ["click", "section:has(h2:text-is('LCD Module')) [role=switch]"],
   ],
 ]);
+// The action of each button press.
+CASES.push([
+  "lang=en&lcd=1",
+  [
+    ["tab", "settings"],
+    ["click", "section:has(h2:text-is('LCD Module')) :text-is('Left button, click')"],
+    ["click", "section:has(h2:text-is('LCD Module')) :text-is('Right button, hold')"],
+  ],
+]);
 CASES.push(["lang=de&lcd=1&theme=dark", [["tab", "settings"]]]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
