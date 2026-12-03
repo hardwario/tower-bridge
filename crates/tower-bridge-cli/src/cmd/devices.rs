@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use tower_bridge_core::lcd::{LcdInfo, LedChange, LedColor};
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
@@ -10,7 +11,7 @@ use tower_bridge_core::relay::RelayInfo;
 use super::status::{gps_summary, relay_text, session};
 use super::{Out, line};
 use crate::access::{Access, Ctx, device_failure};
-use crate::cli::{NfcAction, RelayAction, RelayState};
+use crate::cli::{LcdAction, NfcAction, RelayAction, RelayState};
 use crate::{exit, output};
 
 fn print_relay(out: Out, r: &RelayInfo) -> Result<()> {
@@ -137,24 +138,45 @@ pub fn gps(ctx: &Ctx, out: Out) -> Result<()> {
     Ok(())
 }
 
-pub fn lcd(ctx: &Ctx, out: Out) -> Result<()> {
-    let (access, snap) = session(ctx)?;
-    access.close();
-    if let Some(f) = device_failure(&snap.device) {
-        return Err(f);
-    }
-    let Some(l) = snap.lcd else {
-        return Err(crate::failure(
-            exit::NOT_FOUND,
-            "no TOWER LCD Module is connected",
-            None,
-        ));
-    };
+fn print_lcd(out: Out, l: &LcdInfo) -> Result<()> {
     if out.json {
-        return output::json(&l);
+        return output::json(l);
     }
-    println!("TOWER LCD Module {}", output::lcd_summary(&l));
+    println!("TOWER LCD Module {}", output::lcd_summary(l));
     Ok(())
+}
+
+pub fn lcd(ctx: &Ctx, out: Out, action: Option<LcdAction>) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    let result = (|| {
+        if let Some(f) = device_failure(&snap.device) {
+            return Err(f);
+        }
+        let Some(l) = snap.lcd else {
+            return Err(crate::failure(
+                exit::NOT_FOUND,
+                "no TOWER LCD Module is connected",
+                None,
+            ));
+        };
+        let Some(LcdAction::Led { led_color, blink }) = action else {
+            return print_lcd(out, &l);
+        };
+        let info = access.set_led(LedChange {
+            color: Some(led_color.color()),
+            blink: Some(blink),
+        })?;
+        print_lcd(out, &info)?;
+        // The service here switches the LED off when it ends: it must run
+        // for the LED to shine. A running instance keeps it lit.
+        if matches!(access, Access::Local(_)) && info.led.color != LedColor::Off {
+            eprintln!("hint: the LED goes dark when this command ends; Ctrl+C ends it");
+            let _ = crate::stop::receiver().recv();
+        }
+        Ok(())
+    })();
+    access.close();
+    result
 }
 
 fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {

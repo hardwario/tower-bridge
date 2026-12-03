@@ -169,6 +169,69 @@ fn lcd_shows_the_simulated_module() {
     );
 }
 
+/// The service runs in the command itself, so the LED shines until the
+/// command is stopped, as Ctrl+C does.
+#[cfg(unix)]
+#[test]
+fn lcd_led_sets_the_colour_on_the_simulated_bridge() {
+    use std::io::{BufRead, BufReader, Read};
+
+    let d = data();
+    let bin = assert_cmd::cargo::cargo_bin("tower-bridge-cli");
+    let mut child = Process::new(&bin)
+        .env_remove("TOWER_BRIDGE_DATA_DIR")
+        .env("NO_COLOR", "1")
+        .arg("--data-dir")
+        .arg(d.path())
+        .args(["--simulate", "--json", "lcd", "led", "magenta", "--blink"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("{e}"));
+    let Some(stdout) = child.stdout.take() else {
+        panic!("no stdout");
+    };
+    let mut first = String::new();
+    BufReader::new(stdout)
+        .read_line(&mut first)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let v: serde_json::Value =
+        serde_json::from_str(&first).unwrap_or_else(|e| panic!("{first}: {e}"));
+    assert_eq!(
+        v["led"],
+        serde_json::json!({ "color": "magenta", "blink": true })
+    );
+    // It is still running, with the LED lit.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        child.try_wait().unwrap_or(None).is_none(),
+        "it ended at once"
+    );
+    let killed = Process::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(killed.success());
+    let status = child.wait().unwrap_or_else(|e| panic!("{e}"));
+    assert!(status.success(), "Ctrl+C ends it normally: {status}");
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    assert!(err.contains("hint:"), "it says the LED goes dark: {err}");
+}
+
+#[test]
+fn lcd_led_rejects_an_unknown_colour() {
+    let d = data();
+    cli(&d)
+        .args(["--simulate", "lcd", "led", "pink"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("magenta"));
+    cli(&d).args(["--simulate", "lcd", "led"]).assert().code(2);
+}
+
 #[test]
 fn watch_prints_ndjson() {
     let d = data();

@@ -16,7 +16,7 @@ use serde::Serialize;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedChange};
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -285,6 +285,13 @@ impl Access {
         match self {
             Access::Local(s) => s.set_relay(state).map_err(acq),
             Access::Remote(r) => r.set_relay(state),
+        }
+    }
+
+    pub fn set_led(&self, change: LedChange) -> Result<LcdInfo> {
+        match self {
+            Access::Local(s) => s.set_led(change).map_err(acq),
+            Access::Remote(r) => r.set_led(change),
         }
     }
 
