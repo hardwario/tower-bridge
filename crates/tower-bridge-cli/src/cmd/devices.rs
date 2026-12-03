@@ -1,4 +1,4 @@
-//! `relay`, `gps` and `nfc`.
+//! `relay`, `gps`, `lcd` and `nfc`.
 
 use std::time::Duration;
 
@@ -134,6 +134,26 @@ pub fn gps(ctx: &Ctx, out: Out) -> Result<()> {
     if let Some(t) = g.time {
         line(out, "  Satellite time", &output::time(t));
     }
+    Ok(())
+}
+
+pub fn lcd(ctx: &Ctx, out: Out) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    access.close();
+    if let Some(f) = device_failure(&snap.device) {
+        return Err(f);
+    }
+    let Some(l) = snap.lcd else {
+        return Err(crate::failure(
+            exit::NOT_FOUND,
+            "no TOWER LCD Module is connected",
+            None,
+        ));
+    };
+    if out.json {
+        return output::json(&l);
+    }
+    println!("TOWER LCD Module {}", output::lcd_summary(&l));
     Ok(())
 }
 

@@ -152,6 +152,17 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             ),
         );
     }
+    if let Some(l) = &snap.lcd {
+        line(
+            out,
+            "TOWER LCD Module",
+            &format!(
+                "LED {}  {}",
+                output::lcd_led(l.led),
+                s.dim(&format!("I²C channel {}, 0x{:02X}", l.channel, l.address))
+            ),
+        );
+    }
     if let Some(g) = &snap.gps {
         line(out, "GPS", &gps_summary(g));
     }

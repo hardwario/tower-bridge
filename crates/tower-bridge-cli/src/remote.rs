@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::api::request;
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -39,6 +40,8 @@ pub struct Status {
     pub relay: Option<RelayInfo>,
     #[serde(default)]
     pub nfc: Option<NfcInfo>,
+    #[serde(default)]
+    pub lcd: Option<LcdInfo>,
     #[serde(default)]
     pub mqtt: Option<MqttState>,
     pub sample_interval_ms: u64,

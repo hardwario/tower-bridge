@@ -31,6 +31,16 @@ fn source(metric: Metric, channel: u8, module: ModuleKind) -> SensorSource {
 fn snapshot() -> Snapshot {
     let now = tower_bridge_core::acquisition::unix_ms();
     Snapshot {
+        lcd: Some(tower_bridge_core::lcd::LcdInfo {
+            channel: 0,
+            address: 0x3C,
+            led: tower_bridge_core::lcd::LedState {
+                color: tower_bridge_core::lcd::LedColor::Green,
+                blink: false,
+            },
+            alert_signal: false,
+            gestures: false,
+        }),
         device: DeviceState::Ready {
             device: DeviceInfo {
                 backend: Backend::Hid,
@@ -127,6 +137,7 @@ fn shows_values_devices_and_keys() {
             "41.2 %",
             "19.9 °C",
             "● TRUE",
+            "● green",
             "hardwario.com",
             "MQTT ● broker:1883",
             "bridge connected over USB",

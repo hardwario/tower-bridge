@@ -419,10 +419,12 @@ fn draw_chart(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
-    let [relay, gps, nfc] = Layout::horizontal([
+    let [relay, lcd, gps, nfc] = Layout::horizontal([
         Constraint::Fill(1),
         Constraint::Fill(1),
         Constraint::Fill(1),
+        // The URL on the tag wants room.
+        Constraint::Fill(2),
     ])
     .areas(area);
     let snap = app.snap.as_ref();
@@ -454,6 +456,39 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
         None => vec![Line::styled("Not connected", dim())],
     };
     frame.render_widget(Paragraph::new(relay_lines).block(block("Relay")), relay);
+    let lcd_lines = match snap.and_then(|s| s.lcd) {
+        Some(l) => {
+            use tower_bridge_core::lcd::LedColor;
+            let color = match l.led.color {
+                LedColor::Off => Color::DarkGray,
+                LedColor::Red => Color::Red,
+                LedColor::Green => Color::Green,
+                LedColor::Blue => Color::Blue,
+                LedColor::Yellow => Color::Yellow,
+                LedColor::Cyan => Color::Cyan,
+                LedColor::Magenta => Color::Magenta,
+                LedColor::White => Color::White,
+            };
+            vec![
+                Line::from(vec![
+                    TextSpan::styled("● ", Style::new().fg(color)),
+                    TextSpan::styled(
+                        l.led.color.as_str(),
+                        Style::new().add_modifier(Modifier::BOLD),
+                    ),
+                ]),
+                if l.alert_signal {
+                    Line::styled("alert signal", Style::new().fg(Color::Red))
+                } else if l.led.blink && l.led.color != LedColor::Off {
+                    Line::styled("blinking", dim())
+                } else {
+                    Line::styled("buttons and LED", dim())
+                },
+            ]
+        }
+        None => vec![Line::styled("Not connected", dim())],
+    };
+    frame.render_widget(Paragraph::new(lcd_lines).block(block("LCD")), lcd);
     let gps_lines = match snap.and_then(|s| s.gps.as_ref()) {
         Some(g) => match (g.fix, g.latitude, g.longitude) {
             (true, Some(lat), Some(lon)) => vec![
