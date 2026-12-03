@@ -469,7 +469,14 @@ leaves the expander as it was, so the LED keeps shining until the next start
 sets the module up.
 
 The expander's interrupt output is not connected to the Bridge Module, so the
-buttons are polled: the input register is read about ten times a second. The
+buttons are polled: the input register is read about ten times a second.
+A press is seen by one read (contact bounce is far shorter than the poll;
+a garbled read is thrown away by the check of the output pins below). A
+button let go within a second is a click, reported when it is let go; a button
+still down after a second is a hold, reported once at that moment and followed
+by no click. A button already down when the module is found reports nothing
+until it has been let go. Each press is logged, stored in the `events` table
+with the action set for it, and published on MQTT (`docs/mqtt.md`). The
 APDS-9960's interrupt reaches the Bridge Module's FT260 through the I²C
 switch (DIO8), and the buttons also pull the module's BOOT line (DIO11 on the
 Bridge Module); neither is used.
