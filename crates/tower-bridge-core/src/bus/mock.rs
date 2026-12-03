@@ -699,6 +699,8 @@ pub struct SimApds {
     pub id: u8,
     /// Clear, red, green and blue counts of the ambient light channels.
     pub rgbc: [u16; 4],
+    /// Whether an integration has completed (STATUS AVALID, given PON and AEN).
+    pub avalid: bool,
     /// Register writes received, as address and bytes.
     pub writes: Vec<(u8, Vec<u8>)>,
     regs: [u8; 128],
@@ -710,6 +712,7 @@ impl Default for SimApds {
         let mut s = Self {
             id: 0xAB,
             rgbc: [0; 4],
+            avalid: true,
             writes: Vec::new(),
             regs: [0; 128],
             pointer: 0x80,
@@ -747,7 +750,7 @@ impl SimApds {
         let on = self.regs[0] & 0b11 == 0b11;
         match reg {
             Self::ID => self.id,
-            Self::STATUS => u8::from(on),
+            Self::STATUS => u8::from(on && self.avalid),
             r if Self::DATA.contains(&r) => {
                 let i = usize::from(r - 0x94);
                 let [lo, hi] = self.rgbc[i / 2].to_le_bytes();

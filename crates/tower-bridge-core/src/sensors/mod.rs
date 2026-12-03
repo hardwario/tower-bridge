@@ -4,6 +4,7 @@
 //! so that [`crate::climate`] can run all conversions concurrently, plus pure
 //! decode functions that are unit tested against datasheet vectors.
 
+pub mod apds9960;
 pub mod crc;
 pub mod identify;
 pub mod lp8;
