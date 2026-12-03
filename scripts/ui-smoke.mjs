@@ -133,6 +133,14 @@ CASES.push([
 ]);
 CASES.push(["lang=cs&co2=1&gps=nofix&theme=dark", [["tab", "data"]]]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
+// An LCD Module: on the Bridge Module card and in the sidebar (a hover fails when its element is missing).
+CASES.push([
+  "lang=en&lcd=1",
+  [
+    ["hover", ".card.device .module-list span:has-text('TOWER LCD Module')"],
+    ["hover", "aside :text-is('LCD Module')"],
+  ],
+]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.

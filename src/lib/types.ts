@@ -71,7 +71,8 @@ export type ModuleKind =
   | "lux_meter_tag"
   | "barometer_tag"
   | "co2_module"
-  | "voc_lp_tag";
+  | "voc_lp_tag"
+  | "lcd_module";
 
 /** The sensor behind one value: I²C channel, module, part and address. */
 export interface SensorSource {
@@ -278,6 +279,27 @@ export interface RelayInfo {
   pulse_until: number | null;
 }
 
+export type LedColor = "off" | "red" | "green" | "blue" | "yellow" | "cyan" | "magenta" | "white";
+export const LED_COLORS: LedColor[] = ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"];
+
+/** The LCD Module's LED as the user set it. */
+export interface LedState {
+  color: LedColor;
+  blink: boolean;
+}
+
+/** Detected TOWER LCD Module (buttons, RGB LED and light sensor; its display is not reachable). */
+export interface LcdInfo {
+  channel: number;
+  address: number;
+  /** What the user set; with `alert_signal` the LED blinks red instead. */
+  led: LedState;
+  /** An active alert is not acknowledged, so the LED blinks red. */
+  alert_signal: boolean;
+  /** Gestures and proximity are read. */
+  gestures: boolean;
+}
+
 /** What the GPS Module knows. */
 export interface GpsInfo {
   channel: number;
@@ -323,6 +345,7 @@ export interface Snapshot {
   relay: RelayInfo | null;
   nfc: NfcInfo | null;
   gps: GpsInfo | null;
+  lcd: LcdInfo | null;
   /** The latest reading of each I²C channel and of each further sensor, in channel order. */
   latest: Reading[];
   settings: Settings;

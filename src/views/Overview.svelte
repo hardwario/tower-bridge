@@ -140,7 +140,7 @@
         )
       : [],
   );
-  const modules = $derived(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps));
+  const modules = $derived(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps, live.lcd));
   /** Measurement intervals offered in the header, in milliseconds (other values set through the API also show). */
   const INTERVALS = [5_000, 10_000, 20_000, 60_000, 180_000];
 
