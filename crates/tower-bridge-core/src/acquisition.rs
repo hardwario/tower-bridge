@@ -31,7 +31,7 @@ const FAILED_CYCLES_REDETECT: u32 = 3;
 const FAILED_CYCLES_REOPEN: u32 = 5;
 /// How often to look for sensors and a Relay Module that were not found
 /// (a tag may be plugged in while the app runs).
-const PROBE_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const PROBE_INTERVAL: Duration = Duration::from_secs(60);
 /// Switch channels searched for a Relay Module.
 const RELAY_CHANNELS: [u8; 2] = [0, 1];
 /// An LCD Module is polled in the idle time of a measurement only when this

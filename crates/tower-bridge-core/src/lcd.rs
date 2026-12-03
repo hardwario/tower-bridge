@@ -16,6 +16,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 
+use crate::acquisition::PROBE_INTERVAL;
 use crate::bus::{BusError, Clock, I2cBus};
 use crate::climate::select_channel;
 
@@ -47,6 +48,33 @@ const BLINK_HALF: Duration = Duration::from_millis(500);
 const HOLD: Duration = Duration::from_secs(1);
 /// The buttons' pins, left and right.
 const BUTTON_PINS: [(Input, u8); 2] = [(Input::Left, 0x08), (Input::Right, 0x02)];
+/// APDS-9960 ENABLE bits of the proximity, wait and gesture engines. PON and
+/// AEN belong to the light driver.
+const ENABLE_PEN: u8 = 0x04;
+const ENABLE_WEN: u8 = 0x08;
+const ENABLE_GEN: u8 = 0x40;
+const GESTURE_ENGINES: u8 = ENABLE_PEN | ENABLE_WEN | ENABLE_GEN;
+/// What the gesture engine is configured with: WTIME about 50 ms, CONFIG1,
+/// PPULSE, CONFIG2, CONFIG3, the entry and exit thresholds, GCONF1, GCONF2
+/// (2x gain, 100 mA, 30.8 ms wait; 4x saturates on the LCD Module), the four
+/// offsets, GPULSE and GCONF3. The engines are switched on after them.
+const GESTURE_CONFIG: [(u8, u8); 15] = [
+    (0x83, 0xEE),
+    (0x8D, 0x60),
+    (0x8E, 0x87),
+    (0x90, 0x01),
+    (0x9F, 0x00),
+    (0xA0, 40),
+    (0xA1, 30),
+    (0xA2, 0x40),
+    (0xA3, 0x26),
+    (0xA4, 0),
+    (0xA5, 0),
+    (0xA7, 0),
+    (0xA9, 0),
+    (0xA6, 0xC9),
+    (0xAA, 0x00),
+];
 /// Polls in a row that fail before the module counts as gone.
 const LOST_AFTER: u8 = 3;
 /// Disagreeing reads of the output pins in a row that mean a reset expander.
@@ -274,6 +302,10 @@ pub struct LcdModule {
     disagreeing_reads: u8,
     /// Left, right.
     buttons: [Button; 2],
+    /// When ENABLE is to be read next, to see whether the gesture engine
+    /// still runs; unset until the first poll after a change, which has the
+    /// clock.
+    gestures_checked: Option<Duration>,
 }
 
 impl LcdModule {
@@ -311,6 +343,7 @@ impl LcdModule {
                 failed_polls: 0,
                 disagreeing_reads: 0,
                 buttons: [Button::Unknown; 2],
+                gestures_checked: None,
             };
             if absent_on_nack(module.init(bus))?.is_none() {
                 continue;
@@ -371,7 +404,81 @@ impl LcdModule {
     fn init(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
         self.out = self.wanted_output();
         bus.write(EXPANDER, &[REG_OUTPUT, self.out])?;
-        bus.write(EXPANDER, &[REG_CONFIG, CONFIG])
+        bus.write(EXPANDER, &[REG_CONFIG, CONFIG])?;
+        if self.wanted.gestures {
+            self.write_gestures(bus)?;
+        }
+        Ok(())
+    }
+
+    /// ENABLE as it is, for a change of the bits one driver owns.
+    fn read_enable(bus: &mut dyn I2cBus) -> Result<u8, BusError> {
+        let mut enable = [0u8];
+        bus.write_read(APDS, &[crate::sensors::apds9960::REG_ENABLE], &mut enable)?;
+        Ok(enable[0])
+    }
+
+    /// Configure the gesture engine and switch it on, the channel selected.
+    fn write_gestures(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        for (reg, value) in GESTURE_CONFIG {
+            bus.write(APDS, &[reg, value])?;
+        }
+        let enable = Self::read_enable(bus)?;
+        bus.write(
+            APDS,
+            &[
+                crate::sensors::apds9960::REG_ENABLE,
+                enable | GESTURE_ENGINES,
+            ],
+        )
+    }
+
+    /// Read the gestures and the proximity, or stop reading them. The wish
+    /// is kept when the write fails; the check of ENABLE writes it again.
+    pub fn set_gestures(&mut self, bus: &mut dyn I2cBus, on: bool) -> Result<(), BusError> {
+        self.wanted.gestures = on;
+        self.gestures_checked = None;
+        select_channel(bus, self.channel)?;
+        if on {
+            return self.write_gestures(bus);
+        }
+        let enable = Self::read_enable(bus)?;
+        bus.write(
+            APDS,
+            &[
+                crate::sensors::apds9960::REG_ENABLE,
+                enable & !GESTURE_ENGINES,
+            ],
+        )
+    }
+
+    /// Once in [`PROBE_INTERVAL`]: when the gesture engine is wanted but its
+    /// bit is gone, the sensor lost power, and the configuration is written
+    /// again. A refusal waits for the next check.
+    fn keep_gestures(&mut self, bus: &mut dyn I2cBus, now: Duration) -> Result<(), BusError> {
+        if !self.wanted.gestures {
+            return Ok(());
+        }
+        let due = *self.gestures_checked.get_or_insert(now + PROBE_INTERVAL);
+        if now < due {
+            return Ok(());
+        }
+        self.gestures_checked = Some(now + PROBE_INTERVAL);
+        let result = Self::read_enable(bus).and_then(|enable| {
+            if enable & ENABLE_GEN == 0 {
+                warn!(
+                    "LCD Module on channel {}: the gesture engine was off, setting it up again",
+                    self.channel
+                );
+                self.write_gestures(bus)
+            } else {
+                Ok(())
+            }
+        });
+        match result {
+            Err(e) if e.is_fatal() => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// Write the output register when it is not what it should be. `out`
@@ -446,7 +553,8 @@ impl LcdModule {
                 events = self.press_events(pins, now);
             }
             self.blink(now);
-            self.show(bus)
+            self.show(bus)?;
+            self.keep_gestures(bus, now)
         });
         self.next_poll = clock.now() + POLL;
         result.map(|()| events)
@@ -1226,6 +1334,137 @@ mod tests {
             poll_after(&mut module, &mut bus, &clock, 100)?,
             vec![(Input::Left, InputKind::Click)]
         );
+        Ok(())
+    }
+
+    fn apds_writes(sim: &LcdSim) -> Vec<(u8, Vec<u8>)> {
+        match sim.apds.lock() {
+            Ok(apds) => apds.writes.clone(),
+            Err(_) => panic!("APDS poisoned"),
+        }
+    }
+
+    fn apds_register(sim: &LcdSim, reg: u8) -> u8 {
+        match sim.apds.lock() {
+            Ok(apds) => apds.register(reg),
+            Err(_) => panic!("APDS poisoned"),
+        }
+    }
+
+    fn set_apds_register(bus: &mut MockBus, reg: u8, value: u8) -> Result<(), BusError> {
+        select_channel(bus, 0)?;
+        bus.write(APDS, &[reg, value])
+    }
+
+    #[test]
+    fn gestures_on_writes_the_configuration() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        assert!(apds_writes(&sim).is_empty(), "off until asked");
+        module.set_gestures(&mut bus, true)?;
+        assert!(module.info().gestures);
+        let one = |reg: u8, value: u8| (reg, vec![value]);
+        assert_eq!(
+            apds_writes(&sim),
+            vec![
+                one(0x83, 0xEE),
+                one(0x8D, 0x60),
+                one(0x8E, 0x87),
+                one(0x90, 0x01),
+                one(0x9F, 0x00),
+                one(0xA0, 40),
+                one(0xA1, 30),
+                one(0xA2, 0x40),
+                one(0xA3, 0x26),
+                one(0xA4, 0),
+                one(0xA5, 0),
+                one(0xA7, 0),
+                one(0xA9, 0),
+                one(0xA6, 0xC9),
+                one(0xAA, 0x00),
+                // Last, so that nothing runs on half a configuration.
+                one(0x80, 0x4C),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn gestures_off_clears_only_pen_gen_and_wen() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        set_apds_register(&mut bus, 0x80, 0x03)?;
+        module.set_gestures(&mut bus, true)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x4F);
+        let before = apds_writes(&sim).len();
+        module.set_gestures(&mut bus, false)?;
+        assert!(!module.info().gestures);
+        assert_eq!(apds_register(&sim, 0x80), 0x03);
+        assert_eq!(
+            apds_writes(&sim)[before..],
+            [(0x80, vec![0x03])],
+            "nothing else is written"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_light_bits_are_left_alone() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        // The light driver's PON, AEN and 4x gain; the proximity gain and
+        // LED current set by someone else.
+        set_apds_register(&mut bus, 0x80, 0x03)?;
+        set_apds_register(&mut bus, 0x8F, 0b1100_1001)?;
+        let before = apds_writes(&sim).len();
+        module.set_gestures(&mut bus, true)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x4F);
+        assert_eq!(apds_register(&sim, 0x8F), 0b1100_1001);
+        assert!(
+            apds_writes(&sim)[before..]
+                .iter()
+                .all(|(reg, _)| !matches!(reg, 0x81 | 0x8F)),
+            "ATIME and CONTROL are not written"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_module_detected_with_gestures_wanted_switches_them_on() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let wanted = LcdWanted {
+            gestures: true,
+            ..LcdWanted::default()
+        };
+        assert!(LcdModule::detect(&mut bus, &[0], &wanted)?.is_some());
+        assert_eq!(apds_register(&sim, 0x80) & 0x4C, 0x4C);
+        Ok(())
+    }
+
+    #[test]
+    fn a_lost_gesture_config_is_written_again() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_gestures(&mut bus, true)?;
+        module.poll(&mut bus, &clock)?;
+
+        // A minute with the config in place: ENABLE is read, nothing written.
+        let writes = apds_writes(&sim).len();
+        clock.sleep(crate::acquisition::PROBE_INTERVAL);
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(apds_writes(&sim).len(), writes);
+
+        // The sensor loses power; the next check writes the config again.
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.power_cycle();
+        }
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(apds_register(&sim, 0x80) & 0x4C, 0, "not before its time");
+        clock.sleep(crate::acquisition::PROBE_INTERVAL);
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(apds_register(&sim, 0x80) & 0x4C, 0x4C);
+        assert_eq!(apds_register(&sim, 0xA0), 40);
         Ok(())
     }
 
