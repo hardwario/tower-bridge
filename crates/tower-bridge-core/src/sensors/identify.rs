@@ -81,13 +81,25 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
             add(address, part);
         }
     }
-    // The expanders of the Relay, CO2 and GPS Modules; reading the
+    // The LCD Module's APDS-9960 sits at an address the expander scan below
+    // covers, so it is told apart by its ID first; the module's expander then
+    // gets its name from it.
+    let lcd = id8(bus, crate::lcd::APDS, 0x92)?.is_some_and(crate::lcd::is_apds_id);
+    if lcd {
+        add(crate::lcd::APDS, "APDS-9960 (LCD Module)");
+    }
+    // The expanders of the Relay, CO2, GPS and LCD Modules; reading the
     // direction register leaves the outputs alone.
     for address in (0x20..=0x27).chain(0x38..=0x3F) {
+        if lcd && address == crate::lcd::APDS {
+            continue;
+        }
         if id8(bus, address, 0x03)?.is_some() {
             add(
                 address,
-                if address >= 0x38 {
+                if lcd && address == crate::lcd::EXPANDER {
+                    "TCA9534A (LCD Module)"
+                } else if address >= 0x38 {
                     "TCA9534A"
                 } else {
                     "TCA9534"
@@ -112,4 +124,49 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
     }
     found.sort_by_key(|f| f.address);
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::mock::{MockBus, SimTca9534a, attach_lcd_module};
+
+    fn parts(bus: &mut MockBus) -> Result<Vec<(u8, &'static str)>, BusError> {
+        bus.write(0x70, &[0x01])?;
+        Ok(scan(bus)?
+            .into_iter()
+            .map(|f| (f.address, f.part))
+            .collect())
+    }
+
+    #[test]
+    fn scan_names_the_apds9960_at_0x39_not_a_tca9534a() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        attach_lcd_module(&mut bus, 0);
+        let found = parts(&mut bus)?;
+        assert!(
+            found.contains(&(0x39, "APDS-9960 (LCD Module)")),
+            "{found:?}"
+        );
+        assert!(!found.iter().any(|&(a, p)| a == 0x39 && p == "TCA9534A"));
+        Ok(())
+    }
+
+    #[test]
+    fn scan_names_the_lcd_module_expander() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        attach_lcd_module(&mut bus, 0);
+        let found = parts(&mut bus)?;
+        assert!(
+            found.contains(&(0x3C, "TCA9534A (LCD Module)")),
+            "{found:?}"
+        );
+
+        // The same address without the APDS is an ordinary expander.
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x3C, Box::new(SimTca9534a::new()));
+        let found = parts(&mut bus)?;
+        assert_eq!(found, vec![(0x3C, "TCA9534A")]);
+        Ok(())
+    }
 }
