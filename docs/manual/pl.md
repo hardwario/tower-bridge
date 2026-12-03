@@ -96,11 +96,15 @@ Panel **Przyciski i LED** pojawia się, gdy jest podłączony TOWER LCD Module. 
 - Kliknięcie koloru ustawia go. **Miganie** sprawia, że dioda błyska raz na sekundę.
 - Dopóki alarm jest aktywny, dioda miga na czerwono bez względu na ustawienie, a po jego zakończeniu lub potwierdzeniu wraca do Twojego wyboru (zobacz [LCD Module](#lcd-settings) w ustawieniach). Panel o tym informuje.
 - Dioda gaśnie, gdy TOWER Bridge się kończy.
-- Wyświetlacza i jego podświetlenia nie da się użyć: wyświetlacz wymaga Core Module, którego Bridge Module nie zastąpi. Czujnika światła modułu aplikacja jeszcze nie wykorzystuje.
+- Wyświetlacza i jego podświetlenia nie da się użyć: wyświetlacz wymaga Core Module, którego Bridge Module nie zastąpi.
 
 To samo działa z wiersza poleceń (`tower-bridge-cli lcd led red --blink`), a po włączeniu **Zezwalaj na zmiany** także przez REST API i MCP.
 
 Dwa przyciski modułu aplikacja odczytuje około dziesięć razy na sekundę. Naciśnięcie puszczone w ciągu sekundy to **kliknięcie**; przycisk trzymany całą sekundę to **przytrzymanie**, zgłaszane raz, gdy sekunda minie. Co każde z nich robi, ustawisz w [LCD Module](#lcd-settings) w ustawieniach. Bardzo krótkie stuknięcia (poniżej około jednej dziesiątej sekundy) mogą zostać pominięte, podobnie jak naciśnięcia podczas wyszukiwania modułów, które trwa około sekundy i odbywa się raz na minutę.
+
+Czujnik światła modułu mierzy światło w pomieszczeniu jako osobny czujnik (`apds9960-39`): jego linia pojawia się na wykresie natężenia światła obok linii Climate Module, a na kanale bez innego czujnika światła jest światłem tego kanału. Na razie wartości są tylko przybliżone: przeliczenie na luksy nie zostało jeszcze sprawdzone z czujnikiem wzorcowym.
+
+**Gesty i zbliżenie** są wyłączone, dopóki w ustawieniach w [LCD Module](#lcd-settings) nie włączysz **Odczytuj gesty i zbliżenie**. Wtedy machnięcie ręką nad czujnikiem w górę, w dół, w lewo lub w prawo jest gestem, a ręka trzymana nad czujnikiem całą sekundę to **zbliżenie** (a po cofnięciu ręki **oddalenie**). Każde z nich może robić to, co ustawisz, tak jak naciśnięcie przycisku. Odczyt czujnika bardziej obciąża Bridge Module i nieco wydłuża pomiary, a dopóki ręka jest nad czujnikiem, światło nie ma wartości. Bardzo szybkie machnięcie może zostać pominięte.
 
 ### CO₂ i VOC {#air}
 
@@ -174,6 +178,8 @@ Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP 
 **Sygnalizuj alarmy diodą LED** (domyślnie włączone) sprawia, że dioda TOWER LCD Module miga na czerwono, dopóki alarm jest aktywny i niepotwierdzony, a TOWER Bridge działa.
 
 Poniżej ustawisz, co robi każdy przycisk: **Lewy przycisk, kliknięcie**, **Lewy przycisk, przytrzymanie**, **Prawy przycisk, kliknięcie** i **Prawy przycisk, przytrzymanie**. Każdy może nie robić nic, przełączyć przekaźnik modułu Relay Module (aktywować TRUE lub FALSE albo impuls o długości ustawionej przy przekaźniku), potwierdzić alarmy albo **Oznacz w danych**. Potwierdzenie zatrzymuje miganie diody; alarmy pozostają aktywne, a nowy alarm znów uruchamia miganie. Znacznik to cienka pionowa linia na wykresach Pulpitu, a każde naciśnięcie, cokolwiek robi, jest dodatkowo zapisywane, wpisywane do logu i wysyłane przez MQTT (`tower/button/0/left` i `.../right`). Przyciski działają tak, jak tu ustawisz, niezależnie od **Zezwalaj na zmiany** i **Zezwalaj na sterowanie przekaźnikiem**.
+
+**Odczytuj gesty i zbliżenie** (domyślnie wyłączone) włącza odczyt machnięć i ręki nad czujnikiem. Wtedy pojawia się sześć dodatkowych wierszy: **Machnięcie w górę**, **Machnięcie w dół**, **Machnięcie w lewo**, **Machnięcie w prawo**, **Ręka nad czujnikiem przez 1 s** i **Ręka odsunięta**, każdy z takim samym wyborem akcji jak przyciski. Są zapisywane, wpisywane do logu i wysyłane przez MQTT jak naciśnięcia (`tower/gesture/0` i `tower/proximity/0`).
 
 ### Aktualizacje {#updates}
 

@@ -96,11 +96,15 @@ Panel **Tlačítka a LED** se zobrazí, když je připojený TOWER LCD Module. P
 - Kliknutím na barvu ji nastavíte. **Blikat** rozbliká LED jednou za sekundu.
 - Dokud je aktivní upozornění, LED bliká červeně bez ohledu na nastavení a po skončení nebo potvrzení upozornění se vrátí k vaší volbě (viz [LCD Module](#lcd-settings) v nastavení). Panel to oznámí.
 - LED zhasne, když se TOWER Bridge ukončí.
-- Displej a jeho podsvícení použít nejde: displej potřebuje Core Module, který Bridge Module nenahradí. Světelný senzor modulu aplikace zatím nevyužívá.
+- Displej a jeho podsvícení použít nejde: displej potřebuje Core Module, který Bridge Module nenahradí.
 
 Totéž umí příkazová řádka (`tower-bridge-cli lcd led red --blink`) a s volbou **Povolit změny** také REST API a MCP.
 
 Dvě tlačítka modulu aplikace čte asi desetkrát za sekundu. Stisk, který pustíte do jedné sekundy, je **stisk**; tlačítko držené celou sekundu je **podržení**, které se ohlásí jednou, když sekunda uplyne. Co které udělá, nastavíte v [LCD Module](#lcd-settings) v nastavení. Velmi krátká ťuknutí (kratší než zhruba desetina sekundy) mohou uniknout, stejně jako stisky během hledání modulů, které trvá asi sekundu a běží jednou za minutu.
+
+Světelný senzor modulu měří světlo v místnosti jako samostatný senzor (`apds9960-39`): jeho čára se objeví v grafu osvětlení vedle čáry Climate Module a na kanálu bez jiného světelného senzoru je jeho hodnota světlem kanálu. Zatím jsou hodnoty jen přibližné: převod na lux ještě nebyl ověřen proti referenčnímu senzoru.
+
+**Gesta a přiblížení** jsou vypnutá, dokud v nastavení v [LCD Module](#lcd-settings) nezapnete **Číst gesta a přiblížení**. Pak je máchnutí ruky nad čidlem nahoru, dolů, doleva nebo doprava gesto a ruka držená nad čidlem celou sekundu je **přiblížení** (a po odtažení ruky **vzdálení**). Každé z nich může udělat, co nastavíte, stejně jako stisk tlačítka. Čtení čidla více zaměstná Bridge Module a mírně prodlouží měření, a dokud je ruka nad čidlem, světlo nemá hodnotu. Velmi rychlé máchnutí může uniknout.
 
 ### CO₂ a VOC {#air}
 
@@ -174,6 +178,8 @@ Volitelný místní server nabízí REST API, metriky pro Prometheus a server MC
 **Signalizovat alerty LED** (ve výchozím stavu zapnuto) rozbliká LED modulu TOWER LCD Module červeně, dokud je aktivní a nepotvrzené upozornění, a to po dobu, kdy TOWER Bridge běží.
 
 Pod tím nastavíte, co dělá které tlačítko: **Levé tlačítko, stisk**, **Levé tlačítko, podržení**, **Pravé tlačítko, stisk** a **Pravé tlačítko, podržení**. Každé může nedělat nic, přepnout relé modulu Relay Module (aktivovat TRUE nebo FALSE, nebo impulz délky nastavené u relé), potvrdit alerty, nebo **Označit v datech**. Potvrzení zastaví blikání LED; upozornění zůstanou aktivní a nové upozornění LED rozbliká znovu. Značka je tenká svislá čára v grafech na Nástěnce a každý stisk, ať dělá cokoli, se navíc uloží, zapíše do logu a odešle na MQTT (`tower/button/0/left` a `.../right`). Tlačítka fungují, jak je tu nastavíte, bez ohledu na **Povolit změny** a **Povolit ovládání relé**.
+
+**Číst gesta a přiblížení** (ve výchozím stavu vypnuto) zapne čtení máchnutí a ruky nad čidlem. Pak přibude šest řádků: **Máchnutí nahoru**, **Máchnutí dolů**, **Máchnutí doleva**, **Máchnutí doprava**, **Ruka nad čidlem 1 s** a **Ruka pryč**, každý se stejnou nabídkou akcí jako tlačítka. Ukládají se, zapisují do logu a odesílají na MQTT jako stisky (`tower/gesture/0` a `tower/proximity/0`).
 
 ### Aktualizace {#updates}
 
