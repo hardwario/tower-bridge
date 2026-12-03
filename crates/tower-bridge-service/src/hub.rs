@@ -416,6 +416,12 @@ impl Hub {
         {
             error!("cannot log input event: {e}");
         }
+        // Only while connected: an event during an outage is lost, on purpose.
+        if let Some(publisher) = self.publisher()
+            && let Err(e) = publisher.publish_event(&ev)
+        {
+            warn!("MQTT publish failed: {e}");
+        }
     }
 
     fn run_action(&mut self, action: Action) {

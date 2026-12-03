@@ -17,6 +17,7 @@
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
 //! tower/status           online | offline (also the client's last will)
+//! tower/button/0/left    click | hold; also right; LCD Module, not retained
 //! ```
 //!
 //! Every sensor also publishes its values one level down, named by its part
@@ -45,6 +46,7 @@ use crossbeam_channel::Sender;
 use tracing::{info, warn};
 
 use crate::gps::GpsInfo;
+use crate::lcd::{Input, InputEvent};
 use crate::model::{Metric, Reading, SensorSource};
 use crate::relay::{RelayInfo, parse_state, pulse_from_ms};
 
@@ -168,7 +170,7 @@ fn command_filter(prefix: &str) -> String {
 
 /// What carries the app's messages (a seam for tests).
 trait Link: Send {
-    fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError>;
+    fn publish(&mut self, topic: String, payload: String, retain: bool) -> Result<(), MqttError>;
 }
 
 /// Hand a message on a command topic to `commands`. Brokers replay retained
@@ -274,9 +276,14 @@ struct ClientLink {
 impl Link for ClientLink {
     // Never blocks: while the broker is away, a full queue drops the value
     // (the next reading, or the republish on reconnect, brings it back).
-    fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
+    fn publish(&mut self, topic: String, payload: String, retain: bool) -> Result<(), MqttError> {
         self.client
-            .try_publish(topic, rumqttc::QoS::AtMostOnce, true, payload.into_bytes())
+            .try_publish(
+                topic,
+                rumqttc::QoS::AtMostOnce,
+                retain,
+                payload.into_bytes(),
+            )
             .map_err(|e| MqttError::Link(e.to_string()))
     }
 }
@@ -415,7 +422,23 @@ impl Publisher {
         } else {
             self.published.insert(topic.clone());
         }
-        self.link.publish(topic, payload)
+        self.link.publish(topic, payload, true)
+    }
+
+    /// A press of a button as `<prefix>/button/<channel>/<left|right>`:
+    /// `click` or `hold`. Not retained, and not remembered for clearing: a
+    /// press delivered to a late subscriber would start an automation late.
+    pub fn publish_event(&mut self, ev: &InputEvent) -> Result<(), MqttError> {
+        let topic = match ev.input {
+            Input::Left | Input::Right => format!(
+                "{}/button/{}/{}",
+                self.prefix,
+                ev.channel,
+                ev.input.as_str()
+            ),
+            _ => return Ok(()),
+        };
+        self.link.publish(topic, ev.event.as_str().into(), false)
     }
 
     /// `<prefix>/status`: `online` while the app publishes, `offline` when
@@ -651,6 +674,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::lcd::InputKind;
     use crate::model::Values;
 
     #[test]
@@ -761,11 +785,22 @@ mod tests {
 
     /// A link that records what it is asked to do.
     #[derive(Clone, Default)]
-    struct FakeLink(Arc<Mutex<Vec<String>>>);
+    struct FakeLink {
+        sent: Arc<Mutex<Vec<String>>>,
+        /// Topics of the messages sent without the retain flag.
+        not_retained: Arc<Mutex<Vec<String>>>,
+    }
 
     impl FakeLink {
         fn take(&self) -> Vec<String> {
-            self.0
+            self.sent
+                .lock()
+                .map(|mut v| std::mem::take(&mut *v))
+                .unwrap_or_default()
+        }
+
+        fn take_not_retained(&self) -> Vec<String> {
+            self.not_retained
                 .lock()
                 .map(|mut v| std::mem::take(&mut *v))
                 .unwrap_or_default()
@@ -773,8 +808,16 @@ mod tests {
     }
 
     impl Link for FakeLink {
-        fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
-            if let Ok(mut v) = self.0.lock() {
+        fn publish(
+            &mut self,
+            topic: String,
+            payload: String,
+            retain: bool,
+        ) -> Result<(), MqttError> {
+            if !retain && let Ok(mut v) = self.not_retained.lock() {
+                v.push(topic.clone());
+            }
+            if let Ok(mut v) = self.sent.lock() {
                 v.push(format!("{topic}={payload}"));
             }
             Ok(())
@@ -1071,6 +1114,63 @@ mod tests {
         let text = String::from_utf8_lossy(c);
         assert!(text.contains("tower-bridge-test"));
         assert!(text.contains("ext/status") && text.contains("offline"));
+        Ok(())
+    }
+
+    fn button(input: Input, event: InputKind) -> InputEvent {
+        InputEvent {
+            ts: 0,
+            channel: 0,
+            input,
+            event,
+        }
+    }
+
+    #[test]
+    fn events_are_published_without_retain() -> Result<(), Box<dyn std::error::Error>> {
+        let (mut p, link) = fake("tower");
+        p.publish_event(&button(Input::Left, InputKind::Click))?;
+        let mut right = button(Input::Right, InputKind::Hold);
+        right.channel = 1;
+        p.publish_event(&right)?;
+        assert_eq!(
+            link.take(),
+            vec!["tower/button/0/left=click", "tower/button/1/right=hold"]
+        );
+        assert_eq!(
+            link.take_not_retained(),
+            vec!["tower/button/0/left", "tower/button/1/right"]
+        );
+        // Readings stay retained.
+        p.publish_status(true)?;
+        assert!(link.take_not_retained().is_empty());
+
+        // And on the wire: a click delivered late would start an automation
+        // late.
+        let broker = test_broker()?;
+        let (mut publisher, _received, events) = client(broker.port, "ext")?;
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(5))?,
+            LinkEvent::Connected
+        );
+        publisher.publish_event(&button(Input::Left, InputKind::Hold))?;
+        std::thread::sleep(Duration::from_millis(300));
+        let seen = broker.seen.lock().map_err(|_| "lock")?;
+        assert_eq!(
+            seen.published,
+            vec![("ext/button/0/left".into(), "hold".into(), false)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_event_topic_is_not_cleared_later() -> Result<(), MqttError> {
+        let (mut p, link) = fake("tower");
+        p.publish_status(true)?;
+        p.publish_event(&button(Input::Left, InputKind::Click))?;
+        link.take();
+        p.clear_all()?;
+        assert_eq!(link.take(), vec!["tower/status="]);
         Ok(())
     }
 
