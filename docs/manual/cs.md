@@ -89,6 +89,8 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 
 ### TOWER LCD Module {#lcd}
 
+![Panel Tlačítka a LED](images/cs/lcd.webp)
+
 Panel **Tlačítka a LED** se zobrazí, když je připojený TOWER LCD Module. Přes Bridge Module aplikace ovládá RGB LED modulu. Šest LED sdílí tři barevné linky, takže všechny svítí stejnou barvou: červenou, zelenou, modrou, žlutou, azurovou, purpurovou, bílou, nebo jsou vypnuté. Jas nastavit nejde.
 
 - Kliknutím na barvu ji nastavíte. **Blikat** rozbliká LED jednou za sekundu.

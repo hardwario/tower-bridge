@@ -89,6 +89,8 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 ### TOWER LCD Module {#lcd}
 
+![Panel Przyciski i LED](images/pl/lcd.webp)
+
 Panel **Przyciski i LED** pojawia się, gdy jest podłączony TOWER LCD Module. Przez Bridge Module aplikacja steruje diodą RGB modułu. Sześć diod LED dzieli trzy linie kolorów, więc wszystkie świecą tym samym kolorem: czerwonym, zielonym, niebieskim, żółtym, cyjan, magenta, białym albo są wyłączone. Jasności nie da się ustawić.
 
 - Kliknięcie koloru ustawia go. **Miganie** sprawia, że dioda błyska raz na sekundę.

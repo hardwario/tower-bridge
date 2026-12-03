@@ -89,6 +89,8 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 ### TOWER LCD Module {#lcd}
 
+![The Buttons and LED panel](images/en/lcd.webp)
+
 The **Buttons and LED** panel appears when a TOWER LCD Module is connected. Through the Bridge Module the app reaches the module's RGB LED. The six LEDs share three colour lines, so they all show the same colour: red, green, blue, yellow, cyan, magenta, white, or off. There is no brightness.
 
 - Click a colour to set it. **Blink** makes the LED flash once a second.

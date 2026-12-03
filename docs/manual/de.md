@@ -89,6 +89,8 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 ### TOWER LCD Module {#lcd}
 
+![Das Panel Tasten und LED](images/de/lcd.webp)
+
 Das Panel **Tasten und LED** erscheint, wenn ein TOWER LCD Module angeschlossen ist. Über das Bridge Module steuert die App die RGB-LED des Moduls. Die sechs LEDs teilen sich drei Farbleitungen und zeigen daher alle dieselbe Farbe: Rot, Grün, Blau, Gelb, Cyan, Magenta, Weiß oder aus. Eine Helligkeit gibt es nicht.
 
 - Ein Klick auf eine Farbe stellt sie ein. **Blinken** lässt die LED einmal pro Sekunde aufleuchten.
