@@ -90,34 +90,34 @@ bridge with every module; its data is kept apart from the real data (in
 With the simulated bridge (`tower-bridge-cli --simulate`), 100 by 30 characters:
 
 ```text
- TOWER Bridge  ● connected over USB   interval 20 s   via this process
+ TOWER Bridge  ● connected over USB   interval 20 s   via this process                              
 ┌ Values ──────────────────────────────┐┌ Temperature (°C) · last hour ────────────────────────────┐
-│I²C 0  CO2 Module, Climate Module R2  ││22.6  │┌─────┐                                            │
-│       VOC-LP Tag                     ││      ││I²C 0│⢄⣀⣀⣀⣀⡀                                      │
-│▸Temperature      21.1 °C  █▇█▇▅▅▄▄▃▁ ││      ││I²C 1│     ⠈⠉⠉⠉⠉⠒⠑⠒⠒⠒⠤⠤⠤⠤⣀⣀⣀⣀⡀                    │
-│ Humidity          47.8 %  ▇▄█▅▄▇▄▄▁▂ ││      │└─────┘                      ⠈⠈⠉⠉⠉⠒⠒⠢⠤⠤⠤⠤⣀⣀⣀⡀      │
-│ Illuminance        26 lx  ▅▁▅▄▂▃█▄▇▆ ││      │                                            ⠈⠉⠉⠉⠒⠒⠒│
-│ Pressure       998.2 hPa  ▄▆▇█▅▅▄▁▃▅ ││      │                                                   │
-│ CO₂                    …             ││      │                                                   │
-│ VOC                    …             ││20.2  │                                                   │
-│I²C 1  Barometer Tag, Humidity Tag    ││      │                                                   │
-│       Lux Meter Tag                  ││      │                                                   │
-│ Temperature      18.2 °C  ████▇▆▃▂▁▁ ││      │⢀⣀⣀⣀⢀⣀⣀⣀⡀⣀⡀⡀⡀⣀                                     │
-│ Humidity          57.5 %  ▆▃██▆█▇▂▅▁ ││      │    ⠁⠈  ⠈ ⠈⠉⠈ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠉⠒⠒⠒⠒⠒⠒⠴⠤⠤⠤⠤⢄⢄⣀⣀⡀⣀⡀       │
-│ Illuminance        41 lx  ▂▄▁▅▃▇▁█▃█ ││      │                                         ⠈ ⠈⠉⠉⠉⠑⠒⠒⠒│
-│ Pressure       998.5 hPa  ▆█▇▃▆▁▁▆▃▁ ││17.7  │                                                   │
-│                                      ││      └───────────────────────────────────────────────────│
-│                                      ││-60 min                      -30 min                   now│
+│I²C 0  CO2 Module, Climate Module R2  ││24.3  │┌─────┐                                            │
+│       Humidity Tag, Temperature Tag  ││      ││I²C 0│⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⡤⣀⣠⡠⣀⣀⣀⣀⣀⣀⣀                      │
+│       VOC-LP Tag                     ││      ││I²C 1│                      ⠉⠉⠉⠉⠉⠑⠒⠒⠒⠒⠒⠢⠤⠤⠤⠤⢄⣀⣀⣀⣀⡀│
+│▸Temperature      23.3 °C  ██▇▇▅▄▃▄▁▁ ││      │└─────┘                                           ⠉│
+│   Temperature Tag     24.7 °C        ││      │                                                   │
+│   Humidity Tag     24.7 °C           ││      │                                                   │
+│ Humidity          45.5 %  █▇▄▃▁█▄▃▂▅ ││      │                                                   │
+│   Humidity Tag      41.0 %           ││21.9  │                                                   │
+│ Illuminance       448 lx  █▇▆▆▅▅▃▅▂▁ ││      │                                                   │
+│ Pressure       993.4 hPa  ▆▁▇▃▄▆▃▂▃█ ││      │                                                   │
+│ CO₂              851 ppm             ││      │                                                   │
+│ VOC              100 ppb  ▄          ││      │            ⡀⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣠⡠⢄⣀⡠⡠⡠⠤⠤⣀⠤⢄⢄⠤⠤⢄⡠⡠⢄⣄⣀⣀⣀⣀⣀⣀⣀⣀│
+│I²C 1  Barometer Tag, Humidity Tag    ││      │⠒⠒⠊⠒⠑⠒⠉⠉⠉⠉⠉⠉⠈⠁                                     │
+│       Lux Meter Tag                  ││19.6  │                                                   │
+│ Temperature      20.2 °C  ▄█▃▄▃▃▁▁▂▅ ││      └───────────────────────────────────────────────────│
+│ Humidity          55.0 %  ▅▄▁▄▂▃▆▄▄█ ││-60 min                      -30 min                   now│
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
-┌ Relay ────────────────────────┐┌ GPS ───────────────────────────┐┌ NFC ──────────────────────────┐
-│● TRUE                         ││50.77118, 15.05632              ││No URL                         │
-│t TRUE  f FALSE  p pulse       ││±2 m, 9 satellites              ││n write a URL                  │
-└───────────────────────────────┘└────────────────────────────────┘└───────────────────────────────┘
+┌ Relay ───────────┐┌ LCD ─────────────┐┌ GPS ─────────────┐┌ NFC ─────────────────────────────────┐
+│● TRUE            ││● off             ││50.77118, 15.05632││No URL                                │
+│t TRUE  f FALSE  p││buttons and LED   ││±2 m, 9 satellites││n write a URL                         │
+└──────────────────┘└──────────────────┘└──────────────────┘└──────────────────────────────────────┘
 ┌ Log ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│21:04:09  INFO bridge connected over USB                                                          │
-│21:04:13  INFO GPS receiver on channel 1 ready                                                    │
-│21:04:17  INFO relay switched true                                                                │
-│21:04:18  INFO TOWER GPS Module found on I2C channel 1                                            │
+│15:16:51  INFO bridge connected over USB                                                          │
+│15:16:55  INFO GPS receiver on channel 1 ready                                                    │
+│15:16:55  INFO TOWER GPS Module found on I2C channel 1                                            │
+│15:16:56  INFO relay switched true                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓  value  1 2 3  span  t f p  relay  i  identify  r  rescan  n  NFC  q  quit
 ```
