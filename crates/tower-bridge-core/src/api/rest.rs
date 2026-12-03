@@ -122,6 +122,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/device/rescan", post(rescan))
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
+        .route("/api/v1/lcd", get(lcd))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
@@ -177,6 +178,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "alert_log": "/api/v1/alerts/log",
             "relay": "/api/v1/relay",
             "gps": "/api/v1/gps",
+            "lcd": "/api/v1/lcd",
             "nfc": "/api/v1/nfc",
             "metrics": "/metrics",
             "openapi": "/api/v1/openapi.json",
@@ -194,6 +196,7 @@ async fn status(State(ctx): State<Ctx>) -> Json<Value> {
         "version": info.version,
         "device": ctx.backend.device(),
         "relay": ctx.backend.relay(),
+        "lcd": ctx.backend.lcd(),
         "nfc": ctx.backend.nfc(),
         "mqtt": ctx.backend.mqtt(),
         "latest_ts": ctx.backend.latest().iter().map(|r| r.ts).max(),
@@ -468,6 +471,18 @@ fn no_relay() -> HttpError {
         "no_relay",
         "no Relay Module is connected",
     )
+}
+
+fn no_lcd() -> HttpError {
+    HttpError::new(
+        StatusCode::NOT_FOUND,
+        "no_lcd",
+        "no LCD Module is connected",
+    )
+}
+
+async fn lcd(State(ctx): State<Ctx>) -> HttpResult<Json<crate::lcd::LcdInfo>> {
+    ctx.backend.lcd().map(Json).ok_or_else(no_lcd)
 }
 
 async fn gps(State(ctx): State<Ctx>) -> HttpResult<Json<crate::gps::GpsInfo>> {

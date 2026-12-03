@@ -875,6 +875,7 @@ impl McpServer {
         }
         out["relay"] = self.backend.relay().map_or(Value::Null, |r| relay_json(&r));
         out["gps"] = self.backend.gps().map_or(Value::Null, |g| json!(g));
+        out["lcd"] = self.backend.lcd().map_or(Value::Null, |l| json!(l));
         out["nfc"] = self.backend.nfc().map_or(Value::Null, |n| {
             json!({ "url": n.url, "i2c_channel": n.channel, "i2c_address": format!("0x{:02X}", n.address) })
         });
@@ -1182,6 +1183,29 @@ mod tests {
         assert!(names(true).contains(&"identify_device".to_string()));
         assert!(names(true).contains(&"pulse_relay".to_string()));
         assert!(!names(false).contains(&"set_relay".to_string()));
+    }
+
+    #[test]
+    fn device_status_reports_the_lcd_module() {
+        let (s, backend) = server(false);
+        let status = result(
+            &s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name": "get_device_status", "arguments": {}}})),
+        )
+        .clone();
+        let lcd = &status["structuredContent"]["lcd"];
+        assert_eq!(lcd["address"], 0x3C);
+        assert_eq!(lcd["led"]["color"], "off");
+        assert_eq!(lcd["alert_signal"], false);
+        if let Ok(mut l) = backend.lcd.lock() {
+            *l = None;
+        }
+        let status = result(
+            &s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name": "get_device_status", "arguments": {}}})),
+        )
+        .clone();
+        assert_eq!(status["structuredContent"]["lcd"], Value::Null);
     }
 
     #[test]
