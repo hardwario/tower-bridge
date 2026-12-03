@@ -399,13 +399,14 @@ impl LcdModule {
         result.map(|()| Vec::new())
     }
 
-    /// Write a change of the blink's half. A refusal counts as a failed poll
-    /// like a failed read; only a transport failure is the bridge's.
+    /// Write a change of the blink's half, on the channel the read of the
+    /// same poll selected. A refusal counts as a failed poll like a failed
+    /// read; only a transport failure is the bridge's.
     fn show(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
         if self.failed_polls > 0 || self.wanted_output() == self.out {
             return Ok(());
         }
-        match select_channel(bus, self.channel).and_then(|()| self.write_output(bus)) {
+        match self.write_output(bus) {
             Err(e) if e.is_fatal() => Err(e),
             Err(_) => {
                 self.fail();
@@ -764,6 +765,27 @@ mod tests {
         clock.sleep(Duration::from_secs(5));
         module.poll(&mut bus, &clock)?;
         assert_eq!(output(&sim), Some(0xD1));
+        Ok(())
+    }
+
+    #[test]
+    fn a_poll_that_switches_the_blink_selects_the_channel_once() -> Result<(), BusError> {
+        use crate::climate::SWITCH_ADDR;
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_led(&mut bus, change(Some(LedColor::Red), Some(true)))?;
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(500));
+        bus.log.clear();
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "the poll switched the half");
+        let selects = bus
+            .log
+            .iter()
+            .filter(|t| matches!(t, Transaction::Write(a, _) if *a == SWITCH_ADDR))
+            .count();
+        assert_eq!(selects, 1, "{:?}", bus.log);
         Ok(())
     }
 
