@@ -1286,6 +1286,9 @@ impl SimulatedBridge {
         if let Ok(mut env) = self.env.lock() {
             *env = values;
         }
+        if let Ok(mut apds) = self.lcd.apds.lock() {
+            apds.rgbc = crate::sensors::apds9960::counts_for_lux(values.illuminance.unwrap_or(0.0));
+        }
         if let Ok(mut env) = self.beside.lock() {
             *env = simulated_beside(values);
         }
@@ -1477,6 +1480,28 @@ mod tests {
         bus.write(crate::lcd::APDS, &[0x92, 0x00])?;
         bus.write_read(crate::lcd::APDS, &[0x92], &mut id)?;
         assert_eq!(id[0], 0xAB);
+        Ok(())
+    }
+
+    #[test]
+    fn the_simulated_apds_reports_light() -> Result<(), crate::sensors::SensorError> {
+        let mut bridge = SimulatedBridge::new();
+        bridge.write(SWITCH_ADDR, &[0x01])?;
+        crate::sensors::apds9960::init(&mut bridge)?;
+        let wanted = bridge
+            .env
+            .lock()
+            .ok()
+            .and_then(|v| v.illuminance)
+            .unwrap_or_default();
+        let Some(lux) = crate::sensors::apds9960::fetch(&mut bridge)? else {
+            panic!("no value from the simulated APDS-9960");
+        };
+        assert!(wanted > 10.0, "the simulated room is lit: {wanted}");
+        assert!(
+            (lux - wanted).abs() < 0.02 * wanted,
+            "{lux} lx against the room's {wanted} lx"
+        );
         Ok(())
     }
 

@@ -126,6 +126,22 @@ pub fn lux(rgbc: [u16; 4], gain: f64, atime_ms: f64) -> f64 {
     y.max(0.0) * LUX_FACTOR / (gain * atime_ms)
 }
 
+/// The counts a light of `lux` makes at the settings [`init`] writes: the
+/// simulation's way back from [`lux`], for a lamp-like spectrum.
+pub(crate) fn counts_for_lux(lux: f64) -> [u16; 4] {
+    let atime_ms = (256.0 - f64::from(ATIME)) * CYCLE_MS;
+    let y = lux.max(0.0) * gain(AGAIN_4X) * atime_ms / LUX_FACTOR;
+    // Red 0.9 and blue 0.6 of the green count; clear is about their sum.
+    let green = y / (-0.32466 * 0.9 + 1.57837 - 0.73191 * 0.6);
+    let count = |c: f64| c.round().min(f64::from(u16::MAX)) as u16;
+    [
+        count(green * 2.5),
+        count(green * 0.9),
+        count(green),
+        count(green * 0.6),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
