@@ -243,6 +243,26 @@ or extends a running pulse. Returns once the relay has switched over.",
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
         }));
         tools.push(json!({
+            "name": "set_led",
+            "title": "Set the LCD Module's LED",
+            "description": "Set the colour and the blinking of the RGB LED on the TOWER LCD Module. \
+The three colour lines are on or off, so there are seven colours and 'off'; there is no brightness. \
+A field that is not given stays as it is. While an alert is active the LED blinks red and shows this \
+setting again afterwards. Fails when no LCD Module is connected.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "color": { "type": "string",
+                        "enum": ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"] },
+                    "blink": { "type": "boolean",
+                        "description": "Blink with a period of one second." }
+                },
+                "minProperties": 1,
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+        }));
+        tools.push(json!({
             "name": "identify_device",
             "title": "Identify the bridge",
             "description": "Blink the LED on the TOWER Bridge Module so the user can find it.",
@@ -538,7 +558,7 @@ impl McpServer {
             "get_history" => self.history(&args),
             "get_alerts" => self.alerts(),
             "get_device_status" => Ok(self.device_status()),
-            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay"
+            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay" | "set_led"
                 if !allow_control =>
             {
                 Err(
@@ -548,6 +568,7 @@ impl McpServer {
             }
             "set_relay" => self.set_relay(&args),
             "pulse_relay" => self.pulse_relay(&args),
+            "set_led" => self.set_led(&args),
             "set_alert_threshold" => self.set_alert_threshold(&args),
             "identify_device" => self
                 .backend
@@ -891,6 +912,12 @@ impl McpServer {
         Ok(relay_json(&r))
     }
 
+    fn set_led(&self, args: &Value) -> Result<Value, String> {
+        let change = super::parse_led_change(args)?;
+        let info = self.backend.set_led(change).map_err(api_err)?;
+        Ok(json!(info))
+    }
+
     fn pulse_relay(&self, args: &Value) -> Result<Value, String> {
         let state = match args.get("state") {
             None | Some(Value::Null) => None,
@@ -1183,6 +1210,41 @@ mod tests {
         assert!(names(true).contains(&"identify_device".to_string()));
         assert!(names(true).contains(&"pulse_relay".to_string()));
         assert!(!names(false).contains(&"set_relay".to_string()));
+        assert!(names(true).contains(&"set_led".to_string()));
+        assert!(!names(false).contains(&"set_led".to_string()));
+    }
+
+    #[test]
+    fn set_led_tool() {
+        let tool = |s: &McpServer, args: Value| {
+            let r = s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+                "params":{"name": "set_led", "arguments": args}}));
+            result(&r).clone()
+        };
+        let (s, _) = server(false);
+        assert_eq!(tool(&s, json!({"color": "red"}))["isError"], true);
+
+        let (s, backend) = server(true);
+        let r = tool(&s, json!({"color": "magenta", "blink": true}));
+        assert_eq!(r["isError"], false);
+        assert_eq!(r["structuredContent"]["led"]["color"], "magenta");
+        assert_eq!(r["structuredContent"]["led"]["blink"], true);
+        // A field that is not named stays.
+        let r = tool(&s, json!({"blink": false}));
+        assert_eq!(r["structuredContent"]["led"]["color"], "magenta");
+        assert_eq!(r["structuredContent"]["led"]["blink"], false);
+        for bad in [
+            json!({}),
+            json!({"color": "pink"}),
+            json!({"blink": "yes"}),
+            json!({"colour": "red"}),
+        ] {
+            assert_eq!(tool(&s, bad.clone())["isError"], true, "{bad}");
+        }
+        if let Ok(mut l) = backend.lcd.lock() {
+            *l = None;
+        }
+        assert_eq!(tool(&s, json!({"color": "red"}))["isError"], true);
     }
 
     #[test]

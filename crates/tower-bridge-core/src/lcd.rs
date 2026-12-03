@@ -137,7 +137,8 @@ impl LedState {
 }
 
 /// A change of the LED; a field that is not named stays as it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LedChange {
     pub color: Option<LedColor>,
     pub blink: Option<bool>,

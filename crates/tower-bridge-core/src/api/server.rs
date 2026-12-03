@@ -611,6 +611,63 @@ mod tests {
     }
 
     #[test]
+    fn lcd_led_endpoint() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        let addr = server.local_addr();
+        let ct = [("Content-Type", "application/json")];
+        let put = |body: &[u8]| {
+            request(
+                addr,
+                "PUT",
+                "/api/v1/lcd/led",
+                &ct,
+                body,
+                Duration::from_secs(5),
+            )
+        };
+
+        // Changing the LED needs "Allow changes".
+        assert_eq!(put(br#"{"color":"red"}"#)?.status, 403);
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let r = put(br#"{"color":"red","blink":true}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(json_body(&r)["led"]["color"], "red");
+        assert_eq!(json_body(&r)["led"]["blink"], true);
+        // A field that is not named stays.
+        let r = put(br#"{"color":"blue"}"#)?;
+        assert_eq!(json_body(&r)["led"]["color"], "blue");
+        assert_eq!(json_body(&r)["led"]["blink"], true);
+        assert_eq!(
+            json_body(&get(&server, "/api/v1/lcd", &[])?)["led"]["color"],
+            "blue"
+        );
+
+        for bad in [
+            &br#"{}"#[..],
+            br#"{"color":"pink"}"#,
+            br#"{"color":5}"#,
+            br#"{"blink":"yes"}"#,
+            br#"{"colour":"red"}"#,
+            br#"[1]"#,
+            b"not json",
+        ] {
+            let r = put(bad)?;
+            assert_eq!(r.status, 400, "{}", String::from_utf8_lossy(bad));
+            assert_eq!(json_body(&r)["error"]["code"], "bad_request");
+        }
+
+        if let Ok(mut lcd) = backend.lcd.lock() {
+            *lcd = None;
+        }
+        let r = put(br#"{"color":"red"}"#)?;
+        assert_eq!(r.status, 404);
+        assert_eq!(json_body(&r)["error"]["code"], "no_lcd");
+        Ok(())
+    }
+
+    #[test]
     fn relay_endpoints() -> std::io::Result<()> {
         let (server, backend) = start(open_policy())?;
         let addr = server.local_addr();
