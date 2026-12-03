@@ -383,9 +383,10 @@ impl Hub {
         self.state.observer().lcd(&self.state, lcd.as_ref());
     }
 
-    /// A button of the LCD Module: run the action set for it, log and store
-    /// the event. It is a physical input set up here, so `allow_control` does
-    /// not apply. A short command only reads, and does nothing with it.
+    /// A button, gesture or proximity change of the LCD Module: run the
+    /// action set for it, log and store the event. It is a physical input set
+    /// up here, so `allow_control` does not apply. A short command only reads,
+    /// and does nothing with it.
     fn on_input(&mut self, ev: InputEvent) {
         if self.state.mode != Mode::Full {
             return;
@@ -397,7 +398,7 @@ impl Hub {
             .actions
             .for_event(ev.input, ev.event);
         info!(
-            "LCD Module channel {}: {} button {}, action {}",
+            "LCD Module channel {}: {} {}, action {}",
             ev.channel,
             ev.input.as_str(),
             ev.event.as_str(),
@@ -442,7 +443,7 @@ impl Hub {
         };
         if self.state.relay.read().is_none() {
             mqtt::warn_rarely(&format!(
-                "no Relay Module: the button's action {} is skipped",
+                "no Relay Module: the action {} of an LCD Module input is skipped",
                 action.as_str()
             ));
             return;
@@ -976,6 +977,41 @@ mod tests {
             &commands[1],
             AcqCommand::PulseRelay { state: Some(true), duration, reply: None } if *duration == pulse
         ));
+    }
+
+    #[test]
+    fn a_gesture_action_sends_the_relay_command() {
+        let actions = crate::settings::LcdActions {
+            gesture_up: Action::RelayTrue,
+            gesture_left: Action::RelayPulseFalse,
+            near: Action::RelayFalse,
+            ..Default::default()
+        };
+        let (mut hub, rx) = with_actions(actions, Mode::Full);
+        *hub.state.relay.write() = Some(relay_module());
+        hub.on_input(click(Input::Gesture, InputKind::Up));
+        hub.on_input(click(Input::Gesture, InputKind::Left));
+        hub.on_input(click(Input::Proximity, InputKind::Near));
+        // Far and a gesture without an action do nothing.
+        hub.on_input(click(Input::Proximity, InputKind::Far));
+        hub.on_input(click(Input::Gesture, InputKind::Right));
+        let commands: Vec<AcqCommand> = rx.try_iter().collect();
+        assert_eq!(commands.len(), 3, "{commands:?}");
+        assert!(matches!(commands[0], AcqCommand::SetRelay(true, None)));
+        assert!(matches!(
+            commands[1],
+            AcqCommand::PulseRelay {
+                state: Some(false),
+                ..
+            }
+        ));
+        assert!(matches!(commands[2], AcqCommand::SetRelay(false, None)));
+        let events = stored(&hub);
+        assert_eq!(events.len(), 5, "every event is stored");
+        assert_eq!(
+            (events[4].input, events[4].event, events[4].action),
+            (Input::Gesture, InputKind::Up, Action::RelayTrue)
+        );
     }
 
     #[test]
