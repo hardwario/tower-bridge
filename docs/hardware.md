@@ -563,8 +563,10 @@ the first and the last dataset with all four channels over 30, the balance of
 each pair, `(U - D) * 100 / (U + D)` and `(L - R) * 100 / (L + R)`, is
 compared; the axis that changed more, by more than 20, gives the direction (a
 hand crossing from the D side to the U side is up, from the L side to the R
-side is right). Then the FIFO is cleared with GCONF4 = `0x04`. GMODE is never
-written back: writing 1 to it forces the engine into a gesture. Which
+side is right). Then the FIFO is cleared with GCONF4 = `0x04`, as it is when
+the gestures are switched on (what an earlier run left in it is no gesture).
+When the program ends, the LED goes dark first and then PEN, WEN and GEN are
+cleared, so the sensor's IR pulses stop. GMODE is never written back: writing 1 to it forces the engine into a gesture. Which
 direction the module calls up depends on how the chip sits on it; the constant
 `GESTURE_ORIENTATION` in `lcd.rs` (quarter turns, now 0) is to be set when
 tried on hardware, and nothing about the gestures has been tried there yet.

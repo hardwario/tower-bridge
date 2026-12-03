@@ -509,7 +509,10 @@ impl LcdModule {
         bus.write(
             APDS,
             &[crate::sensors::apds9960::REG_ENABLE, enable | GESTURE_NEEDS],
-        )
+        )?;
+        // Datasets an earlier run left are no gestures of this one. GMODE is
+        // written 0: nothing is forced.
+        bus.write(APDS, &[REG_GCONF4, GCONF4_GFIFO_CLR])
     }
 
     /// Read the gestures and the proximity, or stop reading them. The wish
@@ -856,11 +859,27 @@ impl LcdModule {
         }
     }
 
-    /// Switch the LEDs off, as the program ends.
+    /// Switch the LEDs off, as the program ends, and then the gesture engine
+    /// (which would run on with its LED pulses). The LED comes first: a
+    /// failure of the engine's part must not keep it lit.
     pub fn stop(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
         select_channel(bus, self.channel)?;
         self.out = OUT_IDLE;
-        bus.write(EXPANDER, &[REG_OUTPUT, OUT_IDLE])
+        let led = bus.write(EXPANDER, &[REG_OUTPUT, OUT_IDLE]);
+        let engine = if self.wanted.gestures {
+            Self::read_enable(bus).and_then(|enable| {
+                bus.write(
+                    APDS,
+                    &[
+                        crate::sensors::apds9960::REG_ENABLE,
+                        enable & !GESTURE_ENGINES,
+                    ],
+                )
+            })
+        } else {
+            Ok(())
+        };
+        led.and(engine)
     }
 }
 
@@ -1111,6 +1130,50 @@ mod tests {
         bus.write(EXPANDER, &[REG_OUTPUT, 0xD1])?;
         module.stop(&mut bus)?;
         assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xF1));
+        Ok(())
+    }
+
+    #[test]
+    fn stop_switches_the_gesture_engine_off() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        // Without gestures the sensor is not touched.
+        let before = apds_writes(&sim).len();
+        module.stop(&mut bus)?;
+        assert_eq!(apds_writes(&sim).len(), before);
+
+        set_apds_register(&mut bus, 0x80, 0x03)?;
+        module.set_gestures(&mut bus, true)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x4F);
+        bus.log.clear();
+        module.stop(&mut bus)?;
+        // PEN, WEN and GEN are off, the light measurement is not.
+        assert_eq!(apds_register(&sim, 0x80), 0x03);
+        // The LED goes first: a failure of the rest must not keep it lit.
+        let led = bus
+            .log
+            .iter()
+            .position(|t| matches!(t, Transaction::Write(a, _) if *a == EXPANDER));
+        let engine = bus
+            .log
+            .iter()
+            .position(|t| matches!(t, Transaction::Write(a, _) if *a == APDS));
+        assert!(led.is_some() && led < engine, "{:?}", bus.log);
+        Ok(())
+    }
+
+    #[test]
+    fn switching_gestures_on_clears_the_fifo() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        module.set_gestures(&mut bus, true)?;
+        // What an earlier run left in the FIFO.
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        assert_eq!(apds_register(&sim, 0xAE), 32);
+        module.set_gestures(&mut bus, true)?;
+        assert_eq!(apds_register(&sim, 0xAE), 0);
         Ok(())
     }
 
@@ -1567,6 +1630,8 @@ mod tests {
                 one(0xAA, 0x00),
                 // Last, so that nothing runs on half a configuration.
                 one(0x80, 0x4D),
+                // Datasets of an earlier run are not gestures.
+                one(0xAB, 0x04),
             ]
         );
         Ok(())
