@@ -14,6 +14,10 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tracing::{debug, info, warn};
+
+use crate::bus::{BusError, Clock, I2cBus};
+use crate::climate::select_channel;
 
 /// The module's TCA9534A (A0 = A1 = GND, A2 = VDD). The schematic's 0x38 is
 /// out of date.
@@ -21,12 +25,26 @@ pub const EXPANDER: u8 = 0x3C;
 /// The module's APDS-9960.
 pub const APDS: u8 = 0x39;
 
+const REG_INPUT: u8 = 0x00;
+const REG_OUTPUT: u8 = 0x01;
+const REG_CONFIG: u8 = 0x03;
+const REG_APDS_ID: u8 = 0x92;
+
 /// Output with the LEDs off, the display off (P2) and the backlight (P0) and
 /// display select (P7) high.
 pub const OUT_IDLE: u8 = 0xF1;
+/// Direction register: the buttons (P1, P3) are inputs, everything else an
+/// output.
+const CONFIG: u8 = 0x0A;
+/// The input pins; what the other pins read must be what was written.
+const INPUT_PINS: u8 = 0x0A;
 
 /// Time between two polls of the buttons, counted from the end of the last.
 pub const POLL: Duration = Duration::from_millis(100);
+/// Polls in a row that fail before the module counts as gone.
+const LOST_AFTER: u8 = 3;
+/// Disagreeing reads of the output pins in a row that mean a reset expander.
+const RESET_AFTER: u8 = 2;
 
 /// APDS-9960 ID register values: 0xAB on the part the module is fitted with;
 /// 0xA8 and 0x9C are accepted too, as the HARDWARIO firmware does.
@@ -171,9 +189,399 @@ pub struct InputEvent {
     pub event: InputKind,
 }
 
+/// Non-fatal errors mean "not here"; transport failures propagate.
+fn absent_on_nack<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
+    match r {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if e.is_fatal() => Err(e),
+        Err(e) => {
+            debug!("LCD Module probe: {e}");
+            Ok(None)
+        }
+    }
+}
+
+pub struct LcdModule {
+    channel: u8,
+    wanted: LcdWanted,
+    /// What was last written to the output register.
+    out: u8,
+    next_poll: Duration,
+    failed_polls: u8,
+    disagreeing_reads: u8,
+}
+
+impl LcdModule {
+    /// Look for an LCD Module on the given switch channels and set it up.
+    /// `Ok(None)` when nothing answers, or when the expander at 0x3C has no
+    /// APDS-9960 beside it (then it is not an LCD Module and stays untouched).
+    pub fn detect(
+        bus: &mut dyn I2cBus,
+        channels: &[u8],
+        wanted: &LcdWanted,
+    ) -> Result<Option<Self>, BusError> {
+        for &channel in channels {
+            if absent_on_nack(select_channel(bus, channel))?.is_none() {
+                continue;
+            }
+            let mut config = [0u8];
+            if absent_on_nack(bus.write_read(EXPANDER, &[REG_CONFIG], &mut config))?.is_none() {
+                continue;
+            }
+            let mut id = [0u8];
+            let apds = absent_on_nack(bus.write_read(APDS, &[REG_APDS_ID], &mut id))?;
+            if !apds.is_some_and(|()| is_apds_id(id[0])) {
+                debug!(
+                    "0x{EXPANDER:02x} on I2C channel {channel} has no APDS-9960: not an LCD Module"
+                );
+                continue;
+            }
+            let mut module = Self {
+                channel,
+                wanted: *wanted,
+                out: OUT_IDLE,
+                next_poll: Duration::ZERO,
+                failed_polls: 0,
+                disagreeing_reads: 0,
+            };
+            if absent_on_nack(module.init(bus))?.is_none() {
+                continue;
+            }
+            info!("LCD Module found on I2C channel {channel}");
+            return Ok(Some(module));
+        }
+        Ok(None)
+    }
+
+    pub fn info(&self) -> LcdInfo {
+        LcdInfo {
+            channel: self.channel,
+            address: EXPANDER,
+            led: self.wanted.led,
+            alert_signal: self.wanted.alert_signal,
+            gestures: self.wanted.gestures,
+        }
+    }
+
+    pub fn channel(&self) -> u8 {
+        self.channel
+    }
+
+    /// When the next poll is due, on the acquisition clock.
+    pub fn next_poll(&self) -> Duration {
+        self.next_poll
+    }
+
+    /// The module stopped answering and is to be dropped.
+    pub fn gone(&self) -> bool {
+        self.failed_polls >= LOST_AFTER
+    }
+
+    /// Outputs first, so that no pin changes level when it becomes an
+    /// output, then the direction register. Also after a power loss of the
+    /// module (the registers are back at their defaults).
+    fn init(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        self.out = OUT_IDLE;
+        bus.write(EXPANDER, &[REG_OUTPUT, self.out])?;
+        bus.write(EXPANDER, &[REG_CONFIG, CONFIG])
+    }
+
+    /// Read the buttons. The next poll is due [`POLL`] after this one ends,
+    /// whatever happens, so a poll that cannot run is not asked for again at
+    /// once.
+    pub fn poll(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        clock: &dyn Clock,
+    ) -> Result<Vec<InputEvent>, BusError> {
+        let result = self.read_inputs(bus);
+        self.next_poll = clock.now() + POLL;
+        result.map(|()| Vec::new())
+    }
+
+    fn read_inputs(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        let mut input = [0u8];
+        let read = select_channel(bus, self.channel)
+            .and_then(|()| bus.write_read(EXPANDER, &[REG_INPUT], &mut input));
+        if let Err(e) = read {
+            if e.is_fatal() {
+                return Err(e);
+            }
+            self.fail();
+            return Ok(());
+        }
+        // The output pins must read what was written; anything else is a
+        // garbled transfer, or a module that lost power.
+        if (input[0] ^ self.out) & !INPUT_PINS != 0 {
+            self.disagreeing_reads += 1;
+            if self.disagreeing_reads >= RESET_AFTER {
+                self.disagreeing_reads = 0;
+                warn!(
+                    "LCD Module on channel {} was reset, setting it up again",
+                    self.channel
+                );
+                // A set-up counts against the module until a read agrees
+                // again. A module that keeps reading wrong, or does not take
+                // the set-up, is then dropped like one that stopped
+                // answering, not set up five times a second for good; and
+                // only a transport failure is the bridge's.
+                let set_up = self.init(bus);
+                self.fail();
+                if let Err(e) = set_up
+                    && e.is_fatal()
+                {
+                    return Err(e);
+                }
+            }
+            return Ok(());
+        }
+        self.failed_polls = 0;
+        self.disagreeing_reads = 0;
+        Ok(())
+    }
+
+    /// Count a poll that failed, and say so when the module is given up.
+    fn fail(&mut self) {
+        self.failed_polls = self.failed_polls.saturating_add(1);
+        if self.gone() {
+            warn!("LCD Module on channel {} stopped answering", self.channel);
+        }
+    }
+
+    /// Switch the LEDs off, as the program ends.
+    pub fn stop(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        select_channel(bus, self.channel)?;
+        self.out = OUT_IDLE;
+        bus.write(EXPANDER, &[REG_OUTPUT, OUT_IDLE])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bus::mock::{
+        LcdSim, MockBus, MockClock, SimTca9534a, Transaction, attach_lcd_module,
+    };
+    use crate::model::DeviceInfo;
+
+    fn bus_with_lcd(channel: usize) -> (MockBus, LcdSim) {
+        let mut bus = MockBus::new();
+        let sim = attach_lcd_module(&mut bus, channel);
+        (bus, sim)
+    }
+
+    fn detected(bus: &mut MockBus) -> Result<LcdModule, BusError> {
+        match LcdModule::detect(bus, &[0, 1], &LcdWanted::default())? {
+            Some(m) => Ok(m),
+            None => panic!("LCD Module not detected"),
+        }
+    }
+
+    fn writes_to_expander(bus: &MockBus) -> Vec<Vec<u8>> {
+        bus.log
+            .iter()
+            .filter_map(|t| match t {
+                Transaction::Write(a, d) if *a == EXPANDER => Some(d.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn detects_the_lcd_module_by_expander_and_apds() -> Result<(), BusError> {
+        let (mut bus, _sim) = bus_with_lcd(1);
+        let module = detected(&mut bus)?;
+        assert_eq!(
+            module.info(),
+            LcdInfo {
+                channel: 1,
+                address: 0x3C,
+                led: LedState::default(),
+                alert_signal: false,
+                gestures: false,
+            }
+        );
+        let mut empty = MockBus::new();
+        assert!(LcdModule::detect(&mut empty, &[0, 1], &LcdWanted::default())?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn an_expander_at_0x3c_without_the_apds_is_not_an_lcd_module() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, EXPANDER, Box::new(SimTca9534a::new()));
+        assert!(LcdModule::detect(&mut bus, &[0, 1], &LcdWanted::default())?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_is_written_to_0x3c_before_both_checks_pass() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, EXPANDER, Box::new(SimTca9534a::new()));
+        LcdModule::detect(&mut bus, &[0, 1], &LcdWanted::default())?;
+        assert!(writes_to_expander(&bus).is_empty());
+
+        let (mut bus, _sim) = bus_with_lcd(0);
+        detected(&mut bus)?;
+        let apds_check = bus.log.iter().position(
+            |t| matches!(t, Transaction::WriteRead(a, w, _) if *a == APDS && w == &[REG_APDS_ID]),
+        );
+        let first_write = bus
+            .log
+            .iter()
+            .position(|t| matches!(t, Transaction::Write(a, _) if *a == EXPANDER));
+        assert!(apds_check < first_write, "{:?}", bus.log);
+        assert!(apds_check.is_some() && first_write.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn init_writes_output_0xf1_then_config_0x0a() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        detected(&mut bus)?;
+        assert_eq!(
+            writes_to_expander(&bus),
+            vec![vec![0x01, 0xF1], vec![0x03, 0x0A]]
+        );
+        let Ok(pins) = sim.expander.lock() else {
+            panic!("pins poisoned");
+        };
+        assert_eq!((pins.output(), pins.config()), (0xF1, 0x0A));
+        Ok(())
+    }
+
+    #[test]
+    fn an_lcd_module_that_stops_answering_is_dropped_after_three_polls() -> Result<(), BusError> {
+        let (mut bus, _sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.poll(&mut bus, &clock)?;
+        assert!(!module.gone());
+        bus.detach_all(0);
+        for _ in 0..2 {
+            module.poll(&mut bus, &clock)?;
+            assert!(!module.gone());
+        }
+        module.poll(&mut bus, &clock)?;
+        assert!(module.gone());
+        Ok(())
+    }
+
+    #[test]
+    fn a_reset_expander_is_set_up_again() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.power_cycle();
+        }
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(
+            sim.expander.lock().map(|p| p.config()).ok(),
+            Some(0xFF),
+            "one odd read is ignored"
+        );
+        module.poll(&mut bus, &clock)?;
+        let Ok(pins) = sim.expander.lock() else {
+            panic!("pins poisoned");
+        };
+        assert_eq!((pins.output(), pins.config()), (0xF1, 0x0A));
+        Ok(())
+    }
+
+    #[test]
+    fn a_module_that_keeps_reading_wrong_is_dropped() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        // An output pin that never reads what was written (a damaged
+        // module): every second poll sets the module up again.
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.garble = std::iter::repeat_n(0x10, 6).collect();
+        }
+        for _ in 0..5 {
+            module.poll(&mut bus, &clock)?;
+            assert!(!module.gone());
+        }
+        module.poll(&mut bus, &clock)?;
+        assert!(module.gone(), "three set-ups without a good read between");
+        Ok(())
+    }
+
+    #[test]
+    fn a_good_read_after_a_set_up_clears_the_count() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        let garble = |n: usize| {
+            if let Ok(mut pins) = sim.expander.lock() {
+                pins.garble = std::iter::repeat_n(0x10, n).collect();
+            }
+        };
+        // One set-up, then good reads, then two more set-ups: never three
+        // in a row.
+        garble(2);
+        for _ in 0..3 {
+            module.poll(&mut bus, &clock)?;
+        }
+        garble(4);
+        for _ in 0..4 {
+            module.poll(&mut bus, &clock)?;
+        }
+        assert!(!module.gone());
+        Ok(())
+    }
+
+    /// A bus on which the expander refuses writes, as a module unplugged
+    /// between a read and the set-up that follows it.
+    struct RefusesWrites {
+        inner: MockBus,
+        refuse: bool,
+    }
+
+    impl I2cBus for RefusesWrites {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            if self.refuse && addr == EXPANDER {
+                return Err(BusError::AddrNack);
+            }
+            self.inner.write(addr, data)
+        }
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.inner.read(addr, buf)
+        }
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.inner.write_read(addr, wr, rd)
+        }
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn a_set_up_that_is_refused_is_a_failed_poll_not_a_lost_bridge() -> Result<(), BusError> {
+        let (inner, sim) = bus_with_lcd(0);
+        let mut bus = RefusesWrites {
+            inner,
+            refuse: false,
+        };
+        let clock = MockClock::new();
+        let mut module = match LcdModule::detect(&mut bus, &[0], &LcdWanted::default())? {
+            Some(m) => m,
+            None => panic!("LCD Module not detected"),
+        };
+        if let Ok(mut pins) = sim.expander.lock() {
+            pins.garble = std::iter::repeat_n(0x10, 2).collect();
+        }
+        bus.refuse = true;
+        module.poll(&mut bus, &clock)?;
+        // An error here would be taken for a lost bridge by the acquisition.
+        module.poll(&mut bus, &clock)?;
+        assert!(!module.gone());
+        Ok(())
+    }
 
     #[test]
     fn the_colours_pull_their_lines_low() {
@@ -186,6 +594,74 @@ mod tests {
         assert_eq!(output(LedColor::Cyan), 0xA1);
         assert_eq!(output(LedColor::Magenta), 0x91);
         assert_eq!(output(LedColor::White), 0x81);
+    }
+
+    #[test]
+    fn stop_turns_the_leds_off() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        bus.write(EXPANDER, &[REG_OUTPUT, 0xD1])?;
+        module.stop(&mut bus)?;
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xF1));
+        Ok(())
+    }
+
+    /// A bus on which every transfer takes 20 ms of the clock's time.
+    struct SlowBus {
+        inner: MockBus,
+        clock: std::sync::Arc<MockClock>,
+    }
+
+    impl I2cBus for SlowBus {
+        fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+            self.clock.sleep(Duration::from_millis(20));
+            self.inner.write(addr, data)
+        }
+        fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+            self.clock.sleep(Duration::from_millis(20));
+            self.inner.read(addr, buf)
+        }
+        fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+            self.clock.sleep(Duration::from_millis(20));
+            self.inner.write_read(addr, wr, rd)
+        }
+        fn recover(&mut self) -> Result<(), BusError> {
+            self.inner.recover()
+        }
+        fn info(&self) -> &DeviceInfo {
+            self.inner.info()
+        }
+    }
+
+    #[test]
+    fn the_next_poll_counts_from_the_end_of_the_last() -> Result<(), BusError> {
+        let (inner, _sim) = bus_with_lcd(0);
+        let clock = std::sync::Arc::new(MockClock::new());
+        let mut bus = SlowBus {
+            inner,
+            clock: clock.clone(),
+        };
+        let mut module = match LcdModule::detect(&mut bus, &[0], &LcdWanted::default())? {
+            Some(m) => m,
+            None => panic!("LCD Module not detected"),
+        };
+        let start = clock.now();
+        module.poll(&mut bus, clock.as_ref())?;
+        // The channel select and the read took 40 ms.
+        assert_eq!(module.next_poll(), start + Duration::from_millis(40) + POLL);
+        Ok(())
+    }
+
+    #[test]
+    fn a_poll_that_cannot_run_still_moves_the_next_one_on() -> Result<(), BusError> {
+        let (mut bus, _sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        clock.sleep(Duration::from_secs(5));
+        let mut module = detected(&mut bus)?;
+        bus.detach_all(0);
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(module.next_poll(), clock.now() + POLL);
+        Ok(())
     }
 
     #[test]
