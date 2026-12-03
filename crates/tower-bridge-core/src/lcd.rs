@@ -126,6 +126,16 @@ pub struct LedState {
     pub blink: bool,
 }
 
+impl LedState {
+    /// The state after `change`; a field the change does not name stays.
+    pub fn with(self, change: LedChange) -> Self {
+        Self {
+            color: change.color.unwrap_or(self.color),
+            blink: change.blink.unwrap_or(self.blink),
+        }
+    }
+}
+
 /// A change of the LED; a field that is not named stays as it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LedChange {
@@ -337,12 +347,7 @@ impl LcdModule {
     /// Change the colour or the blinking. The change is kept even when the
     /// write fails: the next poll writes it again.
     pub fn set_led(&mut self, bus: &mut dyn I2cBus, change: LedChange) -> Result<(), BusError> {
-        if let Some(color) = change.color {
-            self.wanted.led.color = color;
-        }
-        if let Some(blink) = change.blink {
-            self.wanted.led.blink = blink;
-        }
+        self.wanted.led = self.wanted.led.with(change);
         self.restart_blink();
         select_channel(bus, self.channel)?;
         self.write_output(bus)
