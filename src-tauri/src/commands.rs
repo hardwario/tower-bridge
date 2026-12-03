@@ -8,7 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedChange};
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -343,6 +343,14 @@ pub async fn identify_device(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn set_relay(app: AppHandle, state: bool) -> CmdResult<RelayInfo> {
     tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_relay(state))
+        .await?
+        .map_err(acq_error)
+}
+
+/// Change the LCD Module's LED; resolves with the module's new state.
+#[tauri::command]
+pub async fn set_led(app: AppHandle, change: LedChange) -> CmdResult<LcdInfo> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_led(change))
         .await?
         .map_err(acq_error)
 }

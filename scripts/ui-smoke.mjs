@@ -141,6 +141,17 @@ CASES.push([
     ["hover", "aside :text-is('LCD Module')"],
   ],
 ]);
+// The LCD Module's card: a colour, blinking, and the alert signal over them.
+CASES.push([
+  "lang=en&lcd=1",
+  [
+    ["click", ".card.lcd button:has-text('Red')"],
+    ["click", ".card.lcd [role=switch]"],
+    ["click", ".card.lcd button:has-text('Off')"],
+  ],
+]);
+CASES.push(["lang=cs&lcd=signal&theme=dark", [["click", ".card.lcd button:has-text('Zelená')"]]]);
+CASES.push(["lang=de&lcd=blink&tags=0", [["hover", ".card.lcd .head .info"]]]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.

@@ -156,6 +156,26 @@ export const en = {
     failed: "Switching failed: {error}",
     gone: "The Relay Module does not respond.",
   },
+  lcd: {
+    title: "Buttons and LED",
+    color: "Color",
+    colors: {
+      off: "Off",
+      red: "Red",
+      green: "Green",
+      blue: "Blue",
+      yellow: "Yellow",
+      cyan: "Cyan",
+      magenta: "Magenta",
+      white: "White",
+    },
+    blink: "Blink",
+    alertSignal: "The LED signals an active alert.",
+    displayNote:
+      "The display needs a Core Module: the Bridge Module cannot drive it.",
+    failed: "Setting the LED failed: {error}",
+    gone: "The LCD Module does not respond.",
+  },
   data: {
     title: "Data",
     range: "Time range",
