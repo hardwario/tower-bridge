@@ -113,6 +113,8 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+    /// What the acquisition was last told about the LED's alert signal.
+    led_signal: bool,
 }
 
 /// Whether the LCD Module's LED should blink for an alert: only when the
@@ -151,6 +153,7 @@ pub fn spawn(
                 mqtt_commands,
                 last_retention: None,
                 presence: Presence::default(),
+                led_signal: false,
             };
             // A panic must not silently end storage, alerts and MQTT while
             // the front end looks alive.
@@ -292,7 +295,7 @@ impl Hub {
     }
 
     /// Store and announce the active alerts when they changed.
-    fn publish_active_alerts(&self) {
+    fn publish_active_alerts(&mut self) {
         let active = self.engine.active();
         if *self.state.alerts.read() == active {
             return;
@@ -302,11 +305,16 @@ impl Hub {
         self.signal_alerts_on_led(&active);
     }
 
-    /// Tell the acquisition whether the LED is to signal an alert. It keeps
-    /// the wish for a module that is not there yet.
-    fn signal_alerts_on_led(&self, active: &[ActiveAlert]) {
+    /// Tell the acquisition whether the LED is to signal an alert, when that
+    /// changed. It keeps the wish for a module that is not there yet. The
+    /// active alerts change with every reading (their values do), the signal
+    /// only when the first alert starts or the last one ends.
+    fn signal_alerts_on_led(&mut self, active: &[ActiveAlert]) {
         let on = led_signal(self.state.mode, &self.state.settings().lcd, active);
-        let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
+        if on != self.led_signal {
+            self.led_signal = on;
+            let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
+        }
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -524,7 +532,8 @@ impl Hub {
             self.state.observer().alerts_active(&self.state, &active);
         }
         if old.alerts != new.alerts || old.lcd != new.lcd {
-            self.signal_alerts_on_led(&self.engine.active());
+            let active = self.engine.active();
+            self.signal_alerts_on_led(&active);
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
@@ -704,5 +713,96 @@ mod tests {
     fn turning_led_alert_off_stops_the_signal() {
         let lcd = LcdSettings { led_alert: false };
         assert!(!led_signal(Mode::Full, &lcd, &[active_alert()]));
+    }
+
+    /// A hub with the alert on temperature above 25 and a channel to see what
+    /// it tells the acquisition.
+    fn hub_with_temperature_alert() -> (Hub, Receiver<AcqCommand>) {
+        let mut settings = Settings::default();
+        settings.alerts.temperature = tower_bridge_core::alerts::AlertRule {
+            enabled: true,
+            min: None,
+            max: Some(25.0),
+            ..Default::default()
+        };
+        let (acq_tx, acq_rx) = crossbeam_channel::unbounded();
+        let (hub_tx, _hub_rx) = crossbeam_channel::unbounded();
+        let engine = AlertEngine::new(settings.alerts.clone());
+        let state = Arc::new_cyclic(|me| ServiceState {
+            settings: parking_lot::RwLock::new(Arc::new(settings)),
+            settings_lock: parking_lot::Mutex::new(()),
+            latest: parking_lot::RwLock::new(Vec::new()),
+            device: parking_lot::RwLock::new(DeviceState::Searching),
+            relay: parking_lot::RwLock::new(None),
+            nfc: parking_lot::RwLock::new(None),
+            gps: parking_lot::RwLock::new(None),
+            lcd: parking_lot::RwLock::new(None),
+            alerts: parking_lot::RwLock::new(Vec::new()),
+            mqtt: parking_lot::RwLock::new(MqttState::Disabled),
+            api: parking_lot::RwLock::new(crate::state::ApiState::Disabled),
+            paths: crate::paths::Paths {
+                data_dir: std::env::temp_dir(),
+                portable: false,
+                custom: true,
+            },
+            mode: Mode::Full,
+            simulated: true,
+            program: "test".into(),
+            version: "0".into(),
+            acq_tx,
+            hub_tx,
+            observer: Arc::new(crate::observer::Silent),
+            api_server: Default::default(),
+            me: me.clone(),
+        });
+        let (mqtt_commands, _) = crossbeam_channel::unbounded();
+        let hub = Hub {
+            state,
+            store: None,
+            engine,
+            mqtt: None,
+            mqtt_commands,
+            last_retention: None,
+            presence: Presence::default(),
+            led_signal: false,
+        };
+        (hub, acq_rx)
+    }
+
+    fn temperature(ts: i64, celsius: f64) -> Reading {
+        Reading {
+            ts,
+            device: "SN".into(),
+            channel: 0,
+            sensor: None,
+            values: tower_bridge_core::model::Values {
+                temperature: Some(celsius),
+                ..Default::default()
+            },
+            altitude: None,
+        }
+    }
+
+    fn signals(rx: &Receiver<AcqCommand>) -> Vec<bool> {
+        rx.try_iter()
+            .filter_map(|c| match c {
+                AcqCommand::SetLedSignal(on) => Some(on),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_led_signal_is_sent_once_while_an_alert_stays_active() {
+        let (mut hub, rx) = hub_with_temperature_alert();
+        // Each reading changes the active alert's value, not whether there is one.
+        hub.on_reading(temperature(1_000, 26.0));
+        hub.on_reading(temperature(2_000, 27.0));
+        hub.on_reading(temperature(3_000, 28.0));
+        assert_eq!(signals(&rx), vec![true]);
+        // Back to normal: told once more.
+        hub.on_reading(temperature(4_000, 20.0));
+        hub.on_reading(temperature(5_000, 21.0));
+        assert_eq!(signals(&rx), vec![false]);
     }
 }

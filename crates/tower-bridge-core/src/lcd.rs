@@ -356,6 +356,11 @@ impl LcdModule {
 
     /// Blink red while an alert is signalled, over whatever the user set.
     pub fn set_alert_signal(&mut self, bus: &mut dyn I2cBus, on: bool) -> Result<(), BusError> {
+        // Nothing changes when the signal is as it was: no restart of a
+        // running blink, and the bus is left alone.
+        if self.wanted.alert_signal == on {
+            return Ok(());
+        }
         self.wanted.alert_signal = on;
         self.restart_blink();
         select_channel(bus, self.channel)?;
@@ -777,6 +782,33 @@ mod tests {
         let info = module.info();
         assert_eq!(info.led.color, LedColor::Green, "the manual state is kept");
         assert!(info.alert_signal);
+        Ok(())
+    }
+
+    #[test]
+    fn repeating_the_signal_leaves_the_blink_alone() -> Result<(), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        module.set_alert_signal(&mut bus, true)?;
+        module.poll(&mut bus, &clock)?;
+        clock.sleep(Duration::from_millis(500));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "in the dark half");
+        // The same signal again, as often as the hub says it: no restart of
+        // the blink to its lit half, and nothing on the bus.
+        let transactions = bus.log.len();
+        for _ in 0..3 {
+            module.set_alert_signal(&mut bus, true)?;
+        }
+        assert_eq!(bus.log.len(), transactions);
+        assert_eq!(output(&sim), Some(0xF1));
+        clock.sleep(Duration::from_millis(400));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xF1), "the half runs its time out");
+        clock.sleep(Duration::from_millis(100));
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(output(&sim), Some(0xD1));
         Ok(())
     }
 
