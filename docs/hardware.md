@@ -537,12 +537,14 @@ Off by default; *Settings, LCD Module, Read gestures and proximity* turns the
 gesture engine on. The app then writes the engine's configuration (WTIME
 `0xEE`, CONFIG1 `0x60`, PPULSE `0x87`, CONFIG2 `0x01`, CONFIG3 `0`, GPENTH 40,
 GEXTH 30, GCONF1 `0x40`, GCONF2 `0x26`, the four offsets 0, GPULSE `0xC9`,
-GCONF3 `0`) and last switches on PEN, GEN and WEN in ENABLE, each time by
-reading the register and changing only those bits: PON and AEN belong to the
-light measurement, and turning the gestures off clears only PEN, GEN and WEN.
+GCONF3 `0`) and last switches on PON, PEN, GEN and WEN in ENABLE, each time by
+reading the register and changing only those bits (the engines need PON, and
+the light measurement that also sets it runs only in a measurement cycle).
+AEN belongs to the light measurement, and turning the gestures off clears only
+PEN, GEN and WEN.
 GCONF2 sets a gesture gain of 2x, 100 mA and a 30.8 ms wait; 4x saturates on
-the LCD Module. Once a minute ENABLE is read, and when GEN is gone (the sensor
-lost power) the configuration is written again.
+the LCD Module. Once a minute ENABLE is read, and when GEN or PON is gone (the
+sensor lost power) the configuration is written again.
 
 The engine runs a gesture on its own whenever a hand is near. The app reads
 GCONF4 and the two registers after it (GFLVL, GSTATUS) with one five-byte

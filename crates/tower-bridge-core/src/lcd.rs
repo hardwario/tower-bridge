@@ -48,12 +48,15 @@ const BLINK_HALF: Duration = Duration::from_millis(500);
 const HOLD: Duration = Duration::from_secs(1);
 /// The buttons' pins, left and right.
 const BUTTON_PINS: [(Input, u8); 2] = [(Input::Left, 0x08), (Input::Right, 0x02)];
-/// APDS-9960 ENABLE bits of the proximity, wait and gesture engines. PON and
-/// AEN belong to the light driver.
+/// APDS-9960 ENABLE bits of the proximity, wait and gesture engines. AEN
+/// belongs to the light driver; PON is set here too, since the engines need
+/// it and the light driver runs only in a measurement cycle (which a channel
+/// without sensors never has).
 const ENABLE_PEN: u8 = 0x04;
 const ENABLE_WEN: u8 = 0x08;
 const ENABLE_GEN: u8 = 0x40;
 const GESTURE_ENGINES: u8 = ENABLE_PEN | ENABLE_WEN | ENABLE_GEN;
+const GESTURE_NEEDS: u8 = GESTURE_ENGINES | crate::sensors::apds9960::ENABLE_PON;
 /// What the gesture engine is configured with: WTIME about 50 ms, CONFIG1,
 /// PPULSE, CONFIG2, CONFIG3, the entry and exit thresholds, GCONF1, GCONF2
 /// (2x gain, 100 mA, 30.8 ms wait; 4x saturates on the LCD Module), the four
@@ -505,10 +508,7 @@ impl LcdModule {
         let enable = Self::read_enable(bus)?;
         bus.write(
             APDS,
-            &[
-                crate::sensors::apds9960::REG_ENABLE,
-                enable | GESTURE_ENGINES,
-            ],
+            &[crate::sensors::apds9960::REG_ENABLE, enable | GESTURE_NEEDS],
         )
     }
 
@@ -545,7 +545,8 @@ impl LcdModule {
         }
         self.gestures_checked = Some(now + PROBE_INTERVAL);
         let result = Self::read_enable(bus).and_then(|enable| {
-            if enable & ENABLE_GEN == 0 {
+            let runs = ENABLE_GEN | crate::sensors::apds9960::ENABLE_PON;
+            if enable & runs != runs {
                 warn!(
                     "LCD Module on channel {}: the gesture engine was off, setting it up again",
                     self.channel
@@ -1565,9 +1566,23 @@ mod tests {
                 one(0xA6, 0xC9),
                 one(0xAA, 0x00),
                 // Last, so that nothing runs on half a configuration.
-                one(0x80, 0x4C),
+                one(0x80, 0x4D),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn gestures_switch_the_sensor_on_themselves() -> Result<(), BusError> {
+        // No light measurement has run: nothing has set PON, which the
+        // gesture engine needs. AEN stays with the light driver.
+        let (mut bus, sim) = bus_with_lcd(0);
+        let mut module = detected(&mut bus)?;
+        module.set_gestures(&mut bus, true)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x4D);
+        // Switching off leaves PON for the light driver.
+        module.set_gestures(&mut bus, false)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x01);
         Ok(())
     }
 
@@ -1647,6 +1662,13 @@ mod tests {
         module.poll(&mut bus, &clock)?;
         assert_eq!(apds_register(&sim, 0x80) & 0x4C, 0x4C);
         assert_eq!(apds_register(&sim, 0xA0), 40);
+
+        // PON gone alone (GEN still set) is as good as lost: the engine
+        // does not run without it.
+        set_apds_register(&mut bus, 0x80, 0x4C)?;
+        clock.sleep(crate::acquisition::PROBE_INTERVAL);
+        module.poll(&mut bus, &clock)?;
+        assert_eq!(apds_register(&sim, 0x80), 0x4D);
         Ok(())
     }
 
