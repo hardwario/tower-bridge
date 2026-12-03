@@ -248,7 +248,8 @@ or extends a running pulse. Returns once the relay has switched over.",
             "description": "Set the colour and the blinking of the RGB LED on the TOWER LCD Module. \
 The three colour lines are on or off, so there are seven colours and 'off'; there is no brightness. \
 A field that is not given stays as it is. While an alert is active the LED blinks red and shows this \
-setting again afterwards. Fails when no LCD Module is connected.",
+setting again afterwards, when \"Signal alerts with the LED\" is on in the app's settings (it is by default). \
+Fails when no LCD Module is connected.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1212,6 +1213,13 @@ mod tests {
         assert!(!names(false).contains(&"set_relay".to_string()));
         assert!(names(true).contains(&"set_led".to_string()));
         assert!(!names(false).contains(&"set_led".to_string()));
+        // What the description promises depends on a setting, and says so.
+        let set_led = tool_definitions(true)
+            .into_iter()
+            .find(|t| t["name"] == "set_led")
+            .and_then(|t| t["description"].as_str().map(String::from))
+            .unwrap_or_default();
+        assert!(set_led.contains("Signal alerts with the LED"), "{set_led}");
     }
 
     #[test]

@@ -226,7 +226,7 @@ pub fn document(info: &ApiInfo) -> Value {
             },
             "/api/v1/lcd/led": { "put": {
                 "summary": "Set the colour and the blinking of the LCD Module's LED",
-                "description": format!("{control} While an alert is active the LED blinks red and shows this setting again afterwards."),
+                "description": format!("{control} While an alert is active the LED blinks red and shows this setting again afterwards, unless *Signal alerts with the LED* is off in the settings (lcd.led_alert)."),
                 "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LedChange" } } } },
                 "responses": guarded(json!({ "200": { "description": "The module's new state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Lcd" } } } },
                     "400": { "description": "Nothing to change, or an invalid colour or blink", "content": error["content"].clone() },
