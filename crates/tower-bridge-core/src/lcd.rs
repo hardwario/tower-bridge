@@ -75,6 +75,26 @@ const GESTURE_CONFIG: [(u8, u8); 15] = [
     (0xA6, 0xC9),
     (0xAA, 0x00),
 ];
+/// GCONF4, from where GFLVL and GSTATUS follow within five bytes, and the
+/// FIFO's address.
+const REG_GCONF4: u8 = 0xAB;
+const REG_GFIFO: u8 = 0xFC;
+const GCONF4_GMODE: u8 = 0x01;
+const GCONF4_GFIFO_CLR: u8 = 0x04;
+/// A FIFO read is at most this long, and a multiple of a dataset's four bytes.
+const FIFO_CHUNK: usize = crate::bus::ft260::MAX_CHUNK;
+/// A gesture is judged by the datasets of its first two seconds.
+const GESTURE_WINDOW: Duration = Duration::from_secs(2);
+/// A hand over the sensor this long is near, not a gesture.
+const NEAR_AFTER: Duration = Duration::from_secs(1);
+/// A dataset counts when each of its four channels is over this.
+const DATASET_MIN: u8 = 30;
+/// A gesture needs the balance of one axis to move by more than this.
+const GESTURE_MIN_CHANGE: i32 = 20;
+/// How many quarter turns clockwise the module is turned from the chip's
+/// own U, R, D, L: 0 means that what the chip calls up is up on the module.
+/// To be set when tried on hardware.
+const GESTURE_ORIENTATION: usize = 0;
 /// Polls in a row that fail before the module counts as gone.
 const LOST_AFTER: u8 = 3;
 /// Disagreeing reads of the output pins in a row that mean a reset expander.
@@ -306,6 +326,64 @@ pub struct LcdModule {
     /// still runs; unset until the first poll after a change, which has the
     /// clock.
     gestures_checked: Option<Duration>,
+    hand: Hand,
+}
+
+/// What the gesture engine last showed.
+#[derive(Debug, Default)]
+struct Hand {
+    /// Since when a hand has been over the sensor (GMODE), as the polls saw.
+    since: Option<Duration>,
+    /// `near` was reported for this stay.
+    near_sent: bool,
+    /// The datasets read from the FIFO during this stay (U, D, L, R).
+    datasets: Vec<[u8; 4]>,
+    /// An idle engine is read every other poll; whether this one is.
+    idle_turn: bool,
+}
+
+/// The direction on the module for one the chip sees, by
+/// [`GESTURE_ORIENTATION`].
+fn oriented(chip: InputKind) -> InputKind {
+    const AROUND: [InputKind; 4] = [
+        InputKind::Up,
+        InputKind::Right,
+        InputKind::Down,
+        InputKind::Left,
+    ];
+    match AROUND.iter().position(|k| *k == chip) {
+        Some(i) => AROUND[(i + GESTURE_ORIENTATION) % 4],
+        None => chip,
+    }
+}
+
+/// The gesture in the datasets of a stay: the balance between the two
+/// photodiodes of each axis, in percent, from the first dataset to the last
+/// where all four channels are over [`DATASET_MIN`]. The axis that moved
+/// more, by more than [`GESTURE_MIN_CHANGE`], gives the direction. A hand
+/// that crossed from the D side to the U side is up, from the L side to the
+/// R side is right.
+fn gesture_of(datasets: &[[u8; 4]]) -> Option<InputKind> {
+    let strong = |d: &&[u8; 4]| d.iter().all(|&c| c > DATASET_MIN);
+    let first = datasets.iter().find(strong)?;
+    let last = datasets.iter().rev().find(strong)?;
+    let balance = |d: &[u8; 4]| {
+        let [u, dn, l, r] = d.map(i32::from);
+        ((u - dn) * 100 / (u + dn), (l - r) * 100 / (l + r))
+    };
+    let (ud0, lr0) = balance(first);
+    let (ud1, lr1) = balance(last);
+    let (ud, lr) = (ud1 - ud0, lr1 - lr0);
+    if ud.abs().max(lr.abs()) <= GESTURE_MIN_CHANGE {
+        return None;
+    }
+    let chip = match (ud.abs() > lr.abs(), ud > 0, lr > 0) {
+        (true, true, _) => InputKind::Up,
+        (true, false, _) => InputKind::Down,
+        (false, _, true) => InputKind::Left,
+        (false, _, false) => InputKind::Right,
+    };
+    Some(oriented(chip))
 }
 
 impl LcdModule {
@@ -344,6 +422,7 @@ impl LcdModule {
                 disagreeing_reads: 0,
                 buttons: [Button::Unknown; 2],
                 gestures_checked: None,
+                hand: Hand::default(),
             };
             if absent_on_nack(module.init(bus))?.is_none() {
                 continue;
@@ -438,6 +517,7 @@ impl LcdModule {
     pub fn set_gestures(&mut self, bus: &mut dyn I2cBus, on: bool) -> Result<(), BusError> {
         self.wanted.gestures = on;
         self.gestures_checked = None;
+        self.hand = Hand::default();
         select_channel(bus, self.channel)?;
         if on {
             return self.write_gestures(bus);
@@ -554,10 +634,101 @@ impl LcdModule {
             }
             self.blink(now);
             self.show(bus)?;
-            self.keep_gestures(bus, now)
+            self.keep_gestures(bus, now)?;
+            events.extend(self.read_gestures(bus, now)?);
+            Ok(())
         });
         self.next_poll = clock.now() + POLL;
         result.map(|()| events)
+    }
+
+    /// Read the gesture engine: every poll while a hand is over the sensor,
+    /// else every other one. A failed read waits for the next poll.
+    fn read_gestures(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        now: Duration,
+    ) -> Result<Vec<InputEvent>, BusError> {
+        if !self.wanted.gestures {
+            return Ok(Vec::new());
+        }
+        if self.hand.since.is_none() {
+            self.hand.idle_turn = !self.hand.idle_turn;
+            if !self.hand.idle_turn {
+                return Ok(Vec::new());
+            }
+        }
+        match self.read_hand(bus, now) {
+            Err(e) if e.is_fatal() => Err(e),
+            Err(e) => {
+                debug!("LCD Module gesture read: {e}");
+                Ok(Vec::new())
+            }
+            Ok(events) => Ok(events),
+        }
+    }
+
+    /// One look at the engine (the channel selected by the poll). A stay
+    /// starts when GMODE rises. While it lasts the FIFO is read up to two
+    /// seconds in, and after a second `near` is reported and the FIFO left
+    /// alone. When GMODE falls, `far` follows a `near`, else the datasets
+    /// give the gesture, if any; then the FIFO is cleared. GMODE itself is
+    /// never written back: writing 1 forces the engine into a gesture.
+    fn read_hand(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        now: Duration,
+    ) -> Result<Vec<InputEvent>, BusError> {
+        let mut state = [0u8; 5];
+        bus.write_read(APDS, &[REG_GCONF4], &mut state)?;
+        let (gmode, level) = (state[0] & GCONF4_GMODE != 0, usize::from(state[3]));
+        let mut events = Vec::new();
+        let mut report = |input, event| {
+            events.push(InputEvent {
+                ts: crate::acquisition::unix_ms(),
+                channel: self.channel,
+                input,
+                event,
+            });
+        };
+        if gmode {
+            let since = *self.hand.since.get_or_insert(now);
+            let elapsed = now.saturating_sub(since);
+            if !self.hand.near_sent && elapsed < GESTURE_WINDOW {
+                let mut left = level * 4;
+                while left > 0 {
+                    let mut chunk = [0u8; FIFO_CHUNK];
+                    let n = left.min(FIFO_CHUNK);
+                    bus.write_read(APDS, &[REG_GFIFO], &mut chunk[..n])?;
+                    let (datasets, _) = chunk[..n].as_chunks::<4>();
+                    self.hand.datasets.extend_from_slice(datasets);
+                    left -= n;
+                }
+            }
+            if !self.hand.near_sent && elapsed >= NEAR_AFTER {
+                self.hand.near_sent = true;
+                report(Input::Proximity, InputKind::Near);
+            }
+            return Ok(events);
+        }
+        if self.hand.since.is_none() {
+            return Ok(events);
+        }
+        if self.hand.near_sent {
+            report(Input::Proximity, InputKind::Far);
+        } else if let Some(gesture) = gesture_of(&self.hand.datasets) {
+            report(Input::Gesture, gesture);
+        }
+        self.hand = Hand {
+            idle_turn: self.hand.idle_turn,
+            ..Hand::default()
+        };
+        // A refused clear is of no use to retry: the next stay starts with
+        // the datasets the FIFO then holds.
+        match bus.write(APDS, &[REG_GCONF4, GCONF4_GFIFO_CLR]) {
+            Err(e) if e.is_fatal() => Err(e),
+            _ => Ok(events),
+        }
     }
 
     /// A click is reported when the button is let go and no read saw it down
@@ -1465,6 +1636,264 @@ mod tests {
         module.poll(&mut bus, &clock)?;
         assert_eq!(apds_register(&sim, 0x80) & 0x4C, 0x4C);
         assert_eq!(apds_register(&sim, 0xA0), 40);
+        Ok(())
+    }
+
+    fn module_with_gestures() -> Result<(MockBus, LcdSim, MockClock, LcdModule), BusError> {
+        let (mut bus, sim) = bus_with_lcd(0);
+        let clock = MockClock::new();
+        let mut module = detected(&mut bus)?;
+        // The light driver has switched the sensor on (PON and AEN).
+        set_apds_register(&mut bus, 0x80, 0x03)?;
+        module.set_gestures(&mut bus, true)?;
+        Ok((bus, sim, clock, module))
+    }
+
+    fn apds_reads(bus: &MockBus, reg: u8) -> Vec<usize> {
+        bus.log
+            .iter()
+            .filter_map(|t| match t {
+                Transaction::WriteRead(a, w, n) if *a == APDS && w == &[reg] => Some(*n),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A hand crosses the sensor from `from` to `to` and leaves; the events
+    /// of the polls on the way, 100 ms apart.
+    fn swipe_events(
+        from: crate::bus::mock::Photodiode,
+        to: crate::bus::mock::Photodiode,
+    ) -> Result<Vec<(Input, InputKind)>, BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        let mut events = poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.swipe(from, to);
+        }
+        for _ in 0..3 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        assert!(events.is_empty(), "nothing while the hand is there");
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_away();
+        }
+        for _ in 0..2 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        Ok(events)
+    }
+
+    #[test]
+    fn a_swipe_left_to_right_is_right() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        assert_eq!(
+            swipe_events(L, R)?,
+            vec![(Input::Gesture, oriented(InputKind::Right))]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_swipe_right_to_left_is_left() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        assert_eq!(
+            swipe_events(R, L)?,
+            vec![(Input::Gesture, oriented(InputKind::Left))]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_swipe_from_the_d_side_to_the_u_side_is_up() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{D, U};
+        assert_eq!(
+            swipe_events(D, U)?,
+            vec![(Input::Gesture, oriented(InputKind::Up))]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_swipe_from_the_u_side_to_the_d_side_is_down() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{D, U};
+        assert_eq!(
+            swipe_events(U, D)?,
+            vec![(Input::Gesture, oriented(InputKind::Down))]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_weak_swipe_is_nothing() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        // The left-right balance moves from +10 to -10: a change of 20, which
+        // is not over 20. A dataset with a dark channel counts for nothing.
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.push_dataset([20, 100, 100, 100]);
+            for _ in 0..3 {
+                apds.push_dataset([100, 100, 110, 90]);
+            }
+            for _ in 0..3 {
+                apds.push_dataset([100, 100, 90, 110]);
+            }
+            apds.push_dataset([100, 100, 10, 10]);
+        }
+        let mut events = Vec::new();
+        for _ in 0..3 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_away();
+        }
+        for _ in 0..2 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        assert!(events.is_empty(), "{events:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_hand_held_for_a_second_is_near_then_far() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        let mut events = Vec::new();
+        let mut at = Vec::new();
+        for i in 0..20 {
+            let e = poll_after(&mut module, &mut bus, &clock, 100)?;
+            if !e.is_empty() {
+                at.push(i);
+            }
+            events.extend(e);
+        }
+        assert_eq!(events, vec![(Input::Proximity, InputKind::Near)]);
+        // Not before a second of the hand being seen (the first read of it is
+        // the second or third poll: an idle engine is read every other one).
+        assert!(at[0] >= 10, "near after about a second: poll {at:?}");
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_away();
+        }
+        let far = poll_after(&mut module, &mut bus, &clock, 100)?;
+        assert_eq!(far, vec![(Input::Proximity, InputKind::Far)]);
+        Ok(())
+    }
+
+    #[test]
+    fn no_gesture_after_near() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.swipe(L, R);
+        }
+        let mut events = Vec::new();
+        for _ in 0..16 {
+            events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        }
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_away();
+        }
+        events.extend(poll_after(&mut module, &mut bus, &clock, 100)?);
+        assert_eq!(
+            events,
+            vec![
+                (Input::Proximity, InputKind::Near),
+                (Input::Proximity, InputKind::Far)
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_fifo_is_read_in_60_byte_chunks() -> Result<(), BusError> {
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.hand_over();
+        }
+        bus.log.clear();
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        assert_eq!(
+            apds_reads(&bus, 0xFC),
+            vec![60, 60, 8],
+            "32 datasets of 4 bytes"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn gmode_is_never_written_back() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        for _ in 0..2 {
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+            if let Ok(mut apds) = sim.apds.lock() {
+                apds.swipe(L, R);
+            }
+            for _ in 0..4 {
+                poll_after(&mut module, &mut bus, &clock, 100)?;
+            }
+            if let Ok(mut apds) = sim.apds.lock() {
+                apds.hand_away();
+            }
+            for _ in 0..3 {
+                poll_after(&mut module, &mut bus, &clock, 100)?;
+            }
+        }
+        let gconf4: Vec<Vec<u8>> = apds_writes(&sim)
+            .into_iter()
+            .filter(|(reg, _)| *reg == 0xAB)
+            .map(|(_, bytes)| bytes)
+            .collect();
+        assert!(!gconf4.is_empty());
+        assert!(
+            gconf4.iter().all(|b| b.iter().all(|v| v & 1 == 0)),
+            "GMODE written as 1: {gconf4:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_fifo_is_cleared_after_a_gesture() -> Result<(), BusError> {
+        use crate::bus::mock::Photodiode::{L, R};
+        let (mut bus, sim, clock, mut module) = module_with_gestures()?;
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.swipe(L, R);
+        }
+        for _ in 0..3 {
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+        }
+        // Datasets the read did not take stay until the clear.
+        if let Ok(mut apds) = sim.apds.lock() {
+            apds.push_dataset([100; 4]);
+            apds.hand_away();
+        }
+        poll_after(&mut module, &mut bus, &clock, 100)?;
+        assert!(apds_writes(&sim).contains(&(0xAB, vec![0x04])));
+        assert_eq!(apds_register(&sim, 0xAE), 0, "GFLVL");
+        Ok(())
+    }
+
+    #[test]
+    fn an_idle_engine_is_read_every_second_poll() -> Result<(), BusError> {
+        let (mut bus, _sim, clock, mut module) = module_with_gestures()?;
+        bus.log.clear();
+        for _ in 0..6 {
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+        }
+        assert_eq!(apds_reads(&bus, 0xAB), vec![5, 5, 5]);
+
+        module.set_gestures(&mut bus, false)?;
+        bus.log.clear();
+        for _ in 0..6 {
+            poll_after(&mut module, &mut bus, &clock, 100)?;
+        }
+        assert!(apds_reads(&bus, 0xAB).is_empty(), "off: no reads");
         Ok(())
     }
 

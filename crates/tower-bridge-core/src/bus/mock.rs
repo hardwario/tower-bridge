@@ -791,7 +791,14 @@ impl SimApds {
         self.regs[0] & on == on
     }
 
-    fn push_dataset(&mut self, dataset: [u8; 4]) {
+    /// The sensor measures a dataset (U, D, L, R) with a hand over it: the
+    /// engine runs and the dataset goes into the FIFO. Nothing happens while
+    /// the engine is off.
+    pub fn push_dataset(&mut self, dataset: [u8; 4]) {
+        if !self.gesture_engine_on() {
+            return;
+        }
+        self.gmode = true;
         if self.fifo.len() + 4 > Self::FIFO_BYTES {
             // A full FIFO keeps its old data.
             self.gfov = true;
@@ -804,10 +811,6 @@ impl SimApds {
     /// one: six datasets in the FIFO, the engine still running (see
     /// [`SimApds::hand_away`]). Nothing happens while the engine is off.
     pub fn swipe(&mut self, from: Photodiode, to: Photodiode) {
-        if !self.gesture_engine_on() {
-            return;
-        }
-        self.gmode = true;
         const STEPS: usize = 6;
         for step in 0..STEPS {
             let at = step as f64 / (STEPS - 1) as f64;
@@ -822,10 +825,6 @@ impl SimApds {
     /// A hand stays over the sensor: the engine runs and keeps filling the
     /// FIFO, which overflows.
     pub fn hand_over(&mut self) {
-        if !self.gesture_engine_on() {
-            return;
-        }
-        self.gmode = true;
         for _ in 0..Self::FIFO_BYTES / 4 + 1 {
             self.push_dataset([150; 4]);
         }
