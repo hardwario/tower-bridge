@@ -902,6 +902,13 @@ impl Worker {
             while let Ok(cmd) = self.rx.try_recv() {
                 used |= self.immediate_command(bus, relay, lcd, cmd);
             }
+            // Serving a relay command takes the commands behind it off the
+            // channel into `deferred`: the LED ones are not to wait there.
+            while let Some(i) = self.deferred.iter().position(AcqCommand::is_lcd) {
+                if let Some(cmd) = self.deferred.remove(i) {
+                    used |= self.immediate_command(bus, relay, lcd, cmd);
+                }
+            }
             let now = self.clock.now();
             if now >= until {
                 return used;
@@ -2601,6 +2608,39 @@ mod tests {
         let until = clock.now() + Duration::from_millis(100);
         assert!(worker.measure_idle(&mut bus, &mut relay, &mut lcd, until));
         assert!(matches!(done.try_recv(), Ok(Ok(i)) if i.led.color == LedColor::Red));
+        assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
+    }
+
+    #[test]
+    fn an_led_command_right_behind_a_relay_command_is_served_in_the_same_measurement() {
+        use crate::lcd::LedColor;
+        let mut bus = MockBus::new();
+        bus.attach(
+            1,
+            crate::relay::ADDR_DEFAULT,
+            Box::new(crate::bus::mock::SimTca9534a::new()),
+        );
+        let sim = crate::bus::mock::attach_lcd_module(&mut bus, 0);
+        let (commands, rx) = unbounded();
+        let (events, _events_rx) = unbounded();
+        let clock = Arc::new(MockClock::new());
+        let mut worker = Worker::new(AcqConfig::default(), clock.clone(), rx, events);
+        let (mut relay, mut lcd) = (None, None);
+        assert!(worker.probe_relay(&mut bus, &mut relay).is_ok());
+        assert!(worker.probe_lcd(&mut bus, &mut lcd).is_ok());
+        let (relay_reply, relay_done) = crossbeam_channel::bounded(1);
+        let (led_reply, led_done) = crossbeam_channel::bounded(1);
+        let _ = commands.send(AcqCommand::SetRelay(true, Some(relay_reply)));
+        let _ = commands.send(AcqCommand::SetLed(
+            led(LedColor::Red, None),
+            Some(led_reply),
+        ));
+        // Reading the relay command takes the commands behind it off the
+        // channel; the LED one must not wait for the end of the measurement.
+        let until = clock.now() + Duration::from_millis(100);
+        worker.measure_idle(&mut bus, &mut relay, &mut lcd, until);
+        assert!(matches!(relay_done.try_recv(), Ok(Ok(_))));
+        assert!(matches!(led_done.try_recv(), Ok(Ok(i)) if i.led.color == LedColor::Red));
         assert_eq!(sim.expander.lock().map(|p| p.output()).ok(), Some(0xD1));
     }
 
