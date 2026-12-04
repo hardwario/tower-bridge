@@ -9,7 +9,7 @@ Potřebujete:
 - **TOWER Bridge Module** připojený k počítači přes USB.
 - **TOWER Climate Module** (revize R1 nebo R2) pro teplotu, relativní vlhkost, osvětlení a atmosférický tlak.
 - Volitelně senzorové tagy TOWER, samostatně nebo vedle Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (s čipem HTS221, HDC2080, SHT20 nebo SHT30, který aplikace ukazuje za jeho názvem)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**

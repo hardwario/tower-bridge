@@ -76,8 +76,10 @@ limit this to one channel):
 | Part | Address | Probe |
 |---|---|---|
 | OPT3001 | `0x44`, then `0x45` (Lux Meter Tag) | device ID register `0x7F` reads `0x3001` |
-| SHT30 | `0x45` | soft reset `30 A2` acknowledged |
-| SHT20 | `0x40` | soft reset `FE` acknowledged |
+| SHT30 | `0x45`, then `0x44` (Humidity Tag) where no OPT3001 answers | soft reset `30 A2` acknowledged |
+| HDC2080 | `0x40`, then `0x41` | ID register `0xFC` reads `0x5449` |
+| SHT20 | `0x40`, unless an HDC2080 is there | soft reset `FE` acknowledged |
+| HTS221 | `0x5F` | WHO_AM_I register `0x0F` reads `0xBC` |
 | TMP112 | `0x48`, then `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
 
@@ -94,15 +96,32 @@ The parts on a channel are named after the module that carries them:
 |---|---|
 | SHT30 with OPT3001 (at `0x44`) or MPL3115A2 | Climate Module R2 |
 | SHT20 with TMP112 (at `0x48`) | Climate Module R1 |
-| otherwise SHT20 or SHT30 | Humidity Tag |
+| otherwise SHT30, SHT20, HDC2080 or HTS221 | Humidity Tag |
 | otherwise TMP112, and a TMP112 at `0x49` | Temperature Tag |
 | otherwise OPT3001, and an OPT3001 at `0x45` | Lux Meter Tag |
 | otherwise MPL3115A2 | Barometer Tag |
 
-Temperature comes from the SHT30, else the TMP112, else the SHT20 (the Humidity
-Tag measures both); humidity from the SHT30, else the SHT20. Checked on real
+The chip tells the Humidity Tag's revision, and twr-sdk, docs.hardwario.com and
+the schematics in `hardwario/twr-hardware` agree: HTS221 R1 (rev 1.1), HDC2080
+R2 (rev 2.1), SHT20 R3 (rev 3.0), SHT30 R4 (rev 4.0). The app names the tag
+after its chip: "TOWER Humidity Tag (SHT20)". For the R4 the sources differ on
+the address: the rev 4.0 schematic ties the SHT30's ADDR to VDD (`0x45`), while
+twr-sdk and the docs give `0x44` as the default; the app looks at `0x45`, then
+`0x44`.
+
+Temperature comes from the SHT30, else the TMP112, else the SHT20, the HDC2080
+or the HTS221 (the Humidity Tag measures both); humidity from the SHT30, else
+the SHT20, the HDC2080 or the HTS221. Checked on real
 hardware: the Humidity Tag (SHT20), Lux Meter Tag (OPT3001) and Barometer Tag
 (MPL3115A2) on channel 1 next to a Climate Module R1 on channel 0.
+
+Some tags collide with a Climate Module on one channel: a Humidity Tag with an
+HDC2080 at `0x40` with the SHT20 of a Climate Module R1 or of another Humidity
+Tag (move it to `0x41` or to the other channel), and a Humidity Tag with an
+SHT30 at `0x44` with the OPT3001 of a Climate Module or a Lux Meter Tag (use
+the other channel). A Humidity Tag R4 at `0x45` is measured like the SHT30 of a
+Climate Module R2, named one next to a Lux Meter or Barometer Tag, and collides
+with the SHT30 of a Climate Module R2.
 
 A part that fails three measurements in a row is taken as unplugged. Channels
 are probed again every minute, so a tag plugged in later is found, and
@@ -117,8 +136,8 @@ their readings share the cycle's timestamp.
 
 | Time | Action |
 |---|---|
-| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
-| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`); after a temperature, trigger `F5` and read humidity about 30 ms later |
+| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); HDC2080 `0F 01`; HTS221 CTRL_REG2 `21 01` (CTRL_REG1 `20 84` once at set-up); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
+| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`), refuse all zeros; after a temperature, trigger `F5` and read humidity about 30 ms later. HDC2080: read 4 bytes from `0x00`. HTS221: wait for STATUS `0x27` bits `0x03`, read 4 bytes from `0x28` and the calibration, 16 bytes from `0x30` (bit 7 of the register address set to step through them) |
 | +550 ms | MPL3115A2: wait for STATUS bit `0x04`, read 5 bytes from `0x01` |
 | +880 ms | OPT3001: wait until mode = shutdown and conversion-ready, read reg 0 |
 
@@ -128,6 +147,8 @@ their readings share the cycle's timestamp.
 |---|---|
 | SHT30 | T = −45 + 175·raw/65535 °C; RH = 100·raw/65535 % |
 | SHT20 | raw &= ~3; T = −46.85 + 175.72·raw/65536; RH = −6 + 125·raw/65536 |
+| HDC2080 | little endian; T = 165·raw/65536 − (40.5 + 0.08·(3.3 − 1.8)) °C (datasheet SNAS678C, equation 2); RH = 100·raw/65536 % |
+| HTS221 | linear between the two calibration points of each quantity (ST TN1218) |
 | TMP112 | (i16 >> 4) · 0.0625 °C |
 | OPT3001 | 0.01 · 2^(r >> 12) · (r & 0xFFF) lx |
 | MPL3115A2 | (be24 >> 4) / 4 Pa |
