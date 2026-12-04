@@ -79,7 +79,7 @@ export function modulesByChannel(sources: SensorSource[]): { channel: number; na
   return out;
 }
 
-/** A module by its full product name; the revision apart, to be set smaller. */
+/** A module by its full product name; the revision (a Humidity Tag's chip) apart, to be set smaller. */
 export interface ModuleLine {
   channel: number;
   product: string;
@@ -121,13 +121,19 @@ export function moduleLines(
 ): ModuleLine[] {
   const out: ModuleLine[] = [];
   for (const s of sources) {
-    const line = { channel: s.channel, ...(PRODUCTS[s.module] ?? { product: s.module, revision: null }) };
-    if (!out.some((l) => l.channel === line.channel && l.product === line.product)) out.push(line);
+    const p = PRODUCTS[s.module] ?? { product: s.module, revision: null };
+    const revision = s.module === "humidity_tag" ? `(${s.sensor})` : p.revision;
+    const line = { channel: s.channel, product: p.product, revision };
+    if (!out.some((l) => l.channel === line.channel && l.product === line.product && l.revision === line.revision))
+      out.push(line);
   }
   if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
   if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
   if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
-  return out.sort((a, b) => a.channel - b.channel || a.product.localeCompare(b.product));
+  return out.sort(
+    (a, b) =>
+      a.channel - b.channel || a.product.localeCompare(b.product) || (a.revision ?? "").localeCompare(b.revision ?? ""),
+  );
 }
 
 /** "Climate Module R1 (channel 0), Humidity Tag, Lux Meter Tag (channel 1)" */
