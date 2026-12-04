@@ -45,6 +45,11 @@ pub fn fetch_humidity(bus: &mut dyn I2cBus) -> Result<f64, SensorError> {
 
 /// Validate CRC and measurement type, return the raw value with status bits cleared.
 pub fn decode(b: &[u8; 3], expect_humidity: bool) -> Result<u16, SensorError> {
+    // Three zero bytes pass the checksum. An HDC2080 mistaken for an SHT20
+    // returns exactly that, so refuse it.
+    if *b == [0; 3] {
+        return Err(SensorError::Invalid("all-zero frame".into()));
+    }
     if crc8(&b[0..2], 0x00) != b[2] {
         return Err(SensorError::Crc);
     }
@@ -79,6 +84,18 @@ mod tests {
     fn rejects_wrong_type() {
         let b = [0x63, 0x50, crc8(&[0x63, 0x50], 0)];
         assert!(matches!(decode(&b, true), Err(SensorError::Invalid(_))));
+    }
+
+    #[test]
+    fn rejects_an_all_zero_frame() {
+        assert!(matches!(
+            decode(&[0, 0, 0], false),
+            Err(SensorError::Invalid(_))
+        ));
+        assert!(matches!(
+            decode(&[0, 0, 0], true),
+            Err(SensorError::Invalid(_))
+        ));
     }
 
     #[test]
