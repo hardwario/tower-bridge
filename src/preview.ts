@@ -3,6 +3,7 @@
 // Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission&action=identify|rescan
 //                   &theme=system|light|dark&lang=system|en|cs|sk|de|pl&date=auto|iso|dmy|dmy_slash|mdy&time=auto|h24|h12&decimal=auto|point|comma
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
+//                   &humidity=sht20|sht30|hdc2080|hts221 (the Humidity Tag's chip on channel 1; SHT20 by default)
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
@@ -37,6 +38,12 @@ const mqttParam = params.get("mqtt");
 const DAY = 86_400_000;
 /** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
+const HUMIDITY_TAG = {
+  sht20: { sensor: "SHT20", address: 0x40 },
+  sht30: { sensor: "SHT30", address: 0x44 },
+  hdc2080: { sensor: "HDC2080", address: 0x40 },
+  hts221: { sensor: "HTS221", address: 0x5f },
+}[params.get("humidity") ?? "sht20"] ?? { sensor: "SHT20", address: 0x40 };
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
 const AIR = params.get("co2") === "1";
 
@@ -151,20 +158,8 @@ const SOURCES: SensorSource[] = [
     : []),
   ...(CHANNELS.includes(1)
     ? ([
-        {
-          metric: "temperature",
-          channel: 1,
-          module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
-        },
-        {
-          metric: "humidity",
-          channel: 1,
-          module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
-        },
+        { metric: "temperature", channel: 1, module: "humidity_tag", ...HUMIDITY_TAG },
+        { metric: "humidity", channel: 1, module: "humidity_tag", ...HUMIDITY_TAG },
         {
           metric: "illuminance",
           channel: 1,

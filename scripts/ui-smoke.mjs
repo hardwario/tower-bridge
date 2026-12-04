@@ -72,6 +72,7 @@ CASES.push([
   [["click", ".fold"], ["tab", "data"], ["tab", "alerts"], ["tab", "settings"], ["tab", "manual"], ["click", ".fold"]],
 ]);
 CASES.push(["lang=cs&bridges=2", []]);
+CASES.push(["lang=en&humidity=hdc2080", [["hover", ".module-list span:has-text('TOWER Humidity Tag (HDC2080)')"]]]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",

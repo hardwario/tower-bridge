@@ -9,7 +9,7 @@ Potrzebujesz:
 - **TOWER Bridge Module** podłączonego do komputera przez USB.
 - **TOWER Climate Module** (rewizja R1 lub R2) do pomiaru temperatury, wilgotności względnej, natężenia oświetlenia i ciśnienia atmosferycznego.
 - Opcjonalnie tagi czujników TOWER, same lub obok Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (z układem HTS221, HDC2080, SHT20 lub SHT30, który aplikacja pokazuje po jego nazwie)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**

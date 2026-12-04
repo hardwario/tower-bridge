@@ -59,7 +59,7 @@
   const devices = $derived(
     moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps)
       .map((m) => ({
-        key: `${m.channel}:${m.product}`,
+        key: `${m.channel}:${m.product}:${m.revision}`,
         channel: m.channel,
         name: m.product.replace(/^(TOWER|HARDWARIO) /, "") + (m.revision ? ` ${m.revision}` : ""),
       }))

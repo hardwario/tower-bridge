@@ -130,12 +130,16 @@ pub fn product(kind: ModuleKind) -> String {
 
 /// The modules on `channel`, A to Z.
 pub fn modules_on(sources: &[SensorSource], channel: u8) -> Vec<String> {
-    let mut names: Vec<String> = tower_bridge_core::model::modules(sources)
-        .into_iter()
-        .filter(|(c, _)| *c == channel)
-        .map(|(_, m)| product(m))
+    let mut names: Vec<String> = sources
+        .iter()
+        .filter(|s| s.channel == channel)
+        .map(|s| match s.module {
+            ModuleKind::HumidityTag => format!("{} ({})", product(s.module), s.sensor),
+            _ => product(s.module),
+        })
         .collect();
     names.sort();
+    names.dedup();
     names
 }
 
