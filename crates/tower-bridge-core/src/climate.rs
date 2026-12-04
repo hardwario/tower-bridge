@@ -2,7 +2,8 @@
 //! and the TOWER sensor tags, on either switch channel.
 //!
 //! Parts and addresses (see twr-sdk):
-//! - SHT30 @0x45: temperature and humidity (Climate Module R2)
+//! - SHT30 @0x45 (Climate Module R2) or 0x44 (Humidity Tag R4): temperature
+//!   and humidity
 //! - SHT20 @0x40: humidity, and temperature when there is no TMP112
 //!   (Climate Module R1, Humidity Tag)
 //! - TMP112 @0x48: temperature (Climate Module R1, Temperature Tag; the tag
@@ -247,7 +248,7 @@ impl ChannelSensors {
         // SHT30 holds it.
         if !self.opt3001.present() {
             for addr in [opt3001::ADDR, opt3001::ALT_ADDR] {
-                if addr == sht30::ADDR && self.sht30.present() {
+                if self.sht30.present() && self.sht30.addr == addr {
                     continue;
                 }
                 if answered(opt3001::device_id(bus, addr))? == Some(opt3001::DEVICE_ID) {
@@ -259,11 +260,33 @@ impl ChannelSensors {
         }
         // SHT humidity sensors only acknowledge commands, so probe with a
         // soft reset (an idle SHT3x does not even acknowledge a read).
-        let lux_at_sht30 = self.opt3001.present() && self.opt3001.addr == sht30::ADDR;
-        if !self.sht30.present() && !lux_at_sht30 && answered(sht30::soft_reset(bus))?.is_some() {
-            clock.sleep(sht30::RESET_TIME);
-            self.sht30 = Part::found(Slot::Ready, sht30::ADDR);
-            found = true;
+        if !self.sht30.present() {
+            for addr in [sht30::ADDR, sht30::TAG_ADDR] {
+                if self.opt3001.present() && self.opt3001.addr == addr {
+                    continue;
+                }
+                if answered(sht30::soft_reset(bus, addr))?.is_some() {
+                    clock.sleep(sht30::RESET_TIME);
+                    // An OPT3001 at 0x44 whose ID read just failed acknowledges the
+                    // soft reset too; only an SHT30 passes a checksummed measurement.
+                    if addr == sht30::TAG_ADDR {
+                        let r = sht30::trigger(bus, addr)
+                            .map_err(SensorError::from)
+                            .and_then(|()| {
+                                clock.sleep(sht30::MEASURE_TIME);
+                                sht30::fetch(bus, addr)
+                            });
+                        match r {
+                            Err(SensorError::Bus(e)) if e.is_fatal() => return Err(e),
+                            Err(_) => continue,
+                            Ok(_) => {}
+                        }
+                    }
+                    self.sht30 = Part::found(Slot::Ready, addr);
+                    found = true;
+                    break;
+                }
+            }
         }
         // An HDC2080 at the same address would take the SHT20's commands as
         // register pointers and read back nonsense (-46.85 °C from zeros).
@@ -518,6 +541,7 @@ impl ChannelSensors {
         let use_sht20 =
             temperature == Some(SensorKind::Sht20) || humidity == Some(SensorKind::Sht20);
         let use_tmp112 = temperature == Some(SensorKind::Tmp112);
+        let sht30_addr = self.sht30.addr;
         let tmp112_addr = self.tmp112.addr;
         let opt3001_addr = self.opt3001.addr;
 
@@ -542,7 +566,7 @@ impl ChannelSensors {
 
         // Set up parts that are new or failed last time.
         if self.sht30.slot == Slot::Uninit {
-            let r = sht30::soft_reset(bus).map_err(SensorError::from);
+            let r = sht30::soft_reset(bus, sht30_addr).map_err(SensorError::from);
             if self.check(errors, SensorKind::Sht30, r)?.is_some() {
                 clock.sleep(sht30::RESET_TIME);
                 self.sht30.slot = Slot::Ready;
@@ -584,7 +608,7 @@ impl ChannelSensors {
         // Trigger all conversions.
         let t0 = clock.now();
         if self.sht30.ready() {
-            let r = sht30::trigger(bus).map_err(SensorError::from);
+            let r = sht30::trigger(bus, sht30_addr).map_err(SensorError::from);
             self.check(errors, SensorKind::Sht30, r)?;
         }
         if use_tmp112 && self.tmp112.ready() {
@@ -617,7 +641,7 @@ impl ChannelSensors {
         // Fast sensors.
         clock.sleep_until(t0 + FAST_FETCH_AT);
         if self.sht30.ready() {
-            let r = sht30::fetch(bus);
+            let r = sht30::fetch(bus, sht30_addr);
             if let Some((t, rh)) = self.check(errors, SensorKind::Sht30, r)? {
                 self.measured(SensorKind::Sht30);
                 values.temperature = Some(t);
@@ -964,7 +988,8 @@ mod tests {
 
     use super::*;
     use crate::bus::mock::{
-        MockBus, MockClock, SharedEnv, SimMpl3115a2, SimOpt3001, SimSht20, SimTmp112, Transaction,
+        MockBus, MockClock, SharedEnv, SimMpl3115a2, SimOpt3001, SimSht20, SimSht30, SimTmp112,
+        Transaction,
     };
     use crate::model::ClimateRevision;
 
@@ -1300,6 +1325,68 @@ mod tests {
         let report = single(sensors.measure(&mut bus, &clock)?);
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_close(report.values.illuminance, 512.0, 0.5);
+        Ok(())
+    }
+
+    #[test]
+    fn a_humidity_tag_r4_with_an_sht30_at_0x44() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x44, Box::new(SimSht30::new(env())));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let sources = sensors.sources();
+        assert_eq!(sources.len(), 2, "{sources:?}");
+        assert!(sources.iter().all(|s| s.module == ModuleKind::HumidityTag
+            && s.sensor == "SHT30"
+            && s.address == 0x44));
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 23.5, 0.01);
+        assert_close(report.values.humidity, 41.0, 0.01);
+        Ok(())
+    }
+
+    /// A Lux Meter Tag whose first ID read fails with a bus error.
+    struct OptIdFailsOnce {
+        opt: SimOpt3001,
+        failed: bool,
+    }
+
+    impl crate::bus::mock::SimDevice for OptIdFailsOnce {
+        fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+            if data == [0x7F] && !self.failed {
+                self.failed = true;
+                return Err(BusError::ArbitrationLost);
+            }
+            crate::bus::mock::SimDevice::write(&mut self.opt, data)
+        }
+
+        fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+            crate::bus::mock::SimDevice::read(&mut self.opt, buf)
+        }
+    }
+
+    #[test]
+    fn a_lux_meter_tag_at_0x44_is_not_taken_for_an_sht30() -> Result<(), BusError> {
+        let mut bus = MockBus::new();
+        let opt = OptIdFailsOnce {
+            opt: SimOpt3001::new(env()),
+            failed: false,
+        };
+        bus.attach(0, 0x44, Box::new(opt));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let sources = sensors.sources();
+        assert!(sources.iter().all(|s| s.sensor != "SHT30"), "{sources:?}");
+        sensors.detect(&mut bus, &clock)?;
+        let found: Vec<_> = sensors
+            .sources()
+            .iter()
+            .map(|s| (s.module, s.address))
+            .collect();
+        assert_eq!(found, vec![(ModuleKind::LuxMeterTag, 0x44)]);
         Ok(())
     }
 
