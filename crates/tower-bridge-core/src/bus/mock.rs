@@ -932,10 +932,10 @@ impl SimDevice for SimMpl3115a2 {
 }
 
 /// A simulated bridge whose environment drifts slowly, for running the app
-/// without hardware: a Climate Module R2, a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// without hardware: a Climate Module R2, a Relay Module, a Sensor Module, a
+/// CO2 Module, a VOC-LP Tag and an NFC Tag on channel 0, and the Humidity,
+/// Lux Meter and Barometer Tags (somewhere a bit cooler and brighter) and a
+/// GPS Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -952,6 +952,8 @@ impl SimulatedBridge {
         let tags: SharedEnv = Arc::new(Mutex::new(Values::default()));
         let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env.clone());
         bus.attach(0, crate::relay::ADDR_DEFAULT, Box::new(SimTca9534a::new()));
+        let module = Box::new(SimTca9534a::new());
+        bus.attach(0, crate::sensor_module::ADDRESS, module);
         bus.attach(1, 0x40, Box::new(SimSht20::new(tags.clone())));
         bus.attach(1, 0x44, Box::new(SimOpt3001::new(tags.clone())));
         bus.attach(1, 0x60, Box::new(SimMpl3115a2::new(tags.clone())));
