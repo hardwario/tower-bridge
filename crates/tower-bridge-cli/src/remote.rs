@@ -62,9 +62,14 @@ struct ErrorDetail {
 }
 
 impl Remote {
-    pub fn new(settings: &Settings, holder: Holder, settings_file: std::path::PathBuf) -> Self {
+    pub fn new(
+        port: u16,
+        settings: &Settings,
+        holder: Holder,
+        settings_file: std::path::PathBuf,
+    ) -> Self {
         Self {
-            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), settings.api.port),
+            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port),
             token: settings.api.token.clone(),
             settings_file,
             holder,
