@@ -87,6 +87,12 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 ![Impuls do stanu TRUE](diagrams/relay-pulse.svg)
 
+### Wejścia i wyjścia {#io}
+
+![Karta Wejścia i wyjścia](images/pl/io.webp)
+
+Karta pojawia się, gdy podłączony jest TOWER Sensor Module. Przełącznik **VDD** włącza i wyłącza zasilanie na zacisku VDD. **A** i **B** ustawiają rezystor pull-up każdego zacisku: **Wyłączone**, 4,7 kΩ lub 56 Ω. Wyjścia pozostają bez zmian po zamknięciu aplikacji. Moduł, który stracił zasilanie, lub ponownie podłączony zaczyna ze wszystkim wyłączonym. Bridge Module nie łączy zacisków A i B, więc nie można ich odczytać; do tego potrzebny jest Core Module.
+
 ### CO₂ i VOC {#air}
 
 Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module lub VOC-LP Tag.
