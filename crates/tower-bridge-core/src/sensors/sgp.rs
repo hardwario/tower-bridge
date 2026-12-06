@@ -9,6 +9,7 @@ use tracing::{debug, info, warn};
 
 use super::crc::crc8;
 use crate::bus::{BusError, Clock, I2cBus};
+use crate::model::ModuleKind;
 
 pub const ADDR: u8 = 0x58;
 
@@ -33,6 +34,7 @@ pub enum Chip {
 }
 
 pub struct Spec {
+    pub module: ModuleKind,
     pub name: &'static str,
     pub prefix: &'static str,
     pub period: Duration,
@@ -49,6 +51,7 @@ impl Chip {
     pub const fn spec(self) -> Spec {
         match self {
             Chip::Sgpc3 => Spec {
+                module: ModuleKind::VocLpTag,
                 name: "SGPC3",
                 prefix: "sgpc3",
                 period: Duration::from_secs(30),
@@ -62,6 +65,7 @@ impl Chip {
             // SGP30 datasheet v1.0: 0 ppb for 15 s after iaq_init. Sensirion's
             // driver integration guide: first baseline after 12 hours.
             Chip::Sgp30 => Spec {
+                module: ModuleKind::VocTag,
                 name: "SGP30",
                 prefix: "sgp30",
                 period: Duration::from_secs(1),

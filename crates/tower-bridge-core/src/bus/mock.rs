@@ -945,15 +945,16 @@ impl SimDevice for SimMpl3115a2 {
 
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2, a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter,
+/// Barometer and VOC Tags (somewhere a bit cooler and brighter) and a GPS
+/// Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
     tags: SharedEnv,
     lp8: Arc<Mutex<SimLp8>>,
     sgp: Arc<Mutex<SimSgp>>,
+    voc_tag: Arc<Mutex<SimSgp>>,
     gps: Arc<Mutex<SimGps>>,
     seed: u64,
 }
@@ -970,6 +971,7 @@ impl SimulatedBridge {
         bus.attach(0, crate::nfc::ADDRESSES[0], Box::new(SimNtag::new()));
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgp(&mut bus, 0, Chip::Sgpc3);
+        let voc_tag = attach_sgp(&mut bus, 1, Chip::Sgp30);
         let gps = attach_gps_module(&mut bus, 1);
         let mut s = Self {
             bus,
@@ -977,6 +979,7 @@ impl SimulatedBridge {
             tags,
             lp8,
             sgp,
+            voc_tag,
             gps,
             seed: 0x2545_F491_4F6C_DD1D,
         };
@@ -1024,6 +1027,9 @@ impl SimulatedBridge {
         }
         if let Ok(mut sgp) = self.sgp.lock() {
             sgp.tvoc = (30.0 + 90.0 * occupied + 10.0 * n2).max(0.0) as u16;
+        }
+        if let Ok(mut voc) = self.voc_tag.lock() {
+            voc.tvoc = (20.0 + 60.0 * occupied + 10.0 * n1).max(0.0) as u16;
         }
         if let Ok(mut gps) = self.gps.lock() {
             gps.position = Some((50.771168 + n3 * 2e-5, 15.056328 - n3 * 2e-5, 374.5 + n3));

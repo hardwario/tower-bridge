@@ -15,7 +15,7 @@ pub enum Metric {
     Pressure,
     /// Carbon dioxide (TOWER CO2 Module).
     Co2,
-    /// Total volatile organic compounds (TOWER VOC-LP Tag).
+    /// Total volatile organic compounds (TOWER VOC-LP Tag, TOWER VOC Tag).
     Voc,
 }
 
@@ -144,6 +144,7 @@ pub enum ModuleKind {
     BarometerTag,
     Co2Module,
     VocLpTag,
+    VocTag,
 }
 
 impl ModuleKind {
@@ -158,6 +159,7 @@ impl ModuleKind {
             ModuleKind::BarometerTag => "Barometer Tag",
             ModuleKind::Co2Module => "CO2 Module",
             ModuleKind::VocLpTag => "VOC-LP Tag",
+            ModuleKind::VocTag => "VOC Tag",
         }
     }
 

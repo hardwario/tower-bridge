@@ -12,6 +12,7 @@
 //! - MPL3115A2 @0x60: pressure (Climate Module, Barometer Tag)
 //! - LP8 behind an SC16IS740 @0x4D: CO2 (CO2 Module, see [`crate::co2`])
 //! - SGPC3 @0x58: TVOC (VOC-LP Tag)
+//! - SGP30 @0x58: TVOC (VOC Tag)
 //!
 //! Every channel is probed part by part, at the default address first. A
 //! Climate Module is recognised by its parts at their default addresses (an
@@ -24,9 +25,10 @@
 //! one after the other, because the same addresses are used on both.
 //!
 //! CO2 and TVOC keep their own pace: the LP8 is measured at the end of its
-//! channel's cycle once 16 s have passed since the last time, and the SGPC3
-//! every 30 s between the cycles ([`Sensors::service`]); a cycle reports
-//! their latest values.
+//! channel's cycle once 16 s have passed since the last time, the SGPC3
+//! every 30 s and the SGP30 every second, between the cycles
+//! ([`Sensors::service`]) and while their channel's cycle waits; a cycle
+//! reports their latest values.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -291,10 +293,10 @@ impl ChannelSensors {
         if self.voc.is_none()
             && let Some(chip) = sgp::probe(bus)?
         {
-            self.voc = match self.spare_voc.take() {
+            self.voc = match self.spare_voc.take().filter(|v| v.chip() == chip) {
                 Some(voc) => Some(voc),
                 None => {
-                    let store = self.state_file("sgpc3");
+                    let store = self.state_file(chip.spec().prefix);
                     answered(Sgp::start(bus, clock, chip, self.channel, store))?
                 }
             };
@@ -408,11 +410,11 @@ impl ChannelSensors {
             sensor: "LP8".into(),
             address: co2::UART,
         }))
-        .chain(self.voc.is_some().then(|| SensorSource {
+        .chain(self.voc.as_ref().map(|v| SensorSource {
             metric: Metric::Voc,
             channel: self.channel,
-            module: ModuleKind::VocLpTag,
-            sensor: "SGPC3".into(),
+            module: v.chip().spec().module,
+            sensor: v.chip().spec().name.into(),
             address: sgp::ADDR,
         }))
         .collect()
@@ -429,7 +431,8 @@ impl ChannelSensors {
         if let Some(voc) = self.voc.as_mut() {
             voc.service(bus, clock, climate)?;
             if voc.gone() {
-                info!("VOC-LP Tag on channel {} stopped answering", self.channel);
+                let module = voc.chip().spec().module.name();
+                info!("{module} on channel {} stopped answering", self.channel);
                 self.voc = None;
             }
         }
@@ -441,7 +444,8 @@ impl ChannelSensors {
         if let Some(voc) = self.voc.as_mut() {
             voc.missed(now);
             if voc.gone() {
-                info!("VOC-LP Tag on channel {} stopped answering", self.channel);
+                let module = voc.chip().spec().module.name();
+                info!("{module} on channel {} stopped answering", self.channel);
                 self.voc = None;
             }
         }
@@ -493,13 +497,15 @@ impl ChannelSensors {
     }
 
     /// Measure this channel; see [`Sensors::measure_with`]. `pressure_hint`
-    /// is the ambient pressure measured elsewhere, for the CO2 compensation.
+    /// is the ambient pressure measured elsewhere, for the CO2 compensation;
+    /// `climate` is this channel's last temperature and humidity, for TVOC.
     fn measure_with(
         &mut self,
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
         idle: &mut dyn FnMut(&mut dyn I2cBus, Duration) -> bool,
         pressure_hint: Option<f64>,
+        climate: Option<(f64, f64)>,
     ) -> Result<CycleReport, BusError> {
         let started = clock.now();
         let mut report = CycleReport::default();
@@ -527,16 +533,26 @@ impl ChannelSensors {
         // relay on the other channel); then this channel is selected again.
         // Returns false when that failed: reading now would reach the other
         // channel's sensors at the same addresses.
+        // The SGP30 wants a reading every second, also while this waits.
+        let mut voc = self.voc.take();
         let mut idle_until = |bus: &mut dyn I2cBus, until: Duration| -> Result<bool, BusError> {
-            if !idle(bus, until) {
-                return Ok(true);
-            }
-            match select_channel(bus, channel) {
-                Ok(()) => Ok(true),
-                Err(e) if e.is_fatal() => Err(e),
-                Err(e) => {
-                    debug!("cannot select I2C channel {channel} again: {e}");
-                    Ok(false)
+            loop {
+                let next = voc.as_ref().map(Sgp::next).filter(|n| *n < until);
+                if idle(bus, next.unwrap_or(until)) {
+                    match select_channel(bus, channel) {
+                        Ok(()) => {}
+                        Err(e) if e.is_fatal() => return Err(e),
+                        Err(e) => {
+                            debug!("cannot select I2C channel {channel} again: {e}");
+                            return Ok(false);
+                        }
+                    }
+                }
+                match (next, voc.as_mut()) {
+                    (Some(_), Some(v)) => {
+                        v.service(bus, clock, climate)?;
+                    }
+                    _ => return Ok(true),
                 }
             }
         };
@@ -578,6 +594,7 @@ impl ChannelSensors {
             }
         }
         if !on_channel {
+            self.voc = voc;
             report.duration = clock.now() - started;
             report.unreachable = true;
             return Ok(report);
@@ -714,6 +731,10 @@ impl ChannelSensors {
                 info!("CO2 Module on channel {channel} stopped answering");
                 self.co2 = None;
             }
+        }
+        self.voc = voc;
+        if on_channel {
+            self.service(bus, clock, climate)?;
         }
         let now = clock.now();
         values.co2 = self.co2.as_ref().and_then(|c| c.value(now, CO2_MAX_AGE));
@@ -927,8 +948,11 @@ impl Sensors {
         for i in 0..self.channels.len() {
             // Pressure is the same throughout a building: any barometer.
             let pressure = self.last.iter().find_map(|(_, v)| v.pressure);
+            let climate = self
+                .last(self.channels[i].channel)
+                .and_then(|v| v.temperature.zip(v.humidity));
             let sensors = &mut self.channels[i];
-            let report = sensors.measure_with(bus, clock, idle, pressure)?;
+            let report = sensors.measure_with(bus, clock, idle, pressure, climate)?;
             let channel = sensors.channel;
             self.last.retain(|(c, _)| *c != channel);
             self.last.push((channel, report.values));
