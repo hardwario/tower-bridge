@@ -28,6 +28,20 @@ pub fn document(info: &ApiInfo) -> Value {
         responses
     };
     let unavailable = json!({ "description": "The bridge is not connected or failed", "content": error["content"].clone() });
+    // Built as a separate value: written inside the document below, it nests too
+    // deep for the json! macro and the build fails with a recursion limit error.
+    let io_path = json!({
+        "get": { "summary": "TOWER Sensor Module: the supply on terminal VDD and the pull-ups of terminals A and B",
+            "responses": guarded(json!({ "200": { "description": "Sensor Module", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Io" } } } },
+                "404": { "description": "No Sensor Module connected (code no_sensor_module)", "content": error["content"].clone() } })) },
+        "put": { "summary": "Switch the supply on terminal VDD and the pull-ups of terminals A and B; fields left out stay as they are",
+            "description": control,
+            "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IoChange" } } } },
+            "responses": guarded(json!({ "200": { "description": "New state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Io" } } } },
+                "400": { "description": "Invalid change, or none", "content": error["content"].clone() },
+                "404": { "description": "No Sensor Module connected (code no_sensor_module)", "content": error["content"].clone() },
+                "503": unavailable.clone() })) }
+    });
     json!({
         "openapi": "3.1.0",
         "info": {
@@ -49,6 +63,24 @@ pub fn document(info: &ApiInfo) -> Value {
                         "channel": { "type": "integer", "description": "I2C switch channel" },
                         "address": { "type": "integer", "description": "I2C address of the expander" },
                         "pulse_until": { "type": ["integer", "null"], "description": "End of a running pulse (Unix ms)" }
+                    }
+                },
+                "Io": {
+                    "type": "object",
+                    "properties": {
+                        "channel": { "type": "integer", "description": "I2C switch channel" },
+                        "address": { "type": "integer", "description": "I2C address of the expander" },
+                        "vdd": { "type": "boolean", "description": "Supply on terminal VDD" },
+                        "a": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up of terminal A: off, 4.7 kΩ or 56 Ω" },
+                        "b": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up of terminal B" }
+                    }
+                },
+                "IoChange": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {
+                        "vdd": { "type": "boolean" },
+                        "a": { "type": "string", "enum": ["off", "4k7", "56r"] },
+                        "b": { "type": "string", "enum": ["off", "4k7", "56r"] }
                     }
                 },
                 "Reading": {
@@ -95,7 +127,7 @@ pub fn document(info: &ApiInfo) -> Value {
             "/api/v1/openapi.json": { "get": { "summary": "This document", "responses": guarded(json!({ "200": { "description": "OpenAPI 3.1" } })) } },
             "/api/v1/status": { "get": {
                 "summary": "App and device status: version, device state with the module, sensor and address behind each value, \
-    the relay, the NFC Tag, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
+    the relay, the NFC Tag, the Sensor Module, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
     (sample_interval_ms), last reading time, active alerts, whether MCP and changes are on",
                 "responses": guarded(json!({ "200": { "description": "Status" } })) } },
             "/api/v1/readings/latest": { "get": {
@@ -171,6 +203,7 @@ pub fn document(info: &ApiInfo) -> Value {
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
+            "/api/v1/io": io_path,
             "/api/v1/relay": {
                 "get": { "summary": "Relay Module state (true, false or null when unknown)",
                     "responses": guarded(json!({ "200": { "description": "Relay", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Relay" } } } },

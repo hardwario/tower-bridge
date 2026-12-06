@@ -10,6 +10,7 @@ use tower_bridge_core::acquisition::{AcqCommand, AcqError, Reply, RescanOutcome}
 use tower_bridge_core::mqtt::{MqttCommand, warn_rarely};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tracing::warn;
 
 use crate::hub::HubMsg;
@@ -117,6 +118,13 @@ impl ServiceState {
         self.request(
             |r| AcqCommand::WriteNfcUrl(url, Some(r)),
             Duration::from_secs(10),
+        )
+    }
+
+    pub fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, AcqError> {
+        self.request(
+            |r| AcqCommand::SetIo(change, Some(r)),
+            Duration::from_secs(5),
         )
     }
 }
