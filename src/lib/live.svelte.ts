@@ -130,9 +130,12 @@ class Live {
   }
 
   private pushReading(r: Reading) {
-    const known = this.latest.find((x) => x.channel === r.channel);
+    const same = (x: Reading) => x.channel === r.channel && x.sensor_id === r.sensor_id;
+    const known = this.latest.find(same);
     if (known && known.ts > r.ts) return; // an older reading (the snapshot's) arrived late
-    this.latest = [...this.latest.filter((x) => x.channel !== r.channel), r].sort((a, b) => a.channel - b.channel);
+    this.latest = [...this.latest.filter((x) => !same(x)), r].sort(
+      (a, b) => a.channel - b.channel || (a.sensor_id ?? "").localeCompare(b.sensor_id ?? ""),
+    );
     this.tick++;
   }
 
@@ -185,8 +188,7 @@ class Live {
 
 /** The readings of channels that still have sensors. */
 export function pruneLatest(latest: Reading[], sources: SensorSource[]): Reading[] {
-  const channels = new Set(sources.map((s) => s.channel));
-  return latest.filter((r) => channels.has(r.channel));
+  return latest.filter((r) => sources.some((s) => s.channel === r.channel && s.sensor_id === r.sensor_id));
 }
 
 export const live = new Live();

@@ -7,7 +7,7 @@ use std::path::Path;
 use chrono::{Local, TimeZone};
 use rusqlite::{Connection, params};
 
-use super::{Result, StoreError};
+use super::{Result, StoreError, TABLES, Table};
 use crate::model::{altitude, celsius_to_fahrenheit};
 
 #[derive(Clone, Copy, Debug)]
@@ -21,7 +21,7 @@ fn fmt(v: Option<f64>, decimals: usize) -> String {
     v.map(|x| format!("{x:.decimals$}")).unwrap_or_default()
 }
 
-/// Write readings in `[from, to)` as CSV, one row per cycle and I2C channel.
+/// Write readings in `[from, to)` as CSV: the channels' rows, then the further sensors'.
 /// `progress(done, total)` is called every 10 000 rows and may return
 /// `false` to cancel.
 pub fn write_csv<W: Write>(
@@ -40,49 +40,58 @@ pub fn write_csv<W: Write>(
     };
     writeln!(
         out,
-        "timestamp,unix_ms,device,channel,{temp_col},humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb"
+        "timestamp,unix_ms,device,channel,{temp_col},humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,sensor_id"
     )?;
-    let mut stmt = conn.prepare(
-        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
-         FROM readings r JOIN devices d ON d.id = r.device_id
-         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
-    )?;
-    let mut rows = stmt.query(params![from, to])?;
     let mut n = 0u64;
-    while let Some(r) = rows.next()? {
-        let ts: i64 = r.get(0)?;
-        let serial: String = r.get(1)?;
-        let t: Option<f64> = r.get(2)?;
-        let h: Option<f64> = r.get(3)?;
-        let l: Option<f64> = r.get(4)?;
-        let p: Option<f64> = r.get(5)?;
-        let channel: i64 = r.get(6)?;
-        let co2: Option<f64> = r.get(7)?;
-        let voc: Option<f64> = r.get(8)?;
-        let stamp = Local
-            .timestamp_millis_opt(ts)
-            .single()
-            .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))
-            .unwrap_or_default();
-        let t = if opts.fahrenheit {
-            t.map(celsius_to_fahrenheit)
-        } else {
-            t
-        };
-        writeln!(
-            out,
-            "{stamp},{ts},{serial},{channel},{},{},{},{},{},{},{}",
-            fmt(t, 2),
-            fmt(h, 1),
-            fmt(l, 1),
-            fmt(p.map(|p| p / 100.0), 2),
-            fmt(p.map(|p| altitude(p, opts.sea_level_pa)), 1),
-            fmt(co2, 0),
-            fmt(voc, 0),
-        )?;
-        n += 1;
-        if n.is_multiple_of(10_000) && !progress(n, total) {
-            return Err(StoreError::Cancelled);
+    for Table {
+        name,
+        key,
+        sensor_id,
+    } in TABLES
+    {
+        let mut stmt = conn.prepare(&format!(
+        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, {sensor_id}
+         FROM {name} r JOIN devices d ON d.id = r.device_id
+         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, {key}"
+    ))?;
+        let mut rows = stmt.query(params![from, to])?;
+        while let Some(r) = rows.next()? {
+            let ts: i64 = r.get(0)?;
+            let serial: String = r.get(1)?;
+            let t: Option<f64> = r.get(2)?;
+            let h: Option<f64> = r.get(3)?;
+            let l: Option<f64> = r.get(4)?;
+            let p: Option<f64> = r.get(5)?;
+            let channel: i64 = r.get(6)?;
+            let co2: Option<f64> = r.get(7)?;
+            let voc: Option<f64> = r.get(8)?;
+            let sensor_id: Option<String> = r.get(9)?;
+            let stamp = Local
+                .timestamp_millis_opt(ts)
+                .single()
+                .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))
+                .unwrap_or_default();
+            let t = if opts.fahrenheit {
+                t.map(celsius_to_fahrenheit)
+            } else {
+                t
+            };
+            writeln!(
+                out,
+                "{stamp},{ts},{serial},{channel},{},{},{},{},{},{},{},{}",
+                fmt(t, 2),
+                fmt(h, 1),
+                fmt(l, 1),
+                fmt(p.map(|p| p / 100.0), 2),
+                fmt(p.map(|p| altitude(p, opts.sea_level_pa)), 1),
+                fmt(co2, 0),
+                fmt(voc, 0),
+                sensor_id.unwrap_or_default(),
+            )?;
+            n += 1;
+            if n.is_multiple_of(10_000) && !progress(n, total) {
+                return Err(StoreError::Cancelled);
+            }
         }
     }
     out.flush()?;
@@ -134,6 +143,10 @@ mod tests {
     fn csv_layout() -> Result<()> {
         let mut s = Store::open_in_memory()?;
         s.insert(&reading(1_700_000_000_000, 21.456))?;
+        s.insert(&crate::model::Reading {
+            sensor_id: Some("sht20-40".into()),
+            ..reading(1_600_000_000_000, 19.0)
+        })?;
         let mut buf = Vec::new();
         let n = write_csv(
             s.conn(),
@@ -146,13 +159,13 @@ mod tests {
             &mut buf,
             |_, _| true,
         )?;
-        assert_eq!(n, 1);
+        assert_eq!(n, 2);
         let text = String::from_utf8(buf).map_err(std::io::Error::other)?;
         let mut lines = text.lines();
         assert_eq!(
             lines.next(),
             Some(
-                "timestamp,unix_ms,device,channel,temperature_c,humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb"
+                "timestamp,unix_ms,device,channel,temperature_c,humidity_pct,illuminance_lx,pressure_hpa,altitude_m,co2_ppm,voc_ppb,sensor_id"
             )
         );
         let row: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
@@ -164,6 +177,12 @@ mod tests {
         assert_eq!(row[6], "");
         assert_eq!(row[7], "1000.00");
         assert_eq!(row[8], "110.9");
+        assert_eq!(row[11], "");
+        let row: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
+        assert_eq!(
+            (row[1], row[4], row[11]),
+            ("1600000000000", "19.00", "sht20-40")
+        );
         Ok(())
     }
 

@@ -108,6 +108,9 @@ pub struct Reading {
     /// I2C switch channel the values come from.
     #[serde(default)]
     pub channel: u8,
+    /// Set for a further sensor (see [`SensorSource::sensor_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
     #[serde(flatten)]
     pub values: Values,
     /// Altitude in metres derived from pressure and the configured sea-level reference.
@@ -250,6 +253,10 @@ pub struct SensorSource {
     pub sensor: String,
     /// 7-bit I2C address.
     pub address: u8,
+    /// Part and address (`sht20-40`) of a further sensor: a second part measuring
+    /// the metric on this channel. The first part has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
 }
 
 /// The modules on each channel, in channel order, without repeats.
@@ -260,48 +267,43 @@ pub fn modules(sources: &[SensorSource]) -> Vec<(u8, ModuleKind)> {
     out
 }
 
-/// Which source of `metric` an alert on `channel` comes from, for a
-/// notification: `None` while only one channel measures the metric, else the
-/// module names (`Humidity Tag`), with the channel when both channels carry
-/// the same modules (`Humidity Tag, channel 1`). `channel_name` is the
-/// channel in the reader's language, with `{n}` for its number.
+/// Which source of `metric` an alert comes from, for a notification: `None`
+/// while only one sensor measures the metric, else the module name (`Humidity
+/// Tag`), with the channel (`Humidity Tag, channel 1`) or the part and address
+/// (`Temperature Tag, TMP112 0x49`) when another sensor has the same name.
+/// `channel_name` is the channel in the reader's language, with `{n}` for its number.
 pub fn source_label(
     sources: &[SensorSource],
     metric: Metric,
     channel: u8,
+    sensor_id: Option<&str>,
     channel_name: &str,
 ) -> Option<String> {
     let channel_text = channel_name.replace("{n}", &channel.to_string());
-    let names = |c: u8| -> Vec<&str> {
-        let mut n: Vec<&str> = sources
-            .iter()
-            .filter(|s| s.metric == metric && s.channel == c)
-            .map(|s| s.module.name())
-            .collect();
-        n.dedup();
-        n
-    };
-    let mut channels: Vec<u8> = sources
-        .iter()
-        .filter(|s| s.metric == metric)
-        .map(|s| s.channel)
-        .collect();
-    channels.sort_unstable();
-    channels.dedup();
-    if channels.len() < 2 {
+    let of_metric: Vec<&SensorSource> = sources.iter().filter(|s| s.metric == metric).collect();
+    if of_metric.len() < 2 {
         return None;
     }
-    let mine = names(channel);
-    if mine.is_empty() {
+    let Some(mine) = of_metric
+        .iter()
+        .find(|s| s.channel == channel && s.sensor_id.as_deref() == sensor_id)
+    else {
         return Some(channel_text);
-    }
-    let same = channels.iter().any(|&c| c != channel && names(c) == mine);
-    let label = mine.join(", ");
-    Some(if same {
-        format!("{label}, {channel_text}")
+    };
+    let label = mine.module.name();
+    let twins: Vec<&&SensorSource> = of_metric
+        .iter()
+        .filter(|s| {
+            s.module == mine.module && (s.channel, &s.sensor_id) != (mine.channel, &mine.sensor_id)
+        })
+        .collect();
+    if twins.iter().any(|s| s.channel == channel) {
+        Some(format!("{label}, {} 0x{:02X}", mine.sensor, mine.address))
+    } else if twins.is_empty() {
+        Some(label.to_string())
     } else {
-        label
-    })
+        Some(format!("{label}, {channel_text}"))
+    }
 }
 
 /// Human readable list, e.g. `Climate Module R1 (channel 0), Humidity Tag,
@@ -354,7 +356,7 @@ pub fn celsius_to_fahrenheit(c: f64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -368,47 +370,53 @@ mod tests {
         assert!((h - 1000.0).abs() < 1.0, "h = {h}");
     }
 
-    fn source(metric: Metric, channel: u8, module: ModuleKind) -> SensorSource {
+    pub(crate) fn source(
+        metric: Metric,
+        channel: u8,
+        module: ModuleKind,
+        sensor_id: Option<&str>,
+    ) -> SensorSource {
         SensorSource {
             metric,
             channel,
             module,
             sensor: "X".into(),
             address: 0,
+            sensor_id: sensor_id.map(str::to_string),
         }
     }
 
     #[test]
     fn source_labels_tell_channels_apart() {
         let t = Metric::Temperature;
-        let one = [source(t, 0, ModuleKind::ClimateModuleR1)];
+        let one = [source(t, 0, ModuleKind::ClimateModuleR1, None)];
         assert_eq!(
-            source_label(&one, t, 0, "channel {n}"),
+            source_label(&one, t, 0, None, "channel {n}"),
             None,
             "a single source needs no label"
         );
         let two = [
-            source(t, 0, ModuleKind::ClimateModuleR1),
-            source(t, 1, ModuleKind::HumidityTag),
+            source(t, 0, ModuleKind::ClimateModuleR1, None),
+            source(t, 1, ModuleKind::HumidityTag, None),
         ];
         assert_eq!(
-            source_label(&two, t, 1, "channel {n}").as_deref(),
+            source_label(&two, t, 1, None, "channel {n}").as_deref(),
             Some("Humidity Tag")
         );
         assert_eq!(
-            source_label(&two, t, 0, "channel {n}").as_deref(),
+            source_label(&two, t, 0, None, "channel {n}").as_deref(),
             Some("Climate Module R1")
         );
         let twins = [
-            source(t, 0, ModuleKind::HumidityTag),
-            source(t, 1, ModuleKind::HumidityTag),
+            source(t, 0, ModuleKind::HumidityTag, None),
+            source(t, 1, ModuleKind::HumidityTag, None),
         ];
         assert_eq!(
-            source_label(&twins, t, 1, "channel {n}").as_deref(),
+            source_label(&twins, t, 1, None, "channel {n}").as_deref(),
             Some("Humidity Tag, channel 1")
         );
         assert_eq!(
-            source_label(&two, t, 5, "channel {n}").as_deref(),
+            source_label(&two, t, 5, None, "channel {n}").as_deref(),
             Some("channel 5")
         );
     }

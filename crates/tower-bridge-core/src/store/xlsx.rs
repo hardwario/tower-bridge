@@ -6,7 +6,7 @@ use chrono::{Datelike, Local, TimeZone, Timelike};
 use rusqlite::{Connection, params};
 use rust_xlsxwriter::{ExcelDateTime, Format, FormatBorder, Workbook, Worksheet, XlsxError};
 
-use super::{CsvOptions, Result, StoreError};
+use super::{CsvOptions, Result, StoreError, TABLES, Table};
 use crate::model::{altitude, celsius_to_fahrenheit};
 
 /// Excel allows 1 048 576 rows per sheet, one of them is the header.
@@ -28,6 +28,7 @@ pub struct XlsxLabels {
     pub altitude: String,
     pub co2: String,
     pub voc: String,
+    pub sensor: String,
 }
 
 fn xlsx_err(e: XlsxError) -> StoreError {
@@ -82,15 +83,18 @@ fn start_sheet<'a>(
         &labels.altitude,
         &labels.co2,
         &labels.voc,
+        &labels.sensor,
     ];
     for (col, text) in headers.iter().enumerate() {
         sheet
             .write_string_with_format(0, col as u16, text.as_str(), &f.header)
             .map_err(xlsx_err)?;
     }
-    for (col, width) in [20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0]
-        .iter()
-        .enumerate()
+    for (col, width) in [
+        20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0, 14.0,
+    ]
+    .iter()
+    .enumerate()
     {
         sheet
             .set_column_width(col as u16, *width)
@@ -129,82 +133,91 @@ pub fn export_xlsx_to_file(
     };
 
     let mut workbook = Workbook::new();
-    let mut stmt = conn.prepare(
-        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
-         FROM readings r JOIN devices d ON d.id = r.device_id
-         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
-    )?;
-    let mut rows = stmt.query(params![from, to])?;
-
     let mut n = 0u64;
     let mut sheet_index = 0usize;
     let mut row: u32 = 0;
     let mut sheet = start_sheet(&mut workbook, labels, sheet_index, &formats)?;
     let mut last_row_per_sheet = Vec::new();
 
-    while let Some(r) = rows.next()? {
-        if row == MAX_DATA_ROWS {
-            last_row_per_sheet.push(row);
-            sheet_index += 1;
-            row = 0;
-            sheet = start_sheet(&mut workbook, labels, sheet_index, &formats)?;
-        }
-        row += 1;
-        let ts: i64 = r.get(0)?;
-        let serial: String = r.get(1)?;
-        let t: Option<f64> = r.get(2)?;
-        let t = if opts.fahrenheit {
-            t.map(celsius_to_fahrenheit)
-        } else {
-            t
-        };
-        let p: Option<f64> = r.get(5)?;
-        let values = [
-            t,
-            r.get::<_, Option<f64>>(3)?,
-            r.get::<_, Option<f64>>(4)?,
-            p.map(|p| p / 100.0),
-            p.map(|p| altitude(p, opts.sea_level_pa)),
-            r.get::<_, Option<f64>>(7)?,
-            r.get::<_, Option<f64>>(8)?,
-        ];
+    for Table {
+        name,
+        key,
+        sensor_id,
+    } in TABLES
+    {
+        let mut stmt = conn.prepare(&format!(
+        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, {sensor_id}
+         FROM {name} r JOIN devices d ON d.id = r.device_id
+         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, {key}"
+    ))?;
+        let mut rows = stmt.query(params![from, to])?;
+        while let Some(r) = rows.next()? {
+            if row == MAX_DATA_ROWS {
+                last_row_per_sheet.push(row);
+                sheet_index += 1;
+                row = 0;
+                sheet = start_sheet(&mut workbook, labels, sheet_index, &formats)?;
+            }
+            row += 1;
+            let ts: i64 = r.get(0)?;
+            let serial: String = r.get(1)?;
+            let t: Option<f64> = r.get(2)?;
+            let t = if opts.fahrenheit {
+                t.map(celsius_to_fahrenheit)
+            } else {
+                t
+            };
+            let p: Option<f64> = r.get(5)?;
+            let values = [
+                t,
+                r.get::<_, Option<f64>>(3)?,
+                r.get::<_, Option<f64>>(4)?,
+                p.map(|p| p / 100.0),
+                p.map(|p| altitude(p, opts.sea_level_pa)),
+                r.get::<_, Option<f64>>(7)?,
+                r.get::<_, Option<f64>>(8)?,
+            ];
 
-        if let Some(local) = Local.timestamp_millis_opt(ts).single() {
-            let seconds =
-                f64::from(local.second()) + f64::from(local.timestamp_subsec_millis()) / 1000.0;
-            let dt = ExcelDateTime::from_ymd(
-                local.year() as u16,
-                local.month() as u8,
-                local.day() as u8,
-            )
-            .and_then(|d| d.and_hms(local.hour() as u16, local.minute() as u8, seconds))
-            .map_err(xlsx_err)?;
-            sheet
-                .write_datetime_with_format(row, 0, &dt, &formats.time)
+            if let Some(local) = Local.timestamp_millis_opt(ts).single() {
+                let seconds =
+                    f64::from(local.second()) + f64::from(local.timestamp_subsec_millis()) / 1000.0;
+                let dt = ExcelDateTime::from_ymd(
+                    local.year() as u16,
+                    local.month() as u8,
+                    local.day() as u8,
+                )
+                .and_then(|d| d.and_hms(local.hour() as u16, local.minute() as u8, seconds))
                 .map_err(xlsx_err)?;
-        }
-        sheet.write_string(row, 1, serial).map_err(xlsx_err)?;
-        let channel: i64 = r.get(6)?;
-        sheet
-            .write_number(row, 2, channel as f64)
-            .map_err(xlsx_err)?;
-        for (i, v) in values.iter().enumerate() {
-            if let Some(v) = v {
                 sheet
-                    .write_number_with_format(row, 3 + i as u16, *v, &formats.numbers[i])
+                    .write_datetime_with_format(row, 0, &dt, &formats.time)
                     .map_err(xlsx_err)?;
             }
-        }
+            sheet.write_string(row, 1, serial).map_err(xlsx_err)?;
+            let channel: i64 = r.get(6)?;
+            sheet
+                .write_number(row, 2, channel as f64)
+                .map_err(xlsx_err)?;
+            for (i, v) in values.iter().enumerate() {
+                if let Some(v) = v {
+                    sheet
+                        .write_number_with_format(row, 3 + i as u16, *v, &formats.numbers[i])
+                        .map_err(xlsx_err)?;
+                }
+            }
+            if let Some(id) = r.get::<_, Option<String>>(9)? {
+                sheet.write_string(row, 10, id).map_err(xlsx_err)?;
+            }
 
-        n += 1;
-        if n.is_multiple_of(10_000) && !progress(n, total) {
-            return Err(StoreError::Cancelled);
+            n += 1;
+            if n.is_multiple_of(10_000) && !progress(n, total) {
+                return Err(StoreError::Cancelled);
+            }
         }
     }
     last_row_per_sheet.push(row);
     for (i, last) in last_row_per_sheet.iter().enumerate() {
         if let Ok(s) = workbook.worksheet_from_index(i) {
-            let _ = s.autofilter(0, 0, (*last).max(1), 9);
+            let _ = s.autofilter(0, 0, (*last).max(1), 10);
         }
     }
 
@@ -244,6 +257,7 @@ mod tests {
             altitude: "Nadmořská výška (m)".into(),
             co2: "CO₂ (ppm)".into(),
             voc: "VOC (ppb)".into(),
+            sensor: "Senzor".into(),
         }
     }
 

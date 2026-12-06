@@ -961,13 +961,19 @@ impl Worker {
                         for (sensor, err) in &report.errors {
                             warn!("{} on channel {channel}: {err}", sensor.name());
                         }
-                        if !report.values.is_empty() {
+                        let readings = std::iter::once((None, report.values))
+                            .chain(report.further.into_iter().map(|(id, v)| (Some(id), v)));
+                        for (sensor_id, values) in readings {
+                            if values.is_empty() {
+                                continue;
+                            }
                             measured_any = true;
                             let _ = self.events.send(AcqEvent::Reading(Reading {
                                 ts,
                                 device: device.serial.clone(),
                                 channel,
-                                values: report.values,
+                                sensor_id,
+                                values,
                                 altitude: None,
                             }));
                         }
