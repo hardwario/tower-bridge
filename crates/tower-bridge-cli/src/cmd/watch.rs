@@ -207,6 +207,7 @@ fn alert_event(a: &ActiveAlert, kind: AlertKind, ts: i64, value: f64) -> AlertEv
         ts,
         metric: a.metric,
         channel: a.channel,
+        sensor_id: a.sensor_id.clone(),
         bound: a.bound,
         kind,
         value,

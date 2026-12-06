@@ -361,7 +361,7 @@ pub fn celsius_to_fahrenheit(c: f64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -375,29 +375,34 @@ mod tests {
         assert!((h - 1000.0).abs() < 1.0, "h = {h}");
     }
 
-    fn source(metric: Metric, channel: u8, module: ModuleKind) -> SensorSource {
+    pub(crate) fn source(
+        metric: Metric,
+        channel: u8,
+        module: ModuleKind,
+        sensor_id: Option<&str>,
+    ) -> SensorSource {
         SensorSource {
             metric,
             channel,
             module,
             sensor: "X".into(),
             address: 0,
-            sensor_id: None,
+            sensor_id: sensor_id.map(str::to_string),
         }
     }
 
     #[test]
     fn source_labels_tell_channels_apart() {
         let t = Metric::Temperature;
-        let one = [source(t, 0, ModuleKind::ClimateModuleR1)];
+        let one = [source(t, 0, ModuleKind::ClimateModuleR1, None)];
         assert_eq!(
             source_label(&one, t, 0, "channel {n}"),
             None,
             "a single source needs no label"
         );
         let two = [
-            source(t, 0, ModuleKind::ClimateModuleR1),
-            source(t, 1, ModuleKind::HumidityTag),
+            source(t, 0, ModuleKind::ClimateModuleR1, None),
+            source(t, 1, ModuleKind::HumidityTag, None),
         ];
         assert_eq!(
             source_label(&two, t, 1, "channel {n}").as_deref(),
@@ -408,8 +413,8 @@ mod tests {
             Some("Climate Module R1")
         );
         let twins = [
-            source(t, 0, ModuleKind::HumidityTag),
-            source(t, 1, ModuleKind::HumidityTag),
+            source(t, 0, ModuleKind::HumidityTag, None),
+            source(t, 1, ModuleKind::HumidityTag, None),
         ];
         assert_eq!(
             source_label(&twins, t, 1, "channel {n}").as_deref(),

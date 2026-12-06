@@ -562,6 +562,7 @@ mod tests {
         ActiveAlert {
             metric: Metric::Temperature,
             channel,
+            sensor_id: None,
             bound: Bound::High,
             since: 0,
             threshold: 25.0,

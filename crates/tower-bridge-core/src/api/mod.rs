@@ -298,6 +298,7 @@ pub(crate) mod testing {
             vec![ActiveAlert {
                 metric: Metric::Temperature,
                 channel: 0,
+                sensor_id: None,
                 bound: Bound::High,
                 since: NOW - 60_000,
                 threshold: 23.0,
@@ -309,6 +310,7 @@ pub(crate) mod testing {
                 ts: NOW - 60_000,
                 metric: "temperature".into(),
                 channel: 0,
+                sensor_id: None,
                 bound: "high".into(),
                 kind: "triggered".into(),
                 value: 23.4,

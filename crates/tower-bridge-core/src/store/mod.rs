@@ -199,13 +199,14 @@ impl Store {
     pub fn log_alert(&mut self, ev: &AlertEvent) -> Result<()> {
         self.conn
             .prepare_cached(
-                "INSERT INTO alert_log (ts, metric, channel, bound, kind, value, threshold)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO alert_log (ts, metric, channel, sensor_id, bound, kind, value, threshold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?
             .execute(params![
                 ev.ts,
                 ev.metric.as_str(),
                 ev.channel,
+                ev.sensor_id,
                 bound_str(ev.bound),
                 kind_str(ev.kind),
                 ev.value,
@@ -280,6 +281,8 @@ pub struct AlertLogEntry {
     pub ts: i64,
     pub metric: String,
     pub channel: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
     pub bound: String,
     pub kind: String,
     pub value: f64,
@@ -288,17 +291,18 @@ pub struct AlertLogEntry {
 
 pub fn alert_log(conn: &Connection, limit: usize) -> Result<Vec<AlertLogEntry>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT ts, metric, channel, bound, kind, value, threshold FROM alert_log ORDER BY ts DESC LIMIT ?1",
+        "SELECT ts, metric, channel, sensor_id, bound, kind, value, threshold FROM alert_log ORDER BY ts DESC LIMIT ?1",
     )?;
     let rows = stmt.query_map(params![limit as i64], |r| {
         Ok(AlertLogEntry {
             ts: r.get(0)?,
             metric: r.get(1)?,
             channel: r.get(2)?,
-            bound: r.get(3)?,
-            kind: r.get(4)?,
-            value: r.get(5)?,
-            threshold: r.get(6)?,
+            sensor_id: r.get(3)?,
+            bound: r.get(4)?,
+            kind: r.get(5)?,
+            value: r.get(6)?,
+            threshold: r.get(7)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -454,6 +458,7 @@ mod tests {
             ts: 5,
             metric: crate::model::Metric::Temperature,
             channel: 1,
+            sensor_id: None,
             bound: Bound::High,
             kind: AlertKind::Triggered,
             value: 30.0,

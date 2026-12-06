@@ -242,7 +242,9 @@ impl Hub {
             error!("cannot store reading: {e}");
         }
 
-        let events = self.engine.evaluate(r.ts, r.channel, &r.values);
+        let events = self
+            .engine
+            .evaluate(r.ts, r.channel, r.sensor_id.as_deref(), &r.values);
         for ev in &events {
             self.on_alert(ev);
         }
@@ -296,7 +298,7 @@ impl Hub {
                 .latest
                 .write()
                 .retain(|r| measured.iter().any(|(_, c)| *c == r.channel));
-            if self.engine.retain_sources(&measured) {
+            if self.engine.retain_sources(sources) {
                 self.publish_active_alerts();
             }
             if let Some(publisher) = self.publisher()
