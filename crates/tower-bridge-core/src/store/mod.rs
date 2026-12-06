@@ -29,6 +29,19 @@ pub use xlsx::{XlsxLabels, export_xlsx_to_file};
 use crate::alerts::{AlertEvent, AlertKind, Bound};
 use crate::model::Reading;
 
+/// A table of readings; its hourly summary is `{name}_hourly`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Table {
+    pub name: &'static str,
+    /// `channel`, or `channel, sensor_id`: the columns of one series.
+    pub key: &'static str,
+}
+
+pub(crate) const READINGS: Table = Table {
+    name: "readings",
+    key: "channel",
+};
+
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error(transparent)]
@@ -104,7 +117,7 @@ impl Store {
     fn from_connection(mut conn: Connection) -> Result<Self> {
         schema::migrate(&conn)?;
         let tx = conn.transaction()?;
-        hourly::catch_up(&tx)?;
+        hourly::catch_up(&tx, READINGS)?;
         tx.commit()?;
         Ok(Self {
             conn,
@@ -142,7 +155,7 @@ impl Store {
         let device_id = self.device_id(&reading.device, None)?;
         let tx = self.conn.transaction()?;
         insert_row(&tx, device_id, reading)?;
-        hourly::refresh(&tx, hourly::hour_of(reading.ts), reading.channel)?;
+        hourly::refresh(&tx, READINGS, hourly::hour_of(reading.ts), reading.channel)?;
         tx.commit()?;
         Ok(())
     }
@@ -163,7 +176,7 @@ impl Store {
                 && !r.values.is_empty()
             {
                 insert_row(&tx, device_id, r)?;
-                hours.insert((hourly::hour_of(r.ts), r.channel));
+                hours.insert((READINGS, hourly::hour_of(r.ts), r.channel));
             }
         }
         hourly::refresh_all(&tx, &hours)?;
