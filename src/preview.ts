@@ -447,7 +447,7 @@ mockIPC(
         return new Promise((resolve, reject) =>
           setTimeout(() => {
             if (!nfc) return reject({ code: "no_nfc", message: "TOWER NFC Tag not found" });
-            nfc = { ...nfc, url: a.url as string };
+            nfc = { ...nfc, url: a.url as string, formatted: true };
             void emit("nfc-state", nfc);
             resolve(nfc);
           }, 500),
