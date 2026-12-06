@@ -28,6 +28,7 @@ const VIEWPORT = { width: 1200, height: 780 };
 const SHOTS = [
   { name: "dashboard", tab: "overview" },
   { name: "relay", tab: "overview", element: ".card.relay" },
+  { name: "io", tab: "overview", element: ".card.io", query: "io=1" },
   { name: "chart", tab: "overview", element: "article.metric" },
   { name: "data", tab: "data" },
   // Tall enough for every limit: <main> scrolls, and what is below its fold would come out blank.
