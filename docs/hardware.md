@@ -94,12 +94,15 @@ The parts on a channel are named after the module that carries them:
 | Parts on the channel | Module |
 |---|---|
 | SHT30 at `0x45` with OPT3001 at `0x44` or MPL3115A2 | Climate Module R2: its SHT30, OPT3001 and MPL3115A2 at their default addresses |
-| SHT20 at `0x40` with TMP112 at `0x48` | Climate Module R1: its SHT20, TMP112, OPT3001 and MPL3115A2 at their default addresses |
+| SHT20 at `0x40`, TMP112 at `0x48`, OPT3001 at `0x44` and MPL3115A2 at `0x60` | Climate Module R1: these four parts |
 
 Any other part is a tag: an SHT20 or SHT30 a Humidity Tag, a TMP112 a
 Temperature Tag, an OPT3001 a Lux Meter Tag, an MPL3115A2 a Barometer Tag. So
-an SHT20 or a TMP112 next to a Climate Module R2, or a part at a tag's
-alternative address, is a tag.
+an SHT20 or a TMP112 next to a Climate Module R2, an SHT20 and a TMP112
+without the other two parts of an R1, or a part at a tag's alternative
+address, is a tag. A Humidity, Temperature, Lux Meter and Barometer Tag
+together on one channel, all at their default addresses, have exactly the
+parts of an R1 and show as a Climate Module R1.
 
 The first part of a quantity on a channel, in the order SHT30, TMP112, SHT20,
 OPT3001, MPL3115A2 and then by address, gives the channel's value. Every other
