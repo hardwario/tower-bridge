@@ -159,6 +159,12 @@ export const sk: Messages = {
     failed: "Prepnutie zlyhalo: {error}",
     gone: "Relay Module neodpovedá.",
   },
+  io: {
+    title: "Vstupy a výstupy",
+    limits: "Čítanie svoriek A a B (digitálne, analógovo, 1-Wire) potrebuje Core Module: Bridge Module ich neprepája.",
+    failed: "Prepnutie zlyhalo: {error}",
+    gone: "Sensor Module neodpovedá.",
+  },
   data: {
     title: "Dáta",
     range: "Časový rozsah",

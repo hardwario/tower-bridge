@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- TOWER Sensor Module (R1.1): the Inputs and outputs card switches the supply
+  on terminal VDD and the pull-ups of terminals A and B (off, 4.7 kΩ or 56 Ω);
+  `tower-bridge-cli io` and `GET`/`PUT /api/v1/io` do the same. Terminals A
+  and B cannot be read through the Bridge Module, which does not connect them.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

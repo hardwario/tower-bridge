@@ -11,6 +11,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 
 use crate::settings::{Settings, TemperatureUnit};
@@ -40,6 +41,7 @@ fn acq_error(e: AcqError) -> CmdError {
             AcqError::NotConnected => "not_connected",
             AcqError::NoRelay => "no_relay",
             AcqError::NoNfc => "no_nfc",
+            AcqError::NoSensorModule => "no_sensor_module",
             AcqError::Nfc(_) => "nfc",
             AcqError::Bus(_) => "bus",
         }),
@@ -68,6 +70,7 @@ pub struct AppInfo {
 pub struct Snapshot {
     device: DeviceState,
     relay: Option<RelayInfo>,
+    io: Option<SensorModuleInfo>,
     nfc: Option<NfcInfo>,
     gps: Option<GpsInfo>,
     /// The latest reading of each I2C channel.
@@ -86,6 +89,7 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
     Snapshot {
         device: state.device.read().clone(),
         relay: *state.relay.read(),
+        io: *state.io.read(),
         nfc: state.nfc.read().clone(),
         gps: state.gps.read().clone(),
         latest: state.latest.read().clone(),
@@ -337,6 +341,14 @@ pub async fn identify_device(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn set_relay(app: AppHandle, state: bool) -> CmdResult<RelayInfo> {
     tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_relay(state))
+        .await?
+        .map_err(acq_error)
+}
+
+/// Change the Sensor Module's outputs; resolves with its new state.
+#[tauri::command]
+pub async fn set_io(app: AppHandle, change: IoChange) -> CmdResult<SensorModuleInfo> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_io(change))
         .await?
         .map_err(acq_error)
 }

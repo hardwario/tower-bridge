@@ -87,6 +87,12 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 ![A pulse to TRUE](diagrams/relay-pulse.svg)
 
+### Inputs and outputs {#io}
+
+![The Inputs and outputs card](images/en/io.webp)
+
+The card appears when a TOWER Sensor Module is connected. The **VDD** switch turns the supply on terminal VDD on and off. **A** and **B** set the pull-up resistor of each terminal: **Off**, 4.7 kΩ or 56 Ω. The outputs stay as they are when the app quits. A module that lost its power, or one plugged in again, starts with everything off. The Bridge Module does not connect terminals A and B, so they cannot be read; that needs a Core Module.
+
 ### CO₂ and VOC {#air}
 
 CO₂ and VOC panels appear when a TOWER CO2 Module or a VOC-LP Tag is connected.

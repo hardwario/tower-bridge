@@ -12,6 +12,7 @@ use tower_bridge_core::api::{ApiBackend, ApiError, ApiInfo, ApiServer, Policy, s
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
 
@@ -232,6 +233,14 @@ impl ApiBackend for Backend {
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
+    fn io(&self) -> Option<SensorModuleInfo> {
+        self.state.upgrade().and_then(|s| *s.io.read())
+    }
+
+    fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, ApiError> {
+        self.state()?.set_io(change).map_err(api_error)
+    }
+
     fn mqtt(&self) -> serde_json::Value {
         self.state
             .upgrade()
@@ -256,7 +265,7 @@ impl ApiBackend for Backend {
 
 fn api_error(e: AcqError) -> ApiError {
     match e {
-        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc => {
+        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc | AcqError::NoSensorModule => {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),

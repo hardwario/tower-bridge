@@ -11,6 +11,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 
 use crate::api::ApiController;
 use crate::hub::HubMsg;
@@ -72,6 +73,7 @@ pub struct ServiceState {
     pub relay: RwLock<Option<RelayInfo>>,
     pub nfc: RwLock<Option<NfcInfo>>,
     pub gps: RwLock<Option<GpsInfo>>,
+    pub io: RwLock<Option<SensorModuleInfo>>,
     pub alerts: RwLock<Vec<ActiveAlert>>,
     pub mqtt: RwLock<MqttState>,
     pub api: RwLock<ApiState>,

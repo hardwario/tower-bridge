@@ -123,6 +123,29 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
 }
 
 #[test]
+fn io_switches_the_outputs_of_the_simulated_sensor_module() {
+    let d = data();
+    cli(&d)
+        .args(["--simulate", "io"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("VDD off, A off, B off"));
+    cli(&d)
+        .args(["--simulate", "io", "a", "4k7"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("A 4k7"));
+    let json = cli(&d)
+        .args(["--simulate", "--json", "io", "vdd", "true"])
+        .assert()
+        .success();
+    let v: serde_json::Value =
+        serde_json::from_slice(&json.get_output().stdout).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(v["vdd"], true);
+    cli(&d).args(["io", "a", "1k"]).assert().code(2);
+}
+
+#[test]
 fn watch_prints_ndjson() {
     let d = data();
     let out = cli(&d)

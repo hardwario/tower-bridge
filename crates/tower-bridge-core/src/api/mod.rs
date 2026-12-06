@@ -103,6 +103,20 @@ pub trait ApiBackend: Send + Sync + 'static {
         let _ = url;
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
     }
+    /// The Sensor Module's outputs, when one is connected.
+    fn io(&self) -> Option<crate::sensor_module::SensorModuleInfo> {
+        None
+    }
+    /// Change the Sensor Module's outputs; returns its state afterwards.
+    fn set_io(
+        &self,
+        change: crate::sensor_module::IoChange,
+    ) -> Result<crate::sensor_module::SensorModuleInfo, ApiError> {
+        let _ = change;
+        Err(ApiError::Unavailable(
+            "no Sensor Module is connected".into(),
+        ))
+    }
     /// The connection to the MQTT broker, as the front ends show it
     /// (`{"status": "connected", "address": ...}`); `null` when unknown.
     fn mqtt(&self) -> serde_json::Value {
@@ -151,6 +165,7 @@ pub(crate) mod testing {
     use super::*;
     use crate::alerts::Bound;
     use crate::model::{Backend, DeviceInfo, ModuleKind, SensorSource, Values};
+    use crate::sensor_module::{IoChange, Pull, SensorModuleInfo};
     use crate::store::Series;
 
     /// Backend with fixed data for tests.
@@ -164,6 +179,7 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub io: Mutex<Option<SensorModuleInfo>>,
     }
 
     impl FakeBackend {
@@ -186,6 +202,13 @@ pub(crate) mod testing {
                     part: "NT3H2111".into(),
                     url: None,
                     formatted: true,
+                })),
+                io: Mutex::new(Some(SensorModuleInfo {
+                    channel: 0,
+                    address: 0x3E,
+                    vdd: false,
+                    a: Pull::Off,
+                    b: Pull::Off,
                 })),
             }
         }
@@ -347,6 +370,22 @@ pub(crate) mod testing {
                 .ok_or_else(|| ApiError::Unavailable("no NFC Tag".into()))?;
             tag.url = Some(url);
             Ok(tag.clone())
+        }
+        fn io(&self) -> Option<SensorModuleInfo> {
+            self.io.lock().ok().and_then(|io| *io)
+        }
+        fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo, ApiError> {
+            let mut io = self
+                .io
+                .lock()
+                .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            let m = io
+                .as_mut()
+                .ok_or_else(|| ApiError::Unavailable("no Sensor Module".into()))?;
+            m.vdd = change.vdd.unwrap_or(m.vdd);
+            m.a = change.a.unwrap_or(m.a);
+            m.b = change.b.unwrap_or(m.b);
+            Ok(*m)
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })

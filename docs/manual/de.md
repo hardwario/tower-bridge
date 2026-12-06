@@ -87,6 +87,12 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 ![Ein Impuls auf TRUE](diagrams/relay-pulse.svg)
 
+### Ein- und Ausgänge {#io}
+
+![Die Karte Ein- und Ausgänge](images/de/io.webp)
+
+Die Karte erscheint, wenn ein TOWER Sensor Module angeschlossen ist. Der Schalter **VDD** schaltet die Versorgung an der Klemme VDD ein und aus. **A** und **B** wählen den Pull-up-Widerstand jeder Klemme: **Aus**, 4,7 kΩ oder 56 Ω. Die Ausgänge bleiben, wie sie sind, wenn die App beendet wird. Ein Modul, das seine Versorgung verloren hat oder neu eingesteckt wurde, beginnt mit allem ausgeschaltet. Das Bridge Module verbindet die Klemmen A und B nicht, daher lassen sie sich nicht lesen; dafür braucht es ein Core Module.
+
 ### CO₂ und VOC {#air}
 
 CO₂- und VOC-Panels erscheinen, wenn ein TOWER CO2 Module oder ein VOC-LP Tag angeschlossen ist.

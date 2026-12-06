@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 
+use tower_bridge_core::sensor_module::Pull;
+
 use crate::cmd::toolbox::ToolboxArgs;
 
 const AFTER_HELP: &str = "\
@@ -69,6 +71,11 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<RelayAction>,
     },
+    /// Show the Sensor Module's outputs, or switch one.
+    Io {
+        #[command(subcommand)]
+        action: Option<IoAction>,
+    },
     /// Show the GPS position and fix.
     Gps,
     /// Show the URL on the NFC Tag, or write a new one.
@@ -122,6 +129,29 @@ pub enum RelayAction {
 pub enum RelayState {
     True,
     False,
+}
+
+#[derive(Subcommand)]
+pub enum IoAction {
+    /// Switch the supply on terminal VDD on or off.
+    Vdd {
+        #[arg(action = ArgAction::Set, value_parser = clap::value_parser!(bool))]
+        on: bool,
+    },
+    /// Set the pull-up of terminal A: off, 4k7 or 56r.
+    A {
+        #[arg(value_parser = pull)]
+        pull: Pull,
+    },
+    /// Set the pull-up of terminal B: off, 4k7 or 56r.
+    B {
+        #[arg(value_parser = pull)]
+        pull: Pull,
+    },
+}
+
+fn pull(s: &str) -> Result<Pull, String> {
+    Pull::parse(s).ok_or_else(|| "expected off, 4k7 or 56r".into())
 }
 
 #[derive(Subcommand)]

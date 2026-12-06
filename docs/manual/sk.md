@@ -87,6 +87,12 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
+### Vstupy a výstupy {#io}
+
+![Karta Vstupy a výstupy](images/sk/io.webp)
+
+Karta sa zobrazí, keď je pripojený TOWER Sensor Module. Prepínač **VDD** zapína a vypína napájanie na svorke VDD. **A** a **B** nastavujú pull-up rezistor každej svorky: **Vypnuté**, 4,7 kΩ alebo 56 Ω. Výstupy zostanú, ako sú, aj po ukončení aplikácie. Modul, ktorý stratil napájanie, alebo znova zapojený modul začne so všetkým vypnutým. Bridge Module svorky A a B neprepája, takže ich nemožno čítať; na to je potrebný Core Module.
+
 ### CO₂ a VOC {#air}
 
 Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module alebo VOC-LP Tag.

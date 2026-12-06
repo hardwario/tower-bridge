@@ -72,6 +72,7 @@ fn snapshot() -> Snapshot {
             state: Some(true),
             pulse_until: None,
         }),
+        io: None,
         nfc: Some(NfcInfo {
             channel: 0,
             address: 0x08,

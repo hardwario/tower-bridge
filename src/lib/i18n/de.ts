@@ -157,6 +157,13 @@ export const de: Messages = {
     failed: "Schalten fehlgeschlagen: {error}",
     gone: "Das Relay Module antwortet nicht.",
   },
+  io: {
+    title: "Ein- und Ausgänge",
+    limits:
+      "Das Lesen der Klemmen A und B (digital, analog, 1-Wire) braucht ein Core Module: Das Bridge Module verbindet sie nicht.",
+    failed: "Schalten fehlgeschlagen: {error}",
+    gone: "Das Sensor Module antwortet nicht.",
+  },
   data: {
     title: "Daten",
     range: "Zeitraum",

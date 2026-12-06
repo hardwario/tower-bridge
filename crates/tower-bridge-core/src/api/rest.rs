@@ -20,6 +20,7 @@ use super::{ApiBackend, ApiError, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{Metric, Reading};
 use crate::relay::{RelayInfo, pulse_from_ms};
+use crate::sensor_module::{IoChange, SensorModuleInfo};
 
 #[derive(Clone)]
 pub(crate) struct Ctx {
@@ -123,6 +124,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
+        .route("/api/v1/io", get(io).put(set_io))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/metrics", get(metrics))
@@ -178,6 +180,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "relay": "/api/v1/relay",
             "gps": "/api/v1/gps",
             "nfc": "/api/v1/nfc",
+            "io": "/api/v1/io",
             "metrics": "/metrics",
             "openapi": "/api/v1/openapi.json",
             "mcp": if policy.mcp { Some("/mcp") } else { None },
@@ -195,6 +198,7 @@ async fn status(State(ctx): State<Ctx>) -> Json<Value> {
         "device": ctx.backend.device(),
         "relay": ctx.backend.relay(),
         "nfc": ctx.backend.nfc(),
+        "io": ctx.backend.io(),
         "mqtt": ctx.backend.mqtt(),
         "latest_ts": ctx.backend.latest().iter().map(|r| r.ts).max(),
         "sample_interval_ms": ctx.backend.sample_interval_ms(),
@@ -517,6 +521,41 @@ async fn write_nfc(
     }
     let backend = ctx.backend.clone();
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
+}
+
+fn no_sensor_module() -> HttpError {
+    HttpError::new(
+        StatusCode::NOT_FOUND,
+        "no_sensor_module",
+        "no Sensor Module is connected",
+    )
+}
+
+async fn io(State(ctx): State<Ctx>) -> HttpResult<Json<SensorModuleInfo>> {
+    ctx.backend.io().map(Json).ok_or_else(no_sensor_module)
+}
+
+/// `{"vdd"?: true | false, "a"?: "off" | "4k7" | "56r", "b"?: ...}`
+async fn set_io(
+    State(ctx): State<Ctx>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> HttpResult<Json<SensorModuleInfo>> {
+    require_control(&ctx)?;
+    let Json(body) = body?;
+    // Parsed from a Value, as in the other endpoints: axum's Json<IoChange>
+    // would answer an invalid value with 422 instead of 400.
+    let change: IoChange =
+        serde_json::from_value(body).map_err(|e| HttpError::bad_request(e.to_string()))?;
+    if change.is_empty() {
+        return Err(HttpError::bad_request(
+            "give at least one of 'vdd', 'a' and 'b'",
+        ));
+    }
+    if ctx.backend.io().is_none() {
+        return Err(no_sensor_module());
+    }
+    let backend = ctx.backend.clone();
+    Ok(Json(blocking(move || backend.set_io(change)).await?))
 }
 
 async fn relay(State(ctx): State<Ctx>) -> HttpResult<Json<RelayInfo>> {

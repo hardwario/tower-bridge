@@ -15,6 +15,7 @@ use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_core::store::Store;
 use tracing::{error, info, warn};
 
@@ -180,6 +181,7 @@ impl Hub {
                     Ok(AcqEvent::Relay(r)) => self.on_relay(r),
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
+                    Ok(AcqEvent::Io(io)) => self.on_io(io),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -328,6 +330,11 @@ impl Hub {
         *self.state.gps.write() = gps.clone();
         self.publish_gps();
         self.state.observer().gps(&self.state, gps.as_ref());
+    }
+
+    fn on_io(&mut self, io: Option<SensorModuleInfo>) {
+        *self.state.io.write() = io;
+        self.state.observer().io(&self.state, io.as_ref());
     }
 
     fn publish_gps(&mut self) {

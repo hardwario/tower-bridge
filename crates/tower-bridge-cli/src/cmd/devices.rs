@@ -1,4 +1,4 @@
-//! `relay`, `gps` and `nfc`.
+//! `relay`, `io`, `gps` and `nfc`.
 
 use std::time::Duration;
 
@@ -6,11 +6,12 @@ use anyhow::Result;
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 
-use super::status::{gps_summary, relay_text, session};
+use super::status::{gps_summary, io_text, relay_text, session};
 use super::{Out, line};
 use crate::access::{Access, Ctx, device_failure};
-use crate::cli::{NfcAction, RelayAction, RelayState};
+use crate::cli::{IoAction, NfcAction, RelayAction, RelayState};
 use crate::{exit, output};
 
 fn print_relay(out: Out, r: &RelayInfo) -> Result<()> {
@@ -91,6 +92,53 @@ pub fn relay(ctx: &Ctx, out: Out, action: Option<RelayAction>) -> Result<()> {
             Some(info) => print_relay(out, &info),
             None => Ok(()),
         }
+    })();
+    access.close();
+    result
+}
+
+fn print_io(out: Out, io: &SensorModuleInfo) -> Result<()> {
+    if out.json {
+        return output::json(io);
+    }
+    line(out, "TOWER Sensor Module", &io_text(io));
+    line(
+        out,
+        "  Place",
+        &format!("I²C channel {}, address 0x{:02X}", io.channel, io.address),
+    );
+    Ok(())
+}
+
+pub fn io(ctx: &Ctx, out: Out, action: Option<IoAction>) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    let result = (|| {
+        if let Some(f) = device_failure(&snap.device) {
+            return Err(f);
+        }
+        let Some(io) = snap.io else {
+            return Err(crate::failure(
+                exit::NOT_FOUND,
+                "no TOWER Sensor Module is connected",
+                None,
+            ));
+        };
+        let change = match action {
+            None => return print_io(out, &io),
+            Some(IoAction::Vdd { on }) => IoChange {
+                vdd: Some(on),
+                ..IoChange::default()
+            },
+            Some(IoAction::A { pull }) => IoChange {
+                a: Some(pull),
+                ..IoChange::default()
+            },
+            Some(IoAction::B { pull }) => IoChange {
+                b: Some(pull),
+                ..IoChange::default()
+            },
+        };
+        print_io(out, &access.set_io(change)?)
     })();
     access.close();
     result

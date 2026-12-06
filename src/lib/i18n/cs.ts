@@ -159,6 +159,12 @@ export const cs: Messages = {
     failed: "Přepnutí selhalo: {error}",
     gone: "Relay Module neodpovídá.",
   },
+  io: {
+    title: "Vstupy a výstupy",
+    limits: "Čtení svorek A a B (digitálně, analogově, 1-Wire) potřebuje Core Module: Bridge Module je nepropojuje.",
+    failed: "Přepnutí selhalo: {error}",
+    gone: "Sensor Module neodpovídá.",
+  },
   data: {
     title: "Data",
     range: "Časový rozsah",

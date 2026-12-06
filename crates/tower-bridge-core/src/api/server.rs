@@ -634,6 +634,40 @@ mod tests {
     }
 
     #[test]
+    fn io_endpoints() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        let addr = server.local_addr();
+        let ct = [("Content-Type", "application/json")];
+        let put =
+            |body: &[u8]| request(addr, "PUT", "/api/v1/io", &ct, body, Duration::from_secs(5));
+
+        let r = get(&server, "/api/v1/io", &[])?;
+        assert_eq!(r.status, 200);
+        assert_eq!(json_body(&r)["vdd"], false);
+        let status = json_body(&get(&server, "/api/v1/status", &[])?);
+        assert_eq!(status["io"]["address"], 0x3E);
+
+        assert_eq!(put(br#"{"vdd":true}"#)?.status, 403);
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let r = put(br#"{"vdd":true,"a":"4k7"}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        let v = json_body(&r);
+        assert_eq!((&v["vdd"], &v["a"]), (&json!(true), &json!("4k7")));
+        assert_eq!(put(br#"{"a":"1k"}"#)?.status, 400);
+        assert_eq!(put(br#"{"c":true}"#)?.status, 400);
+        assert_eq!(put(b"{}")?.status, 400);
+
+        if let Ok(mut io) = backend.io.lock() {
+            *io = None;
+        }
+        assert_eq!(get(&server, "/api/v1/io", &[])?.status, 404);
+        assert_eq!(put(br#"{"vdd":false}"#)?.status, 404);
+        Ok(())
+    }
+
+    #[test]
     fn rejects_foreign_host_and_origin() -> std::io::Result<()> {
         let (server, _) = start(open_policy())?;
         let r = get(&server, "/api/v1/status", &[("Host", "attacker.example")])?;
