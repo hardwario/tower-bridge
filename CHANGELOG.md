@@ -10,6 +10,8 @@
   commands, instead of the whole default set of Tauri permissions.
 - The Linux CLI builds use the `cross` images pinned by digest, so a moved
   tag cannot change what they are built in.
+- `tower-bridge-cli` for 32-bit Raspberry Pi OS
+  (`armv7-unknown-linux-gnueabihf`, a Raspberry Pi 2 or newer).
 
 ## 1.1.1 (2026-11-10)
 

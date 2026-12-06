@@ -145,6 +145,8 @@ jobs:
             os: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-22.04
+          - target: armv7-unknown-linux-gnueabihf
+            os: ubuntu-22.04
           - target: universal-apple-darwin
             os: macos-latest
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -475,6 +477,10 @@ jobs:
         with:
           name: cli-aarch64-unknown-linux-gnu
           path: artifacts/cli-aarch64-unknown-linux-gnu
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-armv7-unknown-linux-gnueabihf
+          path: artifacts/cli-armv7-unknown-linux-gnueabihf
       - name: Collect the release files
         run: |
           set -euo pipefail
@@ -492,8 +498,8 @@ jobs:
           expected=(70-hardwario-tower-bridge.rules)
           for f in tower-bridge-*-windows-x64-portable.exe tower-bridge-*-macos-universal.dmg \
                    tower-bridge-*-linux-x86_64.AppImage tower-bridge-cli-*-x86_64-unknown-linux-gnu.tar.gz \
-                   tower-bridge-cli-*-aarch64-unknown-linux-gnu.tar.gz tower-bridge-cli-*-universal-apple-darwin.tar.gz \
-                   tower-bridge-cli-*-x86_64-pc-windows-msvc.zip; do
+                   tower-bridge-cli-*-aarch64-unknown-linux-gnu.tar.gz tower-bridge-cli-*-armv7-unknown-linux-gnueabihf.tar.gz \
+                   tower-bridge-cli-*-universal-apple-darwin.tar.gz tower-bridge-cli-*-x86_64-pc-windows-msvc.zip; do
             if [ ! -f "$f" ] || [ ! -f "$f.sha256" ]; then echo "::error::missing $f or its checksum"; problems=1; fi
             expected+=("$f" "$f.sha256")
           done

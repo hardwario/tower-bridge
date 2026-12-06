@@ -42,7 +42,7 @@ it signs too, but still publishes nothing.
 | `tower-bridge-<version>-linux-x86_64.AppImage`, `70-hardwario-tower-bridge.rules` | `build` (linux) |
 | `tower-bridge-cli-<version>-x86_64-pc-windows-msvc.zip` | `cli`, the exe inside signed by `sign` |
 | `tower-bridge-cli-<version>-universal-apple-darwin.tar.gz` | `cli`, the binary inside signed and notarized by `sign-macos` |
-| `tower-bridge-cli-<version>-<target>.tar.gz` (Linux x86_64 and aarch64) | `cli` |
+| `tower-bridge-cli-<version>-<target>.tar.gz` (Linux x86_64, aarch64 and armv7) | `cli` |
 
 ## Windows signing
 
