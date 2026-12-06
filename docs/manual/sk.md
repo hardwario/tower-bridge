@@ -104,7 +104,7 @@ Karta GPS sa objaví, keď je pripojený TOWER GPS Module. Ukazuje, či má prij
 
 ### TOWER NFC Tag {#nfc}
 
-TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov.
+TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov. Tag bez formátu NDEF sa naformátuje pri prvom zápise; karta na to upozorní.
 
 ### TOWER Bridge Module {#bridge}
 
