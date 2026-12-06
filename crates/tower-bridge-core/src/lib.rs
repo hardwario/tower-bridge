@@ -13,6 +13,7 @@ pub mod gps;
 pub mod model;
 pub mod nfc;
 pub mod relay;
+pub mod sensor_module;
 pub mod sensors;
 
 #[cfg(feature = "mqtt")]

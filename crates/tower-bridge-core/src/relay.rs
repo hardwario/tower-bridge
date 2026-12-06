@@ -115,7 +115,7 @@ fn state_from_output(out: u8) -> Option<bool> {
 }
 
 /// Non-fatal errors mean "not here"; transport failures propagate.
-fn absent_on_nack<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
+pub(crate) fn absent_on_nack<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
     match r {
         Ok(v) => Ok(Some(v)),
         Err(e) if e.is_fatal() => Err(e),
