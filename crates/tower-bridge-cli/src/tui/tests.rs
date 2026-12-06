@@ -23,6 +23,7 @@ fn source(metric: Metric, channel: u8, module: ModuleKind) -> SensorSource {
         module,
         sensor: "SHT30".into(),
         address: 0x45,
+        sensor_id: None,
     }
 }
 
@@ -48,6 +49,7 @@ fn snapshot() -> Snapshot {
                 ts: now,
                 device: "ft260".into(),
                 channel: 0,
+                sensor_id: None,
                 values: Values {
                     temperature: Some(23.44),
                     humidity: Some(41.2),
@@ -59,6 +61,7 @@ fn snapshot() -> Snapshot {
                 ts: now,
                 device: "ft260".into(),
                 channel: 1,
+                sensor_id: None,
                 values: Values {
                     temperature: Some(19.9),
                     ..Values::default()

@@ -549,6 +549,7 @@ mod tests {
             ts: 1_792_245_600_000,
             device: "SN".into(),
             channel,
+            sensor_id: None,
             values: Values {
                 temperature,
                 ..Values::default()
@@ -721,6 +722,7 @@ mod tests {
             module: ModuleKind::Co2Module,
             sensor: "LP8".into(),
             address: 0x4D,
+            sensor_id: None,
         };
         let device = DeviceState::Ready {
             device: DeviceInfo {

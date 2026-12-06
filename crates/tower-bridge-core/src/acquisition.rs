@@ -967,6 +967,7 @@ impl Worker {
                                 ts,
                                 device: device.serial.clone(),
                                 channel,
+                                sensor_id: None,
                                 values: report.values,
                                 altitude: None,
                             }));

@@ -587,6 +587,7 @@ mod tests {
             ts: 0,
             device: "x".into(),
             channel: 1,
+            sensor_id: None,
             values: Values {
                 temperature: Some(23.456),
                 humidity: Some(45.21),
@@ -652,6 +653,7 @@ mod tests {
             ts: 0,
             device: "x".into(),
             channel,
+            sensor_id: None,
             values: Values {
                 pressure: Some(100_000.0),
                 ..Default::default()

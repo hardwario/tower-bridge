@@ -237,6 +237,7 @@ pub(crate) mod testing {
                     module: ModuleKind::ClimateModuleR2,
                     sensor: sensor.into(),
                     address,
+                    sensor_id: None,
                 })
                 .collect(),
             }
@@ -246,6 +247,7 @@ pub(crate) mod testing {
                 ts: NOW,
                 device: "SN1".into(),
                 channel: 0,
+                sensor_id: None,
                 values: Values {
                     temperature: Some(23.456),
                     humidity: Some(41.25),

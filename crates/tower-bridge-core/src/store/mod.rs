@@ -312,6 +312,7 @@ mod tests {
             ts,
             device: "SN1".into(),
             channel: 0,
+            sensor_id: None,
             values: Values {
                 temperature: Some(t),
                 humidity: Some(40.0),

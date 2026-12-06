@@ -108,6 +108,9 @@ pub struct Reading {
     /// I2C switch channel the values come from.
     #[serde(default)]
     pub channel: u8,
+    /// Set for a further sensor (see [`SensorSource::sensor_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
     #[serde(flatten)]
     pub values: Values,
     /// Altitude in metres derived from pressure and the configured sea-level reference.
@@ -250,6 +253,10 @@ pub struct SensorSource {
     pub sensor: String,
     /// 7-bit I2C address.
     pub address: u8,
+    /// Part and address (`sht20-40`) of a further sensor: a second part measuring
+    /// the metric on this channel. The first part has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
 }
 
 /// The modules on each channel, in channel order, without repeats.
@@ -375,6 +382,7 @@ mod tests {
             module,
             sensor: "X".into(),
             address: 0,
+            sensor_id: None,
         }
     }
 
