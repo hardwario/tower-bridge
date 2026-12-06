@@ -2,6 +2,10 @@
 
 ## 1.2.0 (unreleased)
 
+- MQTT: the retained topics of a module unplugged while the app was off are
+  cleared at the next start. The app keeps the topics it published in
+  `mqtt-topics.json` in its data folder.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

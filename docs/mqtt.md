@@ -6,7 +6,9 @@ broker and publishes there; it does not run a broker itself. MQTT is off by
 default; turn it on in **Settings → MQTT** or from the tray menu.
 
 Every reading is published as a **retained** QoS 0 message, so a new
-subscriber immediately gets the latest values. Relay commands are accepted on
+subscriber immediately gets the latest values. The app remembers the topics it
+published (`mqtt-topics.json` in its data folder) and clears those of a module
+unplugged while it was off when it next starts. Relay commands are accepted on
 `/set` and `/pulse` below the relay topic (see below).
 
 ## Connection
