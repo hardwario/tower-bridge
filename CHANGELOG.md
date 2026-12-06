@@ -1,5 +1,7 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the
