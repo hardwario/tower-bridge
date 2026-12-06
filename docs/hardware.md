@@ -4,8 +4,8 @@ TOWER Bridge talks to the HARDWARIO **TOWER Bridge Module** over USB HID and
 reads the sensors of the **TOWER Climate Module**, the TOWER sensor tags
 (Humidity, Temperature, Lux Meter and Barometer Tag), the **TOWER CO2 Module**
 and the VOC-LP Tag over I2C, on both channels of the bridge's I2C switch. It
-also switches the **TOWER Relay Module**, reads the **TOWER GPS Module** and
-writes the **TOWER NFC Tag**. The protocol was
+also switches the **TOWER Relay Module** and the outputs of the **TOWER Sensor
+Module**, reads the **TOWER GPS Module** and writes the **TOWER NFC Tag**. The protocol was
 ported from [hardwario/enmon](https://github.com/hardwario/enmon) (MIT) and the
 Climate Module layout from
 [hardwario/twr-sdk](https://github.com/hardwario/twr-sdk)
@@ -179,6 +179,40 @@ one state and back after 0.5 s to 1 h (default 2 s). The acquisition thread
 times it and does not start a measurement cycle that would delay the return.
 If the bridge is unplugged during a pulse, the relay stays switched over.
 
+## TOWER Sensor Module
+
+The app supports the R1.1: a TCA9534A at `0x3E` (schematic rev 1.1, twr-sdk
+`twr_module_sensor.c`), an address no other TOWER module uses. It is looked
+for like the relay, and the first module found is used.
+
+| Pin | Function |
+|---|---|
+| P0, P1 | joined by R22 (10 kΩ); P1 stays an input |
+| P3 | VDD_EN: the supply on terminal VDD |
+| P4 | 56 Ω pull-up on terminal A |
+| P5 | 4.7 kΩ pull-up on terminal A |
+| P6 | 4.7 kΩ pull-up on terminal B |
+| P7 | 56 Ω pull-up on terminal B |
+
+P3 to P7 switch P-MOSFETs, so a pin is on when it is low and the output
+register (`0x01`) `0xFF` is everything off. The app writes the configuration
+register (`0x03`) as `0x02` and never turns both pull-ups of a terminal on.
+After power-up the configuration register reads `0xFF`.
+
+A module whose configuration already reads `0x02` was set up by an earlier run
+and keeps its outputs; any other gets the output register `0xFF` and then the
+configuration. Every change writes both registers. Once a minute the app reads
+the configuration: a module that does not answer is forgotten, and one that
+reads something else twice in a row lost its power or was replaced and starts
+again with every output off. The expander has no identity, so a module plugged
+in again is never given the outputs of the one before. The outputs stay as
+they are when the app quits.
+
+Through the Bridge Module (R1.1) only the expander's outputs work. Terminals A
+and B reach the module connector's P4 and P5, which the Bridge Module leaves
+unconnected, so they cannot be read (digital, analog or 1-Wire); that needs a
+Core Module.
+
 ## TOWER NFC Tag
 
 An NXP NT3H2111 (NTAG I²C plus, 1k) with its antenna (schematic rev 1.3). The
@@ -332,6 +366,7 @@ cargo run -p tower-bridge-cli -- toolbox gps               # find the TOWER GPS 
 cargo run -p tower-bridge-cli -- toolbox i2c-read 0x38 0x03 --len 1   # write a register, STOP, read
 cargo run -p tower-bridge-cli -- toolbox --channel 1 i2c-write 0x38 0x03 0xff   # write bytes (channel 0 by default)
 cargo run -p tower-bridge-cli -- relay true                # the Relay Module, through the service (see cli.md)
+cargo run -p tower-bridge-cli -- io a 4k7                  # the Sensor Module's pull-up on terminal A, through the service
 cargo run -p tower-bridge-cli -- nfc write hardwario.com   # a URL on the TOWER NFC Tag
 ```
 
