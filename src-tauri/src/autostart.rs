@@ -106,7 +106,7 @@ pub fn refresh(app: &AppHandle) {
         }
         return;
     }
-    match app.autolaunch().enable() {
+    match enable_agent(app) {
         Ok(()) => remember(app, Some(&program)),
         Err(e) => warn!("cannot refresh login item: {e}"),
     }
@@ -139,12 +139,55 @@ fn translocated() -> bool {
 
 /// Turn Open at login on or off with the plugin.
 fn set_agent(app: &AppHandle, enabled: bool) -> Result<(), String> {
-    let r = if enabled {
-        app.autolaunch().enable()
-    } else {
-        app.autolaunch().disable()
+    if enabled {
+        return enable_agent(app);
+    }
+    app.autolaunch().disable().map_err(|e| e.to_string())
+}
+
+fn enable_agent(app: &AppHandle) -> Result<(), String> {
+    app.autolaunch().enable().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    quote_exec(app);
+    Ok(())
+}
+
+/// The plugin writes `Exec=` unquoted; a path with a space would not start.
+#[cfg(target_os = "linux")]
+fn quote_exec(app: &AppHandle) {
+    let (Some(home), Some(program)) = (std::env::var_os("HOME"), program()) else {
+        return;
     };
-    r.map_err(|e| e.to_string())
+    let file = PathBuf::from(home)
+        .join(".config/autostart")
+        .join(format!("{}.desktop", app.package_info().name));
+    let result = std::fs::read_to_string(&file).and_then(|entry| {
+        std::fs::write(
+            &file,
+            with_quoted_program(&entry, &program.to_string_lossy()),
+        )
+    });
+    if let Err(e) = result {
+        warn!("cannot quote the program in {}: {e}", file.display());
+    }
+}
+
+/// Quoted and escaped as the Desktop Entry Specification asks.
+#[cfg(target_os = "linux")]
+fn with_quoted_program(entry: &str, program: &str) -> String {
+    let mut quoted = String::new();
+    for c in program.chars() {
+        if matches!(c, '"' | '`' | '$' | '\\') {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    let quoted = quoted.replace('\\', "\\\\");
+    entry.replacen(
+        &format!("Exec={program} "),
+        &format!("Exec=\"{quoted}\" "),
+        1,
+    )
 }
 
 /// Turn Open at login on or off with the login item, falling back to the
@@ -214,5 +257,23 @@ fn sync(app: &AppHandle) {
 pub fn toggle(app: &AppHandle) {
     if let Err(e) = set(app, !is_enabled(app)) {
         crate::notify::send(app, crate::i18n::current(app).tr().open_at_login, &e);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::with_quoted_program;
+
+    #[test]
+    fn the_program_is_quoted_in_the_login_entry() {
+        let entry = "Name=TOWER Bridge\nExec=/home/u/My Apps/TOWER Bridge.AppImage --autostart\n";
+        assert_eq!(
+            with_quoted_program(entry, "/home/u/My Apps/TOWER Bridge.AppImage"),
+            "Name=TOWER Bridge\nExec=\"/home/u/My Apps/TOWER Bridge.AppImage\" --autostart\n"
+        );
+        assert_eq!(
+            with_quoted_program("Exec=/opt/$x/a\\b --autostart\n", "/opt/$x/a\\b"),
+            "Exec=\"/opt/\\\\$x/a\\\\\\\\b\" --autostart\n"
+        );
     }
 }
