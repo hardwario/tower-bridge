@@ -160,6 +160,12 @@ export const pl: Messages = {
     failed: "Przełączenie nie powiodło się: {error}",
     gone: "Relay Module nie odpowiada.",
   },
+  io: {
+    title: "Wejścia i wyjścia",
+    limits: "Odczyt zacisków A i B (cyfrowo, analogowo, 1-Wire) wymaga Core Module: Bridge Module ich nie łączy.",
+    failed: "Przełączenie nie powiodło się: {error}",
+    gone: "Sensor Module nie odpowiada.",
+  },
   data: {
     title: "Dane",
     range: "Zakres czasu",

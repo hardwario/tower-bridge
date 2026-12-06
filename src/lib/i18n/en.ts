@@ -153,6 +153,13 @@ export const en = {
     failed: "Switching failed: {error}",
     gone: "The Relay Module does not respond.",
   },
+  io: {
+    title: "Inputs and outputs",
+    limits:
+      "Reading terminals A and B (digital, analog, 1-Wire) needs a Core Module: the Bridge Module does not connect them.",
+    failed: "Switching failed: {error}",
+    gone: "The Sensor Module does not respond.",
+  },
   data: {
     title: "Data",
     range: "Time range",

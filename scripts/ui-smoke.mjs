@@ -98,6 +98,13 @@ CASES.push([
 ]);
 CASES.push(["lang=en&nfc=empty", [["click", ".card.nfc input"]]]);
 CASES.push([
+  "lang=cs&io=1",
+  [
+    ["click", ".card.io button[role='switch']"],
+    ["click", ".card.io .seg button:nth-child(2)"],
+  ],
+]);
+CASES.push([
   "lang=en&co2=1&gps=fix",
   [
     ["drawn", ".card.gps canvas"],
