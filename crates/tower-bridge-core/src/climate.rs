@@ -288,12 +288,14 @@ impl ChannelSensors {
             self.mpl = Part::found(Slot::Uninit, mpl3115a2::ADDR);
             found = true;
         }
-        if self.voc.is_none() && sgp::probe(bus)?.is_some() {
+        if self.voc.is_none()
+            && let Some(chip) = sgp::probe(bus)?
+        {
             self.voc = match self.spare_voc.take() {
                 Some(voc) => Some(voc),
                 None => {
                     let store = self.state_file("sgpc3");
-                    answered(Sgp::start(bus, clock, self.channel, store))?
+                    answered(Sgp::start(bus, clock, chip, self.channel, store))?
                 }
             };
             found |= self.voc.is_some();
@@ -1712,7 +1714,7 @@ mod tests {
             panic!("no temp dir");
         };
         let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
-        let sgp = crate::bus::mock::attach_sgp(&mut bus, 0);
+        let sgp = crate::bus::mock::attach_sgp(&mut bus, 0, sgp::Chip::Sgpc3);
         let clock = MockClock::new();
         let mut sensors = Sensors::new(ChannelMode::Auto).with_state_dir(Some(dir.path().into()));
         sensors.detect(&mut bus, &clock)?;

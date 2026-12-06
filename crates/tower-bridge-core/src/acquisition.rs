@@ -1829,7 +1829,7 @@ mod tests {
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            attach_sgp(&mut bus, 0);
+            attach_sgp(&mut bus, 0, crate::sensors::sgp::Chip::Sgpc3);
             attach_gps_module(&mut bus, 1);
             Ok(Box::new(Unpluggable {
                 inner: bus,
@@ -1882,7 +1882,7 @@ mod tests {
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            let sgp = crate::bus::mock::attach_sgp(&mut bus, 1);
+            let sgp = crate::bus::mock::attach_sgp(&mut bus, 1, crate::sensors::sgp::Chip::Sgpc3);
             let g = g.clone();
             // The tag stops answering its measurements once `gone` is set.
             std::thread::spawn(move || {
