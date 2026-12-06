@@ -189,13 +189,6 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
                 None,
             ));
         };
-        if url.is_some() && !tag.formatted {
-            return Err(crate::failure(
-                exit::ERROR,
-                "the TOWER NFC Tag is not NDEF formatted",
-                Some("format it with a phone app (for example NXP TagWriter), then write the URL"),
-            ));
-        }
         match &url {
             Some(url) => print_nfc(out, &access.write_nfc(url)?),
             None => print_nfc(out, tag),
