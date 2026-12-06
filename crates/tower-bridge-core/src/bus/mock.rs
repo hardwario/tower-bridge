@@ -399,7 +399,7 @@ impl SimDevice for SimCo2Uart {
 
 /// The Sensirion SGPC3 of the VOC-LP Tag (0x58).
 #[derive(Debug, Default)]
-pub struct SimSgpc3 {
+pub struct SimSgp {
     /// TVOC the next measurements report, in ppb.
     pub tvoc: u16,
     pub baseline: u16,
@@ -411,23 +411,23 @@ pub struct SimSgpc3 {
 }
 
 /// Attach a simulated SGPC3 and return its state.
-pub fn attach_sgpc3(bus: &mut MockBus, channel: usize) -> Arc<Mutex<SimSgpc3>> {
-    let sgp = Arc::new(Mutex::new(SimSgpc3 {
+pub fn attach_sgp(bus: &mut MockBus, channel: usize) -> Arc<Mutex<SimSgp>> {
+    let sgp = Arc::new(Mutex::new(SimSgp {
         tvoc: 42,
         baseline: 0x8123,
-        ..SimSgpc3::default()
+        ..SimSgp::default()
     }));
     bus.attach(
         channel,
-        crate::sensors::sgpc3::ADDR,
-        Box::new(SimSgpc3Device(sgp.clone())),
+        crate::sensors::sgp::ADDR,
+        Box::new(SimSgpDevice(sgp.clone())),
     );
     sgp
 }
 
-struct SimSgpc3Device(Arc<Mutex<SimSgpc3>>);
+struct SimSgpDevice(Arc<Mutex<SimSgp>>);
 
-impl SimDevice for SimSgpc3Device {
+impl SimDevice for SimSgpDevice {
     fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
         let mut s = self.0.lock().map_err(|_| BusError::Timeout)?;
         if s.mute {
@@ -941,7 +941,7 @@ pub struct SimulatedBridge {
     env: SharedEnv,
     tags: SharedEnv,
     lp8: Arc<Mutex<SimLp8>>,
-    sgp: Arc<Mutex<SimSgpc3>>,
+    sgp: Arc<Mutex<SimSgp>>,
     gps: Arc<Mutex<SimGps>>,
     seed: u64,
 }
@@ -957,7 +957,7 @@ impl SimulatedBridge {
         bus.attach(1, 0x60, Box::new(SimMpl3115a2::new(tags.clone())));
         bus.attach(0, crate::nfc::ADDRESSES[0], Box::new(SimNtag::new()));
         let lp8 = attach_co2_module(&mut bus, 0);
-        let sgp = attach_sgpc3(&mut bus, 0);
+        let sgp = attach_sgp(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
         let mut s = Self {
             bus,

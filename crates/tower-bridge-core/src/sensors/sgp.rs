@@ -78,7 +78,7 @@ pub fn probe(bus: &mut dyn I2cBus) -> Result<Option<u16>, BusError> {
 }
 
 #[derive(Clone, Debug)]
-pub struct Sgpc3 {
+pub struct Sgp {
     channel: u8,
     /// Clock time of the next measurement.
     next: Duration,
@@ -91,7 +91,7 @@ pub struct Sgpc3 {
     store: Option<PathBuf>,
 }
 
-impl Sgpc3 {
+impl Sgp {
     /// Switch a sensor found on `channel` (selected) to ultra-low power and
     /// start its algorithm, from a stored baseline when there is a recent one.
     pub fn start(

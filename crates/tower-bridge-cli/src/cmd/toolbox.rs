@@ -305,10 +305,10 @@ fn find_channel(
 }
 
 fn voc(cli: &Cli, count: u32) -> Result<()> {
-    use tower_bridge_core::sensors::sgpc3::{self, Sgpc3};
+    use tower_bridge_core::sensors::sgp::{self, Sgp};
     let mut bus = open(cli)?;
     let clock = SystemClock::new();
-    let Some(ch) = find_channel(cli, bus.as_mut(), &mut |b| Ok(sgpc3::probe(b)?.is_some()))? else {
+    let Some(ch) = find_channel(cli, bus.as_mut(), &mut |b| Ok(sgp::probe(b)?.is_some()))? else {
         return Err(crate::failure(
             exit::NOT_FOUND,
             "no TOWER VOC-LP Tag found (SGPC3 at 0x58)",
@@ -319,7 +319,7 @@ fn voc(cli: &Cli, count: u32) -> Result<()> {
     println!(
         "TOWER VOC-LP Tag on channel {ch}; a value every 30 s once it has preheated (up to 5 minutes)"
     );
-    let mut sensor = Sgpc3::start(bus.as_mut(), &clock, ch, None)?;
+    let mut sensor = Sgp::start(bus.as_mut(), &clock, ch, None)?;
     let mut done = 0;
     while done < count {
         clock.sleep_until(sensor.next());

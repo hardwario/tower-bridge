@@ -37,7 +37,7 @@ use tracing::{debug, info, warn};
 use crate::bus::{BusError, Clock, I2cBus};
 use crate::co2::{self, Co2Module};
 use crate::model::{Metric, ModuleKind, SensorSource, Values};
-use crate::sensors::sgpc3::{self, Sgpc3};
+use crate::sensors::sgp::{self, Sgp};
 use crate::sensors::{SensorError, mpl3115a2, opt3001, sht20, sht30, tmp112};
 
 /// A CO2 value is reported for this long after its measurement (the LP8
@@ -190,13 +190,13 @@ pub struct ChannelSensors {
     opt3001: Part,
     mpl: Part,
     co2: Option<Co2Module>,
-    voc: Option<Sgpc3>,
+    voc: Option<Sgp>,
     /// Modules kept from before a re-detection (Rescan, a channel change):
     /// taken over if found again, instead of starting them anew (a minute
     /// of charging for the LP8, a new preheat for the SGPC3 that loses what
     /// it learnt since its baseline was stored).
     spare_co2: Option<Co2Module>,
-    spare_voc: Option<Sgpc3>,
+    spare_voc: Option<Sgp>,
     /// Where the LP8 and SGPC3 keep their state between runs.
     state_dir: Option<PathBuf>,
 }
@@ -288,12 +288,12 @@ impl ChannelSensors {
             self.mpl = Part::found(Slot::Uninit, mpl3115a2::ADDR);
             found = true;
         }
-        if self.voc.is_none() && sgpc3::probe(bus)?.is_some() {
+        if self.voc.is_none() && sgp::probe(bus)?.is_some() {
             self.voc = match self.spare_voc.take() {
                 Some(voc) => Some(voc),
                 None => {
                     let store = self.state_file("sgpc3");
-                    answered(Sgpc3::start(bus, clock, self.channel, store))?
+                    answered(Sgp::start(bus, clock, self.channel, store))?
                 }
             };
             found |= self.voc.is_some();
@@ -411,7 +411,7 @@ impl ChannelSensors {
             channel: self.channel,
             module: ModuleKind::VocLpTag,
             sensor: "SGPC3".into(),
-            address: sgpc3::ADDR,
+            address: sgp::ADDR,
         }))
         .collect()
     }
@@ -787,7 +787,7 @@ impl Sensors {
     pub fn next_service(&self) -> Option<Duration> {
         self.channels
             .iter()
-            .filter_map(|c| c.voc.as_ref().map(Sgpc3::next))
+            .filter_map(|c| c.voc.as_ref().map(Sgp::next))
             .min()
     }
 
@@ -1712,12 +1712,12 @@ mod tests {
             panic!("no temp dir");
         };
         let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
-        let sgp = crate::bus::mock::attach_sgpc3(&mut bus, 0);
+        let sgp = crate::bus::mock::attach_sgp(&mut bus, 0);
         let clock = MockClock::new();
         let mut sensors = Sensors::new(ChannelMode::Auto).with_state_dir(Some(dir.path().into()));
         sensors.detect(&mut bus, &clock)?;
         assert!(modules(&sensors).contains(&(0, ModuleKind::VocLpTag)));
-        let commands = |sgp: &Arc<Mutex<crate::bus::mock::SimSgpc3>>| {
+        let commands = |sgp: &Arc<Mutex<crate::bus::mock::SimSgp>>| {
             sgp.lock().map(|s| s.commands.clone()).unwrap_or_default()
         };
         let start = commands(&sgp);
@@ -1770,7 +1770,7 @@ mod tests {
             .and_then(|c| c.1);
         assert_eq!(
             humidity,
-            Some(crate::sensors::sgpc3::absolute_humidity(23.5, 41.0))
+            Some(crate::sensors::sgp::absolute_humidity(23.5, 41.0))
         );
         // After the 5 minute preheat a zero is a value: clean air.
         if let Ok(mut s) = sgp.lock() {

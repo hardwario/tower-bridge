@@ -1824,12 +1824,12 @@ mod tests {
 
     #[test]
     fn unplugging_with_background_jobs_reconnects() {
-        use crate::bus::mock::{attach_gps_module, attach_sgpc3};
+        use crate::bus::mock::{attach_gps_module, attach_sgp};
         let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            attach_sgpc3(&mut bus, 0);
+            attach_sgp(&mut bus, 0);
             attach_gps_module(&mut bus, 1);
             Ok(Box::new(Unpluggable {
                 inner: bus,
@@ -1882,7 +1882,7 @@ mod tests {
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            let sgp = crate::bus::mock::attach_sgpc3(&mut bus, 1);
+            let sgp = crate::bus::mock::attach_sgp(&mut bus, 1);
             let g = g.clone();
             // The tag stops answering its measurements once `gone` is set.
             std::thread::spawn(move || {

@@ -107,8 +107,8 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
         Err(e) if e.is_fatal() => return Err(e),
         Err(_) => {}
     }
-    if crate::sensors::sgpc3::probe(bus)?.is_some() {
-        add(crate::sensors::sgpc3::ADDR, "SGPC3");
+    if crate::sensors::sgp::probe(bus)?.is_some() {
+        add(crate::sensors::sgp::ADDR, "SGPC3");
     }
     found.sort_by_key(|f| f.address);
     Ok(found)
