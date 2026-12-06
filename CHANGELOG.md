@@ -8,6 +8,8 @@
   Next to a TOWER Bridge older than 1.2.0 the CLI stops with exit code 3.
 - The dashboard window may only listen to the app's events and call its
   commands, instead of the whole default set of Tauri permissions.
+- The Linux CLI builds use the `cross` images pinned by digest, so a moved
+  tag cannot change what they are built in.
 
 ## 1.1.1 (2026-11-10)
 
