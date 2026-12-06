@@ -19,6 +19,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::{self, History, HistoryQuery};
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
@@ -99,6 +100,7 @@ pub struct Snapshot {
     pub device: DeviceState,
     pub latest: Vec<Reading>,
     pub relay: Option<RelayInfo>,
+    pub io: Option<SensorModuleInfo>,
     pub nfc: Option<NfcInfo>,
     pub gps: Option<GpsInfo>,
     pub active_alerts: Vec<ActiveAlert>,
@@ -173,6 +175,7 @@ impl Access {
                     device: s.device.read().clone(),
                     latest: s.latest.read().clone(),
                     relay: *s.relay.read(),
+                    io: *s.io.read(),
                     nfc: s.nfc.read().clone(),
                     gps: s.gps.read().clone(),
                     active_alerts: s.alerts.read().clone(),
@@ -189,6 +192,7 @@ impl Access {
                     device: status.device,
                     latest: r.latest()?,
                     relay: status.relay,
+                    io: status.io,
                     nfc: status.nfc,
                     gps: r.gps()?,
                     active_alerts: status.active_alerts,
@@ -286,6 +290,13 @@ impl Access {
                 .pulse_relay(state, ms.map(Duration::from_millis))
                 .map_err(acq),
             Access::Remote(r) => r.pulse_relay(state, ms),
+        }
+    }
+
+    pub fn set_io(&self, change: IoChange) -> Result<SensorModuleInfo> {
+        match self {
+            Access::Local(s) => s.set_io(change).map_err(acq),
+            Access::Remote(r) => r.set_io(change),
         }
     }
 

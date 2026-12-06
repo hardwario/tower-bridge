@@ -7,6 +7,7 @@ use std::time::Duration;
 use anyhow::Result;
 use serde_json::json;
 use tower_bridge_core::model::{DeviceState, Metric};
+use tower_bridge_core::sensor_module::SensorModuleInfo;
 use tower_bridge_service::{Mode, MqttState, Silent};
 
 use super::{Out, line};
@@ -97,6 +98,17 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             ),
         );
     }
+    if let Some(io) = &snap.io {
+        line(
+            out,
+            "Inputs and outputs",
+            &format!(
+                "{}  {}",
+                io_text(io),
+                s.dim(&format!("I²C channel {}, 0x{:02X}", io.channel, io.address))
+            ),
+        );
+    }
     if let Some(g) = &snap.gps {
         line(out, "GPS", &gps_summary(g));
     }
@@ -148,6 +160,12 @@ pub fn relay_text(out: Out, state: Option<bool>) -> String {
         Some(false) => out.style.bad(text),
         None => out.style.dim(text),
     }
+}
+
+/// For example "VDD on, A 4k7, B off": the same words the `io` command accepts.
+pub fn io_text(io: &SensorModuleInfo) -> String {
+    let vdd = if io.vdd { "on" } else { "off" };
+    format!("VDD {vdd}, A {}, B {}", io.a.as_str(), io.b.as_str())
 }
 
 pub fn gps_summary(g: &tower_bridge_core::gps::GpsInfo) -> String {

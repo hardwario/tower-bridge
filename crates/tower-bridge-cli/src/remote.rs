@@ -14,6 +14,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::sensor_module::{IoChange, SensorModuleInfo};
 use tower_bridge_core::store::History;
 use tower_bridge_service::MqttState;
 use tower_bridge_service::lock::Holder;
@@ -37,6 +38,8 @@ pub struct Remote {
 pub struct Status {
     pub device: DeviceState,
     pub relay: Option<RelayInfo>,
+    #[serde(default)]
+    pub io: Option<SensorModuleInfo>,
     #[serde(default)]
     pub nfc: Option<NfcInfo>,
     #[serde(default)]
@@ -193,6 +196,14 @@ impl Remote {
             "POST",
             "/api/v1/relay/pulse",
             json!({ "state": state, "duration_ms": duration_ms }),
+        )
+    }
+
+    pub fn set_io(&self, c: IoChange) -> Result<SensorModuleInfo> {
+        self.send(
+            "PUT",
+            "/api/v1/io",
+            json!({ "vdd": c.vdd, "a": c.a, "b": c.b }),
         )
     }
 
