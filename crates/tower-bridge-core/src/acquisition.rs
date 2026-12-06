@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 use serde::Serialize;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::bus::discovery::{BackendPref, Discovery, OpenError};
 use crate::bus::{BusError, Clock, I2cBus, SystemClock};
@@ -19,6 +19,7 @@ use crate::gps::{GpsInfo, GpsModule};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
+use crate::sensor_module::{Check, IoChange, SensorModule, SensorModuleInfo};
 
 pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
 pub const NO_MODULE_RETRY: Duration = Duration::from_secs(2);
@@ -51,6 +52,8 @@ pub enum AcqError {
     NoRelay,
     #[error("TOWER NFC Tag not found")]
     NoNfc,
+    #[error("TOWER Sensor Module not found")]
+    NoSensorModule,
     #[error("{0}")]
     Nfc(String),
     #[error("{0}")]
@@ -91,6 +94,9 @@ pub enum AcqCommand {
     /// Write a URL to the NFC Tag (between measurements); replies with what
     /// the tag holds afterwards.
     WriteNfcUrl(String, Option<Reply<NfcInfo>>),
+    /// Change the Sensor Module's outputs (between measurements); replies
+    /// with its state.
+    SetIo(IoChange, Option<Reply<SensorModuleInfo>>),
     Shutdown,
 }
 
@@ -122,6 +128,8 @@ pub enum AcqEvent {
     Nfc(Option<NfcInfo>),
     /// GPS Module found, its position or fix changed, or gone (`None`).
     Gps(Option<GpsInfo>),
+    /// Sensor Module found, its outputs changed, or gone (`None`).
+    Io(Option<SensorModuleInfo>),
 }
 
 #[derive(Clone, Debug)]
@@ -258,6 +266,7 @@ fn supervise(
         last_relay: None,
         last_nfc: None,
         last_gps: None,
+        last_io: None,
         gps_rejected_until: [None; 2],
         pulse: None,
         deferred: VecDeque::new(),
@@ -336,6 +345,7 @@ struct Session<'a> {
     relay: &'a mut Option<RelayModule>,
     nfc: &'a mut Option<NfcTag>,
     gps: &'a mut Option<GpsModule>,
+    io: &'a mut Option<SensorModule>,
     /// Waiting for the next measurement tick (a new interval re-aligns it).
     ticking: bool,
 }
@@ -349,6 +359,7 @@ struct Worker {
     last_relay: Option<RelayInfo>,
     last_nfc: Option<NfcInfo>,
     last_gps: Option<GpsInfo>,
+    last_io: Option<SensorModuleInfo>,
     /// Per channel, the clock time until which no GPS Module is looked for
     /// there (something else answered at its expander address).
     gps_rejected_until: [Option<Duration>; 2],
@@ -410,6 +421,13 @@ impl Worker {
         if self.last_relay != relay {
             self.last_relay = relay;
             let _ = self.events.send(AcqEvent::Relay(relay));
+        }
+    }
+
+    fn emit_io(&mut self, io: Option<SensorModuleInfo>) {
+        if self.last_io != io {
+            self.last_io = io;
+            let _ = self.events.send(AcqEvent::Io(io));
         }
     }
 
@@ -551,6 +569,62 @@ impl Worker {
             Err(NfcError::Bus(e)) => Err(AcqError::Bus(e.to_string())),
             Err(e) => Err(AcqError::Nfc(e.to_string())),
         }
+    }
+
+    fn probe_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        *io = SensorModule::detect(bus, &RELAY_CHANNELS)?;
+        self.emit_io(io.as_ref().map(SensorModule::info));
+        Ok(())
+    }
+
+    /// Check the module and report what changed. Only an error that means
+    /// the bridge is gone ends the connection. Any other, such as a failed
+    /// switch to the module's I²C channel, is logged and the module is kept.
+    fn check_io(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        let Some(module) = io.as_mut() else {
+            return Ok(());
+        };
+        match module.check(bus) {
+            Ok(Check::Same) => {}
+            Ok(Check::Reset) => self.emit_io(Some(module.info())),
+            Ok(Check::Gone) => {
+                *io = None;
+                self.emit_io(None);
+            }
+            Err(e) if e.is_fatal() => return Err(e),
+            Err(e) => debug!("Sensor Module check: {e}"),
+        }
+        Ok(())
+    }
+
+    /// Change the outputs. A module that no longer answers at its address
+    /// is forgotten, so it disappears from the front ends.
+    fn set_io(
+        &mut self,
+        s: &mut Session<'_>,
+        change: &IoChange,
+    ) -> Result<SensorModuleInfo, AcqError> {
+        let module = s.io.as_mut().ok_or(AcqError::NoSensorModule)?;
+        if !change.is_empty()
+            && let Err(e) = module.set(&mut *s.bus, change)
+        {
+            if e == BusError::AddrNack {
+                *s.io = None;
+                self.emit_io(None);
+            }
+            return Err(AcqError::Bus(e.to_string()));
+        }
+        let info = module.info();
+        self.emit_io(Some(info));
+        Ok(info)
     }
 
     fn relay_info(&self, relay: &RelayModule) -> RelayInfo {
@@ -776,6 +850,9 @@ impl Worker {
                         if self.last_gps.take().is_some() {
                             let _ = self.events.send(AcqEvent::Gps(None));
                         }
+                        if self.last_io.take().is_some() {
+                            let _ = self.events.send(AcqEvent::Io(None));
+                        }
                         return;
                     }
                     Exit::Lost(e) => {
@@ -787,6 +864,7 @@ impl Worker {
                         self.emit_relay(None);
                         self.emit_nfc(None);
                         self.emit_gps(None);
+                        self.emit_io(None);
                         warn!("bridge lost: {e}");
                         self.emit_state(DeviceState::Searching);
                         // A bridge that opens but fails right away must not
@@ -820,6 +898,7 @@ impl Worker {
         let mut gps: Option<GpsModule> = None;
         let mut relay: Option<RelayModule> = None;
         let mut nfc: Option<NfcTag> = None;
+        let mut io: Option<SensorModule> = None;
         let mut probed = self.clock.now();
         let mut failed_cycles = 0u32;
         let mut deadline: Option<Duration> = None;
@@ -838,8 +917,16 @@ impl Worker {
                 {
                     return Exit::Lost(e);
                 }
+                if io.is_none()
+                    && let Err(e) = self.probe_io(bus, &mut io)
+                {
+                    return Exit::Lost(e);
+                }
                 let now = self.clock.now();
                 if extras.is_none_or(|t| now - t >= PROBE_INTERVAL) {
+                    if let Err(e) = self.check_io(bus, &mut io) {
+                        return Exit::Lost(e);
+                    }
                     if let Err(e) = self.probe_nfc(bus, &mut nfc) {
                         return Exit::Lost(e);
                     }
@@ -868,6 +955,7 @@ impl Worker {
                             relay: &mut relay,
                             nfc: &mut nfc,
                             gps: &mut gps,
+                            io: &mut io,
                             ticking: false,
                         };
                         match self.wait(NO_MODULE_RETRY, Some(session)) {
@@ -889,6 +977,7 @@ impl Worker {
                     relay: &mut relay,
                     nfc: &mut nfc,
                     gps: &mut gps,
+                    io: &mut io,
                     ticking: true,
                 };
                 match self.wait(d, Some(session)) {
@@ -911,6 +1000,7 @@ impl Worker {
                         relay: &mut relay,
                         nfc: &mut nfc,
                         gps: &mut gps,
+                        io: &mut io,
                         ticking: false,
                     };
                     match self.wait(left, Some(session)) {
@@ -931,6 +1021,14 @@ impl Worker {
                 if relay.is_none()
                     && let Err(e) = self.probe_relay(bus, &mut relay)
                 {
+                    return Exit::Lost(e);
+                }
+                let io_found = if io.is_none() {
+                    self.probe_io(bus, &mut io)
+                } else {
+                    self.check_io(bus, &mut io)
+                };
+                if let Err(e) = io_found {
                     return Exit::Lost(e);
                 }
                 if let Err(e) = self.probe_nfc(bus, &mut nfc) {
@@ -1118,6 +1216,7 @@ impl Worker {
                         if self.pulse.is_none() {
                             *s.relay = None;
                         }
+                        *s.io = None;
                     }
                     return Flow::Now;
                 }
@@ -1135,6 +1234,15 @@ impl Worker {
                 AcqCommand::WriteNfcUrl(url, reply) => {
                     let result = match target.as_mut() {
                         Some(s) => self.write_nfc(s, &url),
+                        None => Err(AcqError::NotConnected),
+                    };
+                    if let Some(reply) = reply {
+                        let _ = reply.send(result);
+                    }
+                }
+                AcqCommand::SetIo(change, reply) => {
+                    let result = match target.as_mut() {
+                        Some(s) => self.set_io(s, &change),
                         None => Err(AcqError::NotConnected),
                     };
                     if let Some(reply) = reply {
@@ -1561,6 +1669,40 @@ mod tests {
             ))
             .is_some()
         );
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn detects_and_sets_the_sensor_module() {
+        let env = Arc::new(Mutex::new(Values::default()));
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, env.clone());
+            let module = Box::new(crate::bus::mock::SimTca9534a::new());
+            bus.attach(1, crate::sensor_module::ADDRESS, module);
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let Ok(acq) =
+            Acquisition::spawn(AcqConfig::default(), opener, Box::new(MockClock::new()), tx)
+        else {
+            panic!("spawn failed");
+        };
+        let found = recv_until(&rx, |e| matches!(e, AcqEvent::Io(Some(_))));
+        let Some(AcqEvent::Io(Some(info))) = found else {
+            panic!("Sensor Module not reported: {found:?}");
+        };
+        assert_eq!((info.channel, info.vdd), (1, false));
+
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let change = IoChange {
+            vdd: Some(true),
+            ..IoChange::default()
+        };
+        let _ = acq.sender().send(AcqCommand::SetIo(change, Some(reply)));
+        let set = done.recv_timeout(Duration::from_secs(5));
+        assert!(matches!(set, Ok(Ok(SensorModuleInfo { vdd: true, .. }))));
+        let event = recv_until(&rx, |e| matches!(e, AcqEvent::Io(Some(i)) if i.vdd));
+        assert!(event.is_some());
         acq.shutdown(Duration::from_secs(2));
     }
 

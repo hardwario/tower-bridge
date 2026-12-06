@@ -256,7 +256,7 @@ impl ApiBackend for Backend {
 
 fn api_error(e: AcqError) -> ApiError {
     match e {
-        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc => {
+        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc | AcqError::NoSensorModule => {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),

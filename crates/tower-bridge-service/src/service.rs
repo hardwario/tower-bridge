@@ -175,6 +175,7 @@ impl Service {
             relay: RwLock::new(None),
             nfc: RwLock::new(None),
             gps: RwLock::new(None),
+            io: RwLock::new(None),
             alerts: RwLock::new(Vec::new()),
             mqtt: RwLock::new(MqttState::Disabled),
             api: RwLock::new(ApiState::Disabled),

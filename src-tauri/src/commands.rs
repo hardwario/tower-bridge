@@ -40,6 +40,7 @@ fn acq_error(e: AcqError) -> CmdError {
             AcqError::NotConnected => "not_connected",
             AcqError::NoRelay => "no_relay",
             AcqError::NoNfc => "no_nfc",
+            AcqError::NoSensorModule => "no_sensor_module",
             AcqError::Nfc(_) => "nfc",
             AcqError::Bus(_) => "bus",
         }),
