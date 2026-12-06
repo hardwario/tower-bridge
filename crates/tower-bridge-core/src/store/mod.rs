@@ -304,13 +304,19 @@ pub fn alert_log(conn: &Connection, limit: usize) -> Result<Vec<AlertLogEntry>> 
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// Number of reading rows (one per channel and cycle) in `[from, to)`.
+/// Number of reading rows in `[from, to)`, in both tables.
 pub fn count(conn: &Connection, from: i64, to: i64) -> Result<u64> {
-    let n: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM readings WHERE ts >= ?1 AND ts < ?2",
-        params![from, to],
-        |r| r.get(0),
-    )?;
+    let mut n = 0;
+    for table in TABLES {
+        n += conn.query_row(
+            &format!(
+                "SELECT COUNT(*) FROM {} WHERE ts >= ?1 AND ts < ?2",
+                table.name
+            ),
+            params![from, to],
+            |r| r.get::<_, i64>(0),
+        )?;
+    }
     Ok(n as u64)
 }
 

@@ -84,6 +84,7 @@ fn labels(unit: TemperatureUnit) -> XlsxLabels {
         altitude: "Altitude (m)".into(),
         co2: "CO₂ (ppm)".into(),
         voc: "VOC (ppb)".into(),
+        sensor: "Sensor".into(),
     }
 }
 
