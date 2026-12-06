@@ -368,8 +368,13 @@ fn relay_json(r: &RelayInfo) -> Value {
 }
 
 /// The modules measuring on `channel`, e.g. `Humidity Tag, Lux Meter Tag`.
-fn source_name(sources: &[SensorSource], channel: u8) -> String {
-    let names: Vec<&str> = crate::model::modules(sources)
+fn source_name(sources: &[SensorSource], channel: u8, sensor_id: Option<&str>) -> String {
+    let sources: Vec<SensorSource> = sources
+        .iter()
+        .filter(|s| s.sensor_id.as_deref() == sensor_id)
+        .cloned()
+        .collect();
+    let names: Vec<&str> = crate::model::modules(&sources)
         .into_iter()
         .filter(|(c, _)| *c == channel)
         .map(|(_, m)| m.name())
@@ -563,16 +568,20 @@ impl McpServer {
             .active_alerts()
             .iter()
             .map(|a| {
-                json!({
+                let mut v = json!({
                     "metric": a.metric.as_str(),
                     "channel": a.channel,
-                    "source": source_name(sources, a.channel),
+                    "source": source_name(sources, a.channel, a.sensor_id.as_deref()),
                     "limit": if a.bound == Bound::High { "above" } else { "below" },
                     "threshold": friendly(a.metric, a.threshold),
                     "value": friendly(a.metric, a.value),
                     "unit": friendly_unit(a.metric),
                     "since": format_time(a.since),
-                })
+                });
+                if let Some(id) = &a.sensor_id {
+                    v["sensor_id"] = json!(id);
+                }
+                v
             })
             .collect()
     }
@@ -597,7 +606,13 @@ impl McpServer {
                     .map(|r| {
                         let mut v = Map::new();
                         v.insert("channel".into(), json!(r.channel));
-                        v.insert("source".into(), json!(source_name(&sources, r.channel)));
+                        if let Some(id) = &r.sensor_id {
+                            v.insert("sensor_id".into(), json!(id));
+                        }
+                        v.insert(
+                            "source".into(),
+                            json!(source_name(&sources, r.channel, r.sensor_id.as_deref())),
+                        );
                         for m in Metric::ALL {
                             if let Some(x) = r.values.get(m) {
                                 v.insert(friendly_key(m).into(), json!(friendly(m, x)));
@@ -670,10 +685,11 @@ impl McpServer {
         let sources = device.sources();
 
         let mut channels = Vec::new();
-        for &channel in &h.channels {
+        for (n, &channel) in h.channels.iter().enumerate() {
+            let sensor_id = h.sensor_ids.get(n).and_then(|s| s.as_deref());
             let mut stats = Map::new();
             for &m in &metrics {
-                let Some(s) = h.series(m, channel, None) else {
+                let Some(s) = h.series(m, channel, sensor_id) else {
                     continue;
                 };
                 let avgs: Vec<f64> = s.avg.iter().flatten().copied().collect();
@@ -706,7 +722,9 @@ impl McpServer {
             for (i, t) in h.t.iter().enumerate() {
                 let mut p = Map::new();
                 for &m in &metrics {
-                    if let Some(Some(v)) = h.series(m, channel, None).and_then(|s| s.avg.get(i)) {
+                    if let Some(Some(v)) =
+                        h.series(m, channel, sensor_id).and_then(|s| s.avg.get(i))
+                    {
                         p.insert(friendly_key(m).into(), json!(friendly(m, *v)));
                     }
                 }
@@ -718,12 +736,16 @@ impl McpServer {
                 p.insert("time".into(), json!(format_time(start)));
                 points.push(Value::Object(p));
             }
-            channels.push(json!({
+            let mut entry = json!({
                 "channel": channel,
-                "source": source_name(sources, channel),
+                "source": source_name(sources, channel, sensor_id),
                 "stats": stats,
                 "points": points,
-            }));
+            });
+            if let Some(id) = sensor_id {
+                entry["sensor_id"] = json!(id);
+            }
+            channels.push(entry);
         }
 
         Ok(json!({
@@ -762,7 +784,7 @@ impl McpServer {
             .iter()
             .map(|e| {
                 let m = metric_from_str(&e.metric).unwrap_or(Metric::Temperature);
-                json!({
+                let mut v = json!({
                     "time": format_time(e.ts),
                     "metric": e.metric,
                     "channel": e.channel,
@@ -770,7 +792,11 @@ impl McpServer {
                     "event": if e.kind == "recovered" { "back_to_normal" } else { "triggered" },
                     "value": friendly(m, e.value),
                     "threshold": friendly(m, e.threshold),
-                })
+                });
+                if let Some(id) = &e.sensor_id {
+                    v["sensor_id"] = json!(id);
+                }
+                v
             })
             .collect();
         Ok(json!({ "limits": limits, "active": active, "recent": recent }))
