@@ -17,6 +17,9 @@
   to `channels`.
 - Docs and manual: which tags share an I²C address with a Climate Module and
   belong on the other channel.
+- A Climate Module R1 is recognized only when all four of its parts answer at
+  their default addresses. A Humidity Tag and a Temperature Tag on one channel
+  were taken for an R1 before; now they show as the two tags.
 
 ## 1.1.1 (2026-11-10)
 
