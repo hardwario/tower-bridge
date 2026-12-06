@@ -15,7 +15,7 @@ Open from the review (not fixed):
 
 - Pin the `cross` images by digest in Cross.toml (`image = "ghcr.io/cross-rs/<target>@sha256:..."`); the tag `0.2.5` can be moved. Try it in the Cross workflow first: unknown whether cross 0.2.5 takes a digest together with `pre-build`.
 - The CLI and the stdio bridge send the token to whatever listens on the configured port, also when the app is not running; on a computer shared with other users, another user's program there would get it. Fixing it needs a way to tell our server apart (for example the port and PID in the lock file).
-- Linux Open at Login: the auto-launch crate writes `Exec=` without quotes, so an AppImage in a folder with spaces does not start at login.
+- Linux Open at Login quotes the program path in `Exec=` since 1.2.0; not yet tried at a real GNOME login with an AppImage in a folder with spaces.
 - MCP over HTTP: batches are accepted under every protocol version, and an unknown `MCP-Protocol-Version` header is not answered with 400. Left lenient on purpose: a strict answer could break a client that sends its own newer version with `initialize`.
 - Requests without a token may name `*.localhost` in `Host` (not in `Origin`); browsers and macOS resolve such names to loopback themselves, so DNS rebinding cannot use them.
 - A Humidity Tag with an SHT30 at 0x44 (said to be revision R4 in twr-sdk) is not probed; `toolbox i2c-identify` finds it. Check twr-sdk and a real tag.

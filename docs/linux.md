@@ -57,7 +57,8 @@ chmod +x tower-bridge-*-linux-x86_64.AppImage
 ```
 
 "Open at login" registers the AppImage path itself, so keep the file where it
-is (re-enable the option after moving it).
+is (re-enable the option after moving it). The path goes in quotes into
+`~/.config/autostart/TOWER Bridge.desktop`, so a folder with spaces works.
 
 ## Tray icon on GNOME
 

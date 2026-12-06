@@ -2,6 +2,9 @@
 
 ## 1.2.0 (unreleased)
 
+- Linux: Open at Login works for an AppImage in a folder with spaces. An
+  entry written by an earlier version is corrected at the next start.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the
