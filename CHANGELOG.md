@@ -6,6 +6,8 @@
   the API server of the instance running in the data folder (its port is in
   `api-port.txt`), not to whatever program listens on the configured port.
   Next to a TOWER Bridge older than 1.2.0 the CLI stops with exit code 3.
+- The dashboard window may only listen to the app's events and call its
+  commands, instead of the whole default set of Tauri permissions.
 
 ## 1.1.1 (2026-11-10)
 
