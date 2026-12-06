@@ -15,7 +15,7 @@ Potrzebujesz:
   - **TOWER Barometer Tag**
 - Opcjonalnie **TOWER Relay Module**, przekaźnika bistabilnego, którym sterujesz z aplikacji.
 - Opcjonalnie **TOWER NFC Tag**, który przekazuje wybrany przez Ciebie adres internetowy telefonowi, który go dotknie.
-- Opcjonalnie **TOWER CO2 Module** (dwutlenek węgla), **TOWER VOC-LP Tag** (lotne związki organiczne) i **TOWER GPS Module** (pozycja).
+- Opcjonalnie **TOWER CO2 Module** (dwutlenek węgla), **TOWER VOC-LP Tag** lub **TOWER VOC Tag** (lotne związki organiczne) i **TOWER GPS Module** (pozycja).
 
 Aplikacja działa na pasku menu (macOS) lub w zasobniku systemowym (Windows, Linux). Mierzy także przy zamkniętym oknie.
 
@@ -89,10 +89,10 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 ### CO₂ i VOC {#air}
 
-Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module lub VOC-LP Tag.
+Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module, VOC-LP Tag lub VOC Tag.
 
 - **CO₂** w ppm. Pierwsza wartość pojawia się około minuty po uruchomieniu, gdy moduł ładuje kondensator; potem jest mierzona przy każdym pomiarze, najwyżej co 16 sekund. Wartość jest odfiltrowana z szumu i skorygowana o ciśnienie powietrza z barometru, jeśli jest podłączony. Czujnik co 8 dni sam koryguje swoją linię bazową, dlatego czasem przewietrz pomieszczenie; po nowym uruchomieniu wartości stabilizują się w ciągu kilku dni.
-- **VOC** (lotne związki organiczne łącznie) w ppb, mierzone co 30 sekund. Pierwsze wartości pojawiają się po około pięciu minutach rozgrzewania. Z czujnikiem wilgotności na tym samym kanale wartość jest korygowana o wilgotność.
+- **VOC** (lotne związki organiczne łącznie) w ppb. VOC-LP Tag mierzy co 30 sekund, a pierwsze wartości pojawiają się po około pięciu minutach rozgrzewania; VOC Tag mierzy co sekundę, a pierwsza wartość pojawia się po około 15 sekundach. Z czujnikiem wilgotności na tym samym kanale wartość jest korygowana o wilgotność.
 
 Oba czujniki pamiętają to, czego się nauczyły, także po ponownym uruchomieniu aplikacji.
 
@@ -146,7 +146,7 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 MQTT jest domyślnie wyłączone. Po włączeniu aplikacja publikuje każdy odczyt w Twoim własnym brokerze MQTT, na przykład Mosquitto lub brokerze w Home Assistant; sama nie uruchamia brokera. Wpisz **Adres brokera**, a w razie potrzeby port, TLS i logowanie. Zmiany obowiązują od razu, a aplikacja sama łączy się ponownie, gdy broker zniknie. Stan pod przełącznikiem mówi, czy jest połączona.
 
-Każdy odczyt jest publikowany jako wiadomość retained pod prefiksem tematów (domyślnie `tower`) z kanałem I²C na końcu: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` i `tower/altitude/0`. Czujniki na kanale 1 publikują na `tower/temperature/1` i tak dalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb), a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` i `/satellites`. Stan przekaźnika jest publikowany na `tower/relay/0` (kanał Relay Module) jako `true`, `false` lub `null`, dopóki jest nieznany. `tower/status` mówi `online`, dopóki aplikacja publikuje, i `offline`, gdy przestanie.
+Każdy odczyt jest publikowany jako wiadomość retained pod prefiksem tematów (domyślnie `tower`) z kanałem I²C na końcu: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` i `tower/altitude/0`. Czujniki na kanale 1 publikują na `tower/temperature/1` i tak dalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag lub VOC Tag na `tower/voc/0` (ppb), a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` i `/satellites`. Stan przekaźnika jest publikowany na `tower/relay/0` (kanał Relay Module) jako `true`, `false` lub `null`, dopóki jest nieznany. `tower/status` mówi `online`, dopóki aplikacja publikuje, i `offline`, gdy przestanie.
 
 Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `true` lub `false` na `tower/relay/0/set` i impuls na `tower/relay/0/pulse`.
 

@@ -286,6 +286,19 @@ read every hour (`20 15`), stored in `sgpc3-channel<N>.txt`, and written back
 twr-sdk measured every 30 s without leaving the default low-power mode, whose
 algorithm expects a measurement every 2 s.
 
+## TOWER VOC Tag
+
+A Sensirion SGP30 at `0x58`, the VOC-LP Tag's address. The feature set tells
+them apart: its top nibble is the product type, 1 for the SGPC3 and 0 for the
+SGP30 (feature set `0x20` or newer). The app starts the algorithm with
+`iaq_init` (`20 03`) and measures (`20 08`, eCO2 then TVOC) every second, as
+the datasheet asks, also while its channel's measurement cycle waits for the
+slow sensors. The humidity is set before each measurement as on the VOC-LP
+Tag. The first 15 s after `iaq_init` read a fixed 0 ppb, which the app ignores.
+The baseline is stored in `sgp30-channel<N>.txt`, the first time after 12 hours
+(after an hour when one was restored), then every hour. The sensor reads it as
+eCO2, TVOC (`20 15`) and takes it back as TVOC, eCO2 (`20 1E`).
+
 ## TOWER GPS Module
 
 A u-blox SAM-M8Q at `0x42` (schematic rev 1.2) and a TCA9534 at `0x21`:
