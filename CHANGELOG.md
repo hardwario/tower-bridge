@@ -2,6 +2,22 @@
 
 ## 1.2.0 (unreleased)
 
+- Every sensor found is measured, also next to another one of the same
+  quantity on a channel: a Humidity Tag or a Temperature Tag next to a Climate
+  Module R2, or Lux Meter Tags at `0x44` and `0x45`
+  ([#2](https://github.com/hardwario/tower-bridge/issues/2)). Before, such a
+  tag was found but not measured. Each further sensor has its own line on the
+  Dashboard, columns on the Data page, rows in CSV and XLSX exports (a new last
+  column names it), alerts with the same limits, and its values in the tray
+  menu, notifications, `status`, `watch` and the terminal dashboard.
+- MQTT: a further sensor publishes one level down, numbered from 1:
+  `tower/humidity/0/1`. The channel's topics keep their values.
+- REST, MCP and Prometheus: a further sensor's readings, history series and
+  alerts carry a `sensor_id` (`sht20-40`); the history has `sensor_ids` next
+  to `channels`.
+- Docs and manual: which tags share an I²C address with a Climate Module and
+  belong on the other channel.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

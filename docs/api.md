@@ -51,14 +51,18 @@ accept Unix milliseconds or RFC 3339. The OpenAPI description is at
 
 Sensors can sit on I²C channel 0 and 1 of the Bridge Module, for example a
 Climate Module on channel 0 and sensor tags on channel 1. Readings, sensors and
-alerts carry their `channel`.
+alerts carry their `channel`. A further sensor of a quantity the channel
+already measures (a Humidity Tag next to a Climate Module) has a series of its
+own: its readings, sources and alerts also carry a `sensor_id`, the part and
+its I²C address in hex (`sht20-40`, `tmp112-48`, `opt3001-45`). The channel's
+own series has none.
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
-| GET | `/api/v1/readings/latest` | Latest reading of each channel (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
+| GET | `/api/v1/readings/latest` | Latest reading of each channel and of each further sensor (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
-| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
+| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel or further sensor, named in the last column `sensor_id`, as the app exports them (the further sensors' rows follow those of the channels, both in time order): the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
 | GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
@@ -95,8 +99,11 @@ The latest readings:
 
 The history has a series per channel: `channels` lists them (e.g. `[0, 1]`),
 and each metric holds one `{"avg": [...], "min": [...], "max": [...]}` per
-entry of `channels`, aligned with `t` (seconds). A channel without a value in
-a bucket has `null` there. Readings carry `co2` and `voc` too; they are `null`
+entry of `channels`, aligned with `t` (seconds). `sensor_ids` goes along with
+`channels`: `null` for a channel's own series, the `sensor_id` for a further
+sensor's, so a channel appears once more for each further sensor
+(`"channels": [0, 0, 1], "sensor_ids": [null, "sht20-40", null]`). A series
+without a value in a bucket has `null` there. Readings carry `co2` and `voc` too; they are `null`
 without a TOWER CO2 Module or VOC-LP Tag on that channel.
 
 ```sh
@@ -114,8 +121,9 @@ and cannot be read back. `/metrics` exports a known state as
 `tower_bridge_relay_state{channel="0"} 1` (`true`) or `0` (`false`).
 
 Every reading in `/metrics` carries a `channel` label, for example
-`tower_bridge_temperature_celsius{device="ft260",channel="1"} 12.44`;
-alert gauges are labelled with the metric, channel and bound. CO₂ and VOC are
+`tower_bridge_temperature_celsius{device="ft260",channel="1"} 12.44`, and a
+further sensor's also a `sensor_id` label; alert gauges are labelled with the
+metric, channel, `sensor_id` for a further sensor, and bound. CO₂ and VOC are
 `tower_bridge_co2_ppm` and `tower_bridge_voc_ppb`.
 
 Prometheus scrape config:
