@@ -1208,7 +1208,8 @@ mod tests {
         );
         let sources = sensors.sources();
         assert_eq!(
-            crate::model::source_label(&sources, Metric::Humidity, 1, "channel {n}").as_deref(),
+            crate::model::source_label(&sources, Metric::Humidity, 1, None, "channel {n}")
+                .as_deref(),
             Some("Humidity Tag, channel 1"),
             "the same name on both channels: the channel tells them apart"
         );

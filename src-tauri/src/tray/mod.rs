@@ -10,7 +10,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 use tower_bridge_core::alerts::ActiveAlert;
-use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Metric, Reading};
+use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Metric, Reading, SensorSource};
 use tracing::warn;
 
 use crate::format;
@@ -242,7 +242,15 @@ impl TrayController {
         let shown_metrics = shown_metrics(device, readings);
         for (metric, item) in &i.metrics {
             if shown_metrics.contains(metric) {
-                let _ = item.set_text(metric_line(*metric, readings, alerts, unit, lang, dec));
+                let _ = item.set_text(metric_line(
+                    *metric,
+                    readings,
+                    device.sources(),
+                    alerts,
+                    unit,
+                    lang,
+                    dec,
+                ));
             }
         }
         let newest = readings.iter().max_by_key(|r| r.ts);
@@ -254,7 +262,7 @@ impl TrayController {
 
         let summary: Vec<String> = Metric::ALL
             .iter()
-            .filter_map(|m| joined(*m, readings, unit, dec))
+            .filter_map(|m| joined(*m, readings, device.sources(), unit, dec))
             .collect();
         let tooltip = if summary.is_empty() {
             format!("TOWER Bridge\n{}", status.as_deref().unwrap_or_default())
@@ -413,17 +421,28 @@ fn shown_metrics(device: &DeviceState, readings: &[Reading]) -> Vec<Metric> {
         .collect()
 }
 
-/// The values of `metric` on each channel, in channel order: "23.4 °C / 19.5 °C".
+/// The values of `metric` on each channel, in channel order: "23.4 °C / Humidity Tag 0x40 22.9 °C".
 fn joined(
     metric: Metric,
     readings: &[Reading],
+    sources: &[SensorSource],
     unit: TemperatureUnit,
     dec: format::Decimal,
 ) -> Option<String> {
     let list: Vec<String> = readings
         .iter()
-        .filter_map(|r| r.values.get(metric))
-        .map(|v| format::full(metric, v, unit, dec))
+        .filter_map(|r| {
+            let text = format::full(metric, r.values.get(metric)?, unit, dec);
+            let source = r.sensor_id.as_ref().and_then(|id| {
+                sources.iter().find(|s| {
+                    s.channel == r.channel && s.metric == metric && s.sensor_id.as_ref() == Some(id)
+                })
+            });
+            Some(match source {
+                Some(s) => format!("{} 0x{:02X} {text}", s.module.name(), s.address),
+                None => text,
+            })
+        })
         .collect();
     (!list.is_empty()).then(|| list.join(" / "))
 }
@@ -433,17 +452,21 @@ fn joined(
 fn metric_line(
     metric: Metric,
     readings: &[Reading],
+    sources: &[SensorSource],
     alerts: &[ActiveAlert],
     unit: TemperatureUnit,
     lang: Lang,
     dec: format::Decimal,
 ) -> String {
     let label = lang.tr().metric(metric);
-    match joined(metric, readings, unit, dec) {
+    match joined(metric, readings, sources, unit, dec) {
         Some(text) => {
-            let alerting = alerts
-                .iter()
-                .any(|a| a.metric == metric && readings.iter().any(|r| r.channel == a.channel));
+            let alerting = alerts.iter().any(|a| {
+                a.metric == metric
+                    && readings
+                        .iter()
+                        .any(|r| r.channel == a.channel && r.sensor_id == a.sensor_id)
+            });
             let warn = if alerting { "  ⚠" } else { "" };
             format!("{label}: {text}{warn}")
         }
@@ -579,6 +602,7 @@ mod tests {
                 Metric::Temperature,
                 &readings,
                 &[],
+                &[],
                 c,
                 Lang::En,
                 Lang::En.into()
@@ -590,6 +614,7 @@ mod tests {
                 Metric::Temperature,
                 &readings,
                 &[],
+                &[],
                 c,
                 Lang::Cs,
                 Lang::Cs.into()
@@ -600,6 +625,7 @@ mod tests {
             metric_line(
                 Metric::Humidity,
                 &readings,
+                &[],
                 &[],
                 c,
                 Lang::En,
@@ -613,6 +639,7 @@ mod tests {
             metric_line(
                 Metric::Temperature,
                 &partial,
+                &[],
                 &[],
                 c,
                 Lang::En,
@@ -630,6 +657,7 @@ mod tests {
             metric_line(
                 Metric::Temperature,
                 &readings,
+                &[],
                 &[alert(0)],
                 c,
                 Lang::En,
@@ -641,6 +669,7 @@ mod tests {
             !metric_line(
                 Metric::Temperature,
                 &readings,
+                &[],
                 &[alert(1)],
                 c,
                 Lang::En,
@@ -716,7 +745,7 @@ mod tests {
 
     #[test]
     fn the_menu_lists_the_measured_metrics() {
-        use tower_bridge_core::model::{ModuleKind, SensorSource};
+        use tower_bridge_core::model::ModuleKind;
         let source = |metric| SensorSource {
             metric,
             channel: 0,
