@@ -5,7 +5,7 @@
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
-//                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
+//                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)  &io=1 (a Sensor Module on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
@@ -24,6 +24,7 @@ import type {
   NfcInfo,
   Reading,
   RelayInfo,
+  SensorModuleInfo,
   SensorSource,
   Series,
   Settings,
@@ -288,6 +289,9 @@ let relay: RelayInfo | null =
     ? null
     : { channel: 0, address: 0x3b, state: relayParam === "unknown" ? null : relayParam === "true", pulse_until: null };
 
+let io: SensorModuleInfo | null =
+  params.get("io") === "1" ? { channel: 0, address: 0x3e, vdd: false, a: "off", b: "off" } : null;
+
 // ?nfc=url|empty|unformatted shows an NFC Tag on channel 0.
 const nfcParam = params.get("nfc");
 let nfc: NfcInfo | null =
@@ -331,6 +335,7 @@ const gps: GpsInfo | null =
 const snapshot: Snapshot = {
   device,
   relay,
+  io,
   nfc,
   gps,
   latest,
@@ -441,6 +446,8 @@ mockIPC(
         }, ms);
         return new Promise((resolve) => setTimeout(() => resolve(relay), 300));
       }
+      case "set_io":
+        return new Promise((resolve) => setTimeout(() => resolve((io = io && { ...io, ...(a.change as object) })), 300));
       case "open_map":
         return null;
       case "write_nfc_url":

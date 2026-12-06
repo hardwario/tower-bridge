@@ -13,6 +13,7 @@ import type {
   NfcInfo,
   Reading,
   RelayInfo,
+  SensorModuleInfo,
   SensorSource,
   Settings,
   UpdateState,
@@ -23,6 +24,7 @@ class Live {
   ready = $state(false);
   device = $state<DeviceState>({ status: "searching" });
   relay = $state<RelayInfo | null>(null);
+  io = $state<SensorModuleInfo | null>(null);
   nfc = $state<NfcInfo | null>(null);
   gps = $state<GpsInfo | null>(null);
   /** The latest reading of each I²C channel, in channel order. */
@@ -58,6 +60,10 @@ class Live {
       on("relay-state", (r) => {
         fresh.add("relay");
         this.relay = r;
+      }),
+      on("io-state", (io) => {
+        fresh.add("io");
+        this.io = io;
       }),
       on("nfc-state", (n) => {
         fresh.add("nfc");
@@ -97,6 +103,7 @@ class Live {
     const s = await api.snapshot();
     if (!fresh.has("device")) this.setDevice(s.device);
     if (!fresh.has("relay")) this.relay = s.relay;
+    if (!fresh.has("io")) this.io = s.io ?? null;
     if (!fresh.has("nfc")) this.nfc = s.nfc ?? null;
     if (!fresh.has("gps")) this.gps = s.gps ?? null;
     this.app = s.app;

@@ -68,6 +68,7 @@ pub fn run() {
             commands::send_test_notification,
             commands::identify_device,
             commands::set_relay,
+            commands::set_io,
             commands::get_data_range,
             commands::pulse_relay,
             commands::write_nfc_url,

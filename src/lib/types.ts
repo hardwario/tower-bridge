@@ -239,6 +239,17 @@ export interface RelayInfo {
   pulse_until: number | null;
 }
 
+/** Pull-up of a Sensor Module terminal: off, 4.7 kΩ or 56 Ω. */
+export type Pull = "off" | "4k7" | "56r";
+
+export interface SensorModuleInfo {
+  channel: number;
+  address: number;
+  vdd: boolean;
+  a: Pull;
+  b: Pull;
+}
+
 /** What the GPS Module knows. */
 export interface GpsInfo {
   channel: number;
@@ -282,6 +293,7 @@ export interface UpdateState {
 export interface Snapshot {
   device: DeviceState;
   relay: RelayInfo | null;
+  io: SensorModuleInfo | null;
   nfc: NfcInfo | null;
   gps: GpsInfo | null;
   /** The latest reading of each I²C channel, in channel order. */
