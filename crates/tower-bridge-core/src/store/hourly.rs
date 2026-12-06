@@ -25,7 +25,7 @@ pub fn hour_of(ts: i64) -> i64 {
 
 /// Compute the summary of one hour of one channel again from its readings.
 pub fn refresh(conn: &Connection, table: Table, hour: i64, channel: u8) -> Result<()> {
-    let Table { name, key } = table;
+    let Table { name, key, .. } = table;
     conn.prepare_cached(&format!(
         "DELETE FROM {name}_hourly WHERE hour = ?1 AND channel = ?2"
     ))?

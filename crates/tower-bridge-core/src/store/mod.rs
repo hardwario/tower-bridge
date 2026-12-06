@@ -35,16 +35,20 @@ pub(crate) struct Table {
     pub name: &'static str,
     /// `channel`, or `channel, sensor_id`: the columns of one series.
     pub key: &'static str,
+    /// `NULL` or `sensor_id`: the sensor id as an SQL expression.
+    pub sensor_id: &'static str,
 }
 
 pub(crate) const READINGS: Table = Table {
     name: "readings",
     key: "channel",
+    sensor_id: "NULL",
 };
 
 pub(crate) const SENSOR_READINGS: Table = Table {
     name: "sensor_readings",
     key: "channel, sensor_id",
+    sensor_id: "sensor_id",
 };
 
 pub(crate) const TABLES: [Table; 2] = [READINGS, SENSOR_READINGS];
@@ -236,7 +240,7 @@ fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<Ta
         &v.voc,
     ]);
     let marks: Vec<String> = (1..=values.len()).map(|i| format!("?{i}")).collect();
-    let Table { name, key } = table;
+    let Table { name, key, .. } = table;
     conn.prepare_cached(&format!(
         "INSERT OR REPLACE INTO {name} (ts, device_id, {key}, temperature, humidity, illuminance, pressure, co2, voc)
          VALUES ({})",
@@ -395,6 +399,24 @@ mod tests {
         };
         assert_eq!(summary("readings")?, (1, 21.0));
         assert_eq!(summary("sensor_readings")?, (2, 38.0));
+        let h = history(
+            s.conn(),
+            &HistoryQuery {
+                from: 0,
+                to: 30 * 24 * hourly::HOUR,
+                max_points: 1000,
+                sample_interval_ms: 1000,
+            },
+        )?;
+        assert_eq!(h.bucket_ms, hourly::HOUR);
+        assert_eq!(h.channels, vec![0, 0]);
+        assert_eq!(h.sensor_ids, vec![None, Some("sht20-40".to_string())]);
+        let avg = |sensor_id| {
+            h.series(crate::model::Metric::Temperature, 0, sensor_id)
+                .map(|s| s.avg.clone())
+        };
+        assert_eq!(avg(None), Some(vec![Some(21.0)]));
+        assert_eq!(avg(Some("sht20-40")), Some(vec![Some(19.0)]));
         Ok(())
     }
 

@@ -132,7 +132,7 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
 
 /// Up to `n` recent values of `metric` on `channel`, from the history.
 fn recent(history: Option<&History>, metric: Metric, channel: u8, n: usize) -> Vec<f64> {
-    let Some(series) = history.and_then(|h| h.series(metric, channel)) else {
+    let Some(series) = history.and_then(|h| h.series(metric, channel, None)) else {
         return Vec::new();
     };
     let values: Vec<f64> = series.avg.iter().flatten().copied().collect();
@@ -259,7 +259,7 @@ pub(super) fn segments(app: &App, metric: Metric, from: f64) -> Vec<(u8, Vec<Run
     let mut lines: Vec<(u8, Vec<Run>)> = Vec::new();
     if let Some(h) = &app.history {
         for channel in &h.channels {
-            let Some(series) = h.series(metric, *channel) else {
+            let Some(series) = h.series(metric, *channel, None) else {
                 continue;
             };
             let mut runs: Vec<Run> = vec![Vec::new()];

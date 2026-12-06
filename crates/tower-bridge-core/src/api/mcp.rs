@@ -673,7 +673,7 @@ impl McpServer {
         for &channel in &h.channels {
             let mut stats = Map::new();
             for &m in &metrics {
-                let Some(s) = h.series(m, channel) else {
+                let Some(s) = h.series(m, channel, None) else {
                     continue;
                 };
                 let avgs: Vec<f64> = s.avg.iter().flatten().copied().collect();
@@ -706,7 +706,7 @@ impl McpServer {
             for (i, t) in h.t.iter().enumerate() {
                 let mut p = Map::new();
                 for &m in &metrics {
-                    if let Some(Some(v)) = h.series(m, channel).and_then(|s| s.avg.get(i)) {
+                    if let Some(Some(v)) = h.series(m, channel, None).and_then(|s| s.avg.get(i)) {
                         p.insert(friendly_key(m).into(), json!(friendly(m, *v)));
                     }
                 }

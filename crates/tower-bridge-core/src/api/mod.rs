@@ -278,6 +278,7 @@ pub(crate) mod testing {
                     (from / 1000 + 120) as f64,
                 ],
                 channels: vec![0],
+                sensor_ids: vec![None],
                 temperature: vec![series(22.0)],
                 humidity: vec![series(40.0)],
                 illuminance: vec![series(300.0)],
