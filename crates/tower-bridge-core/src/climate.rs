@@ -342,7 +342,17 @@ impl ChannelSensors {
             self.at_default(SensorKind::Opt3001) || self.find(SensorKind::Mpl3115a2).is_some();
         if self.at_default(SensorKind::Sht30) && lux_or_baro {
             Some(ModuleKind::ClimateModuleR2)
-        } else if self.at_default(SensorKind::Sht20) && self.at_default(SensorKind::Tmp112) {
+        } else if [
+            SensorKind::Sht20,
+            SensorKind::Tmp112,
+            SensorKind::Opt3001,
+            SensorKind::Mpl3115a2,
+        ]
+        .into_iter()
+        .all(|k| self.at_default(k))
+        {
+            // Only all four parts make an R1: a Humidity Tag and a
+            // Temperature Tag together have the same SHT20 and TMP112.
             Some(ModuleKind::ClimateModuleR1)
         } else {
             None
@@ -1396,7 +1406,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lux_meter_tag_at_0x45_next_to_a_climate_module_r1() -> Result<(), BusError> {
+    fn an_sht20_a_tmp112_and_a_lux_meter_tag_at_0x45_are_three_tags() -> Result<(), BusError> {
         let mut bus = MockBus::new();
         bus.attach(0, 0x48, Box::new(SimTmp112::new(env())));
         bus.attach(0, 0x40, Box::new(SimSht20::new(env())));
@@ -1407,10 +1417,51 @@ mod tests {
         assert_eq!(
             modules(&sensors),
             vec![
-                (0, ModuleKind::ClimateModuleR1),
+                (0, ModuleKind::HumidityTag),
+                (0, ModuleKind::TemperatureTag),
                 (0, ModuleKind::LuxMeterTag)
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_humidity_tag_and_a_temperature_tag_are_tags() -> Result<(), BusError> {
+        let tag = |t: f64, rh: f64| -> SharedEnv {
+            Arc::new(Mutex::new(Values {
+                temperature: Some(t),
+                humidity: Some(rh),
+                ..Values::default()
+            }))
+        };
+        let mut bus = MockBus::new();
+        bus.attach(0, 0x40, Box::new(SimSht20::new(tag(19.0, 60.0))));
+        bus.attach(0, 0x48, Box::new(SimTmp112::new(tag(21.0, 0.0))));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let sources: Vec<_> = sensors
+            .sources()
+            .into_iter()
+            .map(|s| (s.metric, s.module, s.sensor_id))
+            .collect();
+        assert_eq!(
+            sources,
+            vec![
+                (Metric::Temperature, ModuleKind::TemperatureTag, None),
+                (
+                    Metric::Temperature,
+                    ModuleKind::HumidityTag,
+                    Some("sht20-40".into())
+                ),
+                (Metric::Humidity, ModuleKind::HumidityTag, None),
+            ]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.temperature, 21.0, 0.07);
+        assert_close(report.values.humidity, 60.0, 0.1);
+        assert_close(further(&report, "sht20-40").temperature, 19.0, 0.05);
         Ok(())
     }
 
