@@ -70,12 +70,13 @@ impl ChannelMode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+/// The order decides which part gives a channel's value when two measure the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SensorKind {
     Sht30,
-    Sht20,
     Tmp112,
+    Sht20,
     Opt3001,
     Mpl3115a2,
 }
@@ -113,6 +114,7 @@ enum Slot {
 /// One sensor part on a channel.
 #[derive(Clone, Copy, Debug)]
 struct Part {
+    kind: SensorKind,
     slot: Slot,
     /// Failed measurements in a row.
     fails: u8,
@@ -121,12 +123,6 @@ struct Part {
 }
 
 impl Part {
-    const ABSENT: Part = Part {
-        slot: Slot::Absent,
-        fails: 0,
-        addr: 0,
-    };
-
     fn present(self) -> bool {
         self.slot != Slot::Absent
     }
@@ -135,8 +131,9 @@ impl Part {
         self.slot == Slot::Ready
     }
 
-    fn found(slot: Slot, addr: u8) -> Part {
+    fn found(kind: SensorKind, slot: Slot, addr: u8) -> Part {
         Part {
+            kind,
             slot,
             fails: 0,
             addr,
@@ -184,11 +181,8 @@ fn answered<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
 #[derive(Clone, Debug)]
 pub struct ChannelSensors {
     channel: u8,
-    sht30: Part,
-    sht20: Part,
-    tmp112: Part,
-    opt3001: Part,
-    mpl: Part,
+    // Parts that gave up are removed after the cycle, so indexes stay valid during it.
+    parts: Vec<Part>,
     co2: Option<Co2Module>,
     voc: Option<Sgpc3>,
     /// Modules kept from before a re-detection (Rescan, a channel change):
@@ -205,11 +199,7 @@ impl ChannelSensors {
     fn new(channel: u8, state_dir: Option<PathBuf>) -> Self {
         Self {
             channel,
-            sht30: Part::ABSENT,
-            sht20: Part::ABSENT,
-            tmp112: Part::ABSENT,
-            opt3001: Part::ABSENT,
-            mpl: Part::ABSENT,
+            parts: Vec::new(),
             co2: None,
             voc: None,
             spare_co2: None,
@@ -229,13 +219,16 @@ impl ChannelSensors {
     }
 
     pub fn is_empty(&self) -> bool {
-        !(self.sht30.present()
-            || self.sht20.present()
-            || self.tmp112.present()
-            || self.opt3001.present()
-            || self.mpl.present()
-            || self.co2.is_some()
-            || self.voc.is_some())
+        self.parts.is_empty() && self.co2.is_none() && self.voc.is_none()
+    }
+
+    fn find(&self, kind: SensorKind) -> Option<&Part> {
+        self.parts.iter().find(|p| p.kind == kind)
+    }
+
+    fn add(&mut self, part: Part) {
+        self.parts.push(part);
+        self.parts.sort_by_key(|p| (p.kind, p.addr));
     }
 
     /// Look for the parts not present yet (the channel must be selected).
@@ -245,13 +238,13 @@ impl ChannelSensors {
         // The light sensor first, by its ID: at 0x45 an OPT3001 would also
         // acknowledge the SHT30 soft reset below. 0x45 is not probed while an
         // SHT30 holds it.
-        if !self.opt3001.present() {
+        if self.find(SensorKind::Opt3001).is_none() {
             for addr in [opt3001::ADDR, opt3001::ALT_ADDR] {
-                if addr == sht30::ADDR && self.sht30.present() {
+                if addr == sht30::ADDR && self.find(SensorKind::Sht30).is_some() {
                     continue;
                 }
                 if answered(opt3001::device_id(bus, addr))? == Some(opt3001::DEVICE_ID) {
-                    self.opt3001 = Part::found(Slot::Uninit, addr);
+                    self.add(Part::found(SensorKind::Opt3001, Slot::Uninit, addr));
                     found = true;
                     break;
                 }
@@ -259,33 +252,44 @@ impl ChannelSensors {
         }
         // SHT humidity sensors only acknowledge commands, so probe with a
         // soft reset (an idle SHT3x does not even acknowledge a read).
-        let lux_at_sht30 = self.opt3001.present() && self.opt3001.addr == sht30::ADDR;
-        if !self.sht30.present() && !lux_at_sht30 && answered(sht30::soft_reset(bus))?.is_some() {
+        let lux_at_sht30 = self
+            .find(SensorKind::Opt3001)
+            .is_some_and(|p| p.addr == sht30::ADDR);
+        if self.find(SensorKind::Sht30).is_none()
+            && !lux_at_sht30
+            && answered(sht30::soft_reset(bus))?.is_some()
+        {
             clock.sleep(sht30::RESET_TIME);
-            self.sht30 = Part::found(Slot::Ready, sht30::ADDR);
+            self.add(Part::found(SensorKind::Sht30, Slot::Ready, sht30::ADDR));
             found = true;
         }
         // An HDC2080 at the same address would take the SHT20's commands as
         // register pointers and read back nonsense (-46.85 °C from zeros).
-        if !self.sht20.present()
+        if self.find(SensorKind::Sht20).is_none()
             && !crate::sensors::identify::is_hdc2080(bus, sht20::ADDR)?
             && answered(sht20::soft_reset(bus))?.is_some()
         {
             clock.sleep(sht20::RESET_TIME);
-            self.sht20 = Part::found(Slot::Ready, sht20::ADDR);
+            self.add(Part::found(SensorKind::Sht20, Slot::Ready, sht20::ADDR));
             found = true;
         }
-        if !self.tmp112.present() {
+        if self.find(SensorKind::Tmp112).is_none() {
             for addr in [tmp112::ADDR, tmp112::ALT_ADDR] {
                 if answered(tmp112::probe(bus, addr))?.is_some() {
-                    self.tmp112 = Part::found(Slot::Ready, addr);
+                    self.add(Part::found(SensorKind::Tmp112, Slot::Ready, addr));
                     found = true;
                     break;
                 }
             }
         }
-        if !self.mpl.present() && answered(mpl3115a2::who_am_i(bus))? == Some(mpl3115a2::WHO_AM_I) {
-            self.mpl = Part::found(Slot::Uninit, mpl3115a2::ADDR);
+        if self.find(SensorKind::Mpl3115a2).is_none()
+            && answered(mpl3115a2::who_am_i(bus))? == Some(mpl3115a2::WHO_AM_I)
+        {
+            self.add(Part::found(
+                SensorKind::Mpl3115a2,
+                Slot::Uninit,
+                mpl3115a2::ADDR,
+            ));
             found = true;
         }
         if self.voc.is_none() && sgpc3::probe(bus)?.is_some() {
@@ -311,25 +315,16 @@ impl ChannelSensors {
         Ok(found)
     }
 
-    fn part_of(&self, kind: SensorKind) -> &Part {
-        match kind {
-            SensorKind::Sht30 => &self.sht30,
-            SensorKind::Sht20 => &self.sht20,
-            SensorKind::Tmp112 => &self.tmp112,
-            SensorKind::Opt3001 => &self.opt3001,
-            SensorKind::Mpl3115a2 => &self.mpl,
-        }
-    }
-
     /// Whether `kind` is present at its Climate Module address.
     fn at_default(&self, kind: SensorKind) -> bool {
-        let part = self.part_of(kind);
-        part.present() && part.addr == kind.default_address()
+        self.find(kind)
+            .is_some_and(|p| p.addr == kind.default_address())
     }
 
     /// The Climate Module whose parts are on this channel, if any.
     fn climate_module(&self) -> Option<ModuleKind> {
-        let lux_or_baro = self.at_default(SensorKind::Opt3001) || self.mpl.present();
+        let lux_or_baro =
+            self.at_default(SensorKind::Opt3001) || self.find(SensorKind::Mpl3115a2).is_some();
         if self.at_default(SensorKind::Sht30) && lux_or_baro {
             Some(ModuleKind::ClimateModuleR2)
         } else if self.at_default(SensorKind::Sht20) && self.at_default(SensorKind::Tmp112) {
@@ -355,48 +350,32 @@ impl ChannelSensors {
 
     /// The part measuring temperature: SHT30, else TMP112, else SHT20.
     fn temperature_part(&self) -> Option<SensorKind> {
-        if self.sht30.present() {
-            Some(SensorKind::Sht30)
-        } else if self.tmp112.present() {
-            Some(SensorKind::Tmp112)
-        } else if self.sht20.present() {
-            Some(SensorKind::Sht20)
-        } else {
-            None
-        }
+        [SensorKind::Sht30, SensorKind::Tmp112, SensorKind::Sht20]
+            .into_iter()
+            .find(|&k| self.find(k).is_some())
     }
 
     fn humidity_part(&self) -> Option<SensorKind> {
-        if self.sht30.present() {
-            Some(SensorKind::Sht30)
-        } else if self.sht20.present() {
-            Some(SensorKind::Sht20)
-        } else {
-            None
-        }
+        [SensorKind::Sht30, SensorKind::Sht20]
+            .into_iter()
+            .find(|&k| self.find(k).is_some())
     }
 
     pub fn sources(&self) -> Vec<SensorSource> {
         [
             (Metric::Temperature, self.temperature_part()),
             (Metric::Humidity, self.humidity_part()),
-            (
-                Metric::Illuminance,
-                self.opt3001.present().then_some(SensorKind::Opt3001),
-            ),
-            (
-                Metric::Pressure,
-                self.mpl.present().then_some(SensorKind::Mpl3115a2),
-            ),
+            (Metric::Illuminance, Some(SensorKind::Opt3001)),
+            (Metric::Pressure, Some(SensorKind::Mpl3115a2)),
         ]
         .into_iter()
         .filter_map(|(metric, kind)| {
-            kind.map(|kind| SensorSource {
+            kind.and_then(|k| self.find(k)).map(|part| SensorSource {
                 metric,
                 channel: self.channel,
-                module: self.module_of(kind),
-                sensor: kind.name().into(),
-                address: self.part_of(kind).addr,
+                module: self.module_of(part.kind),
+                sensor: part.kind.name().into(),
+                address: part.addr,
             })
         })
         .chain(self.co2.is_some().then(|| SensorSource {
@@ -445,19 +424,9 @@ impl ChannelSensors {
         }
     }
 
-    fn part(&mut self, kind: SensorKind) -> &mut Part {
-        match kind {
-            SensorKind::Sht30 => &mut self.sht30,
-            SensorKind::Sht20 => &mut self.sht20,
-            SensorKind::Tmp112 => &mut self.tmp112,
-            SensorKind::Opt3001 => &mut self.opt3001,
-            SensorKind::Mpl3115a2 => &mut self.mpl,
-        }
-    }
-
-    /// A measurement of `kind` succeeded: its failures in a row start over.
-    fn measured(&mut self, kind: SensorKind) {
-        self.part(kind).fails = 0;
+    /// A measurement of part `i` succeeded: its failures in a row start over.
+    fn measured(&mut self, i: usize) {
+        self.parts[i].fails = 0;
     }
 
     /// Sort out a part's result: failures are recorded and the part is set
@@ -467,11 +436,12 @@ impl ChannelSensors {
     fn check<T>(
         &mut self,
         errors: &mut Vec<(SensorKind, SensorError)>,
-        kind: SensorKind,
+        i: usize,
         r: Result<T, SensorError>,
     ) -> Result<Option<T>, BusError> {
         let channel = self.channel;
-        let part = self.part(kind);
+        let part = &mut self.parts[i];
+        let kind = part.kind;
         match r {
             Ok(v) => Ok(Some(v)),
             Err(SensorError::Bus(e)) if e.is_fatal() => Err(e),
@@ -480,7 +450,7 @@ impl ChannelSensors {
                 part.fails = part.fails.saturating_add(1);
                 if part.fails >= PART_GIVE_UP {
                     info!("{} on channel {channel} stopped answering", kind.name());
-                    *part = Part::ABSENT;
+                    part.slot = Slot::Absent;
                 } else {
                     part.slot = Slot::Uninit;
                 }
@@ -515,11 +485,15 @@ impl ChannelSensors {
         let errors = &mut report.errors;
         let temperature = self.temperature_part();
         let humidity = self.humidity_part();
-        let use_sht20 =
-            temperature == Some(SensorKind::Sht20) || humidity == Some(SensorKind::Sht20);
-        let use_tmp112 = temperature == Some(SensorKind::Tmp112);
-        let tmp112_addr = self.tmp112.addr;
-        let opt3001_addr = self.opt3001.addr;
+        let sht20_temperature = temperature == Some(SensorKind::Sht20);
+        let sht20_humidity = humidity == Some(SensorKind::Sht20);
+        // One part of each kind is used: the SHT20 and the TMP112 only when
+        // they are the channel's thermometer or hygrometer.
+        let used = |kind: SensorKind| match kind {
+            SensorKind::Sht20 => sht20_temperature || sht20_humidity,
+            SensorKind::Tmp112 => temperature == Some(SensorKind::Tmp112),
+            _ => true,
+        };
 
         // Long waits go to the idle hook, which may use the bus meanwhile (a
         // relay on the other channel); then this channel is selected again.
@@ -541,162 +515,166 @@ impl ChannelSensors {
         let mut on_channel = true;
 
         // Set up parts that are new or failed last time.
-        if self.sht30.slot == Slot::Uninit {
-            let r = sht30::soft_reset(bus).map_err(SensorError::from);
-            if self.check(errors, SensorKind::Sht30, r)?.is_some() {
-                clock.sleep(sht30::RESET_TIME);
-                self.sht30.slot = Slot::Ready;
+        for i in 0..self.parts.len() {
+            let Part {
+                kind, slot, addr, ..
+            } = self.parts[i];
+            if slot != Slot::Uninit || !used(kind) {
+                continue;
             }
-        }
-        if use_sht20 && self.sht20.slot == Slot::Uninit {
-            let r = sht20::soft_reset(bus).map_err(SensorError::from);
-            if self.check(errors, SensorKind::Sht20, r)?.is_some() {
-                clock.sleep(sht20::RESET_TIME);
-                self.sht20.slot = Slot::Ready;
-            }
-        }
-        if self.tmp112.slot == Slot::Uninit {
-            self.tmp112.slot = Slot::Ready;
-        }
-        if self.opt3001.slot == Slot::Uninit {
-            let r = opt3001::init(bus, opt3001_addr).map_err(SensorError::from);
-            if self.check(errors, SensorKind::Opt3001, r)?.is_some() {
-                self.opt3001.slot = Slot::Ready;
-            }
-        }
-        if self.mpl.slot == Slot::Uninit {
-            mpl3115a2::reset(bus);
-            // A second of reset: keep the relay responsive meanwhile.
-            on_channel = idle_until(bus, clock.now() + mpl3115a2::RESET_TIME)?;
-            if on_channel {
-                let r = mpl3115a2::configure(bus).map_err(SensorError::from);
-                if self.check(errors, SensorKind::Mpl3115a2, r)?.is_some() {
-                    self.mpl.slot = Slot::Ready;
+            let r = match kind {
+                SensorKind::Sht30 => sht30::soft_reset(bus).map(|()| sht30::RESET_TIME),
+                SensorKind::Sht20 => sht20::soft_reset(bus).map(|()| sht20::RESET_TIME),
+                SensorKind::Tmp112 => Ok(Duration::ZERO),
+                SensorKind::Opt3001 => opt3001::init(bus, addr).map(|()| Duration::ZERO),
+                SensorKind::Mpl3115a2 => {
+                    mpl3115a2::reset(bus);
+                    // A second of reset: keep the relay responsive meanwhile.
+                    on_channel = idle_until(bus, clock.now() + mpl3115a2::RESET_TIME)?;
+                    if !on_channel {
+                        break;
+                    }
+                    mpl3115a2::configure(bus).map(|()| Duration::ZERO)
                 }
+            };
+            if let Some(wait) = self.check(errors, i, r.map_err(SensorError::from))? {
+                clock.sleep(wait);
+                self.parts[i].slot = Slot::Ready;
             }
         }
         if !on_channel {
+            self.parts.retain(|p| p.present());
             report.duration = clock.now() - started;
             report.unreachable = true;
             return Ok(report);
         }
 
-        // Trigger all conversions.
+        // Trigger all conversions. The SHT20 converts one quantity at a
+        // time: temperature first when it is the thermometer, humidity right
+        // after.
         let t0 = clock.now();
-        if self.sht30.ready() {
-            let r = sht30::trigger(bus).map_err(SensorError::from);
-            self.check(errors, SensorKind::Sht30, r)?;
-        }
-        if use_tmp112 && self.tmp112.ready() {
-            let r = tmp112::trigger(bus, tmp112_addr).map_err(SensorError::from);
-            self.check(errors, SensorKind::Tmp112, r)?;
-        }
-        // The SHT20 converts one quantity at a time: temperature first when
-        // it is the thermometer, humidity right after.
-        let sht20_temperature = temperature == Some(SensorKind::Sht20);
-        if use_sht20 && self.sht20.ready() {
-            let r = if sht20_temperature {
-                sht20::trigger_temperature(bus)
-            } else {
-                sht20::trigger_humidity(bus)
+        for i in 0..self.parts.len() {
+            let Part { kind, addr, .. } = self.parts[i];
+            if !self.parts[i].ready() || !used(kind) {
+                continue;
             }
-            .map_err(SensorError::from);
-            self.check(errors, SensorKind::Sht20, r)?;
-        }
-        if self.opt3001.ready() {
-            let r = opt3001::trigger(bus, opt3001_addr).map_err(SensorError::from);
-            self.check(errors, SensorKind::Opt3001, r)?;
-        }
-        if self.mpl.ready() {
-            let r = mpl3115a2::trigger(bus).map_err(SensorError::from);
-            self.check(errors, SensorKind::Mpl3115a2, r)?;
+            let r = match kind {
+                SensorKind::Sht30 => sht30::trigger(bus),
+                SensorKind::Tmp112 => tmp112::trigger(bus, addr),
+                SensorKind::Sht20 if sht20_temperature => sht20::trigger_temperature(bus),
+                SensorKind::Sht20 => sht20::trigger_humidity(bus),
+                SensorKind::Opt3001 => opt3001::trigger(bus, addr),
+                SensorKind::Mpl3115a2 => mpl3115a2::trigger(bus),
+            };
+            self.check(errors, i, r.map_err(SensorError::from))?;
         }
 
         let mut values = Values::default();
 
         // Fast sensors.
         clock.sleep_until(t0 + FAST_FETCH_AT);
-        if self.sht30.ready() {
-            let r = sht30::fetch(bus);
-            if let Some((t, rh)) = self.check(errors, SensorKind::Sht30, r)? {
-                self.measured(SensorKind::Sht30);
-                values.temperature = Some(t);
-                values.humidity = Some(rh.clamp(0.0, 100.0));
+        for i in 0..self.parts.len() {
+            let Part { kind, addr, .. } = self.parts[i];
+            if !self.parts[i].ready() || !used(kind) {
+                continue;
             }
-        }
-        if use_tmp112 && self.tmp112.ready() {
-            let r = poll_ready(clock, || tmp112::is_ready(bus, tmp112_addr), 3, SHT20_RETRY)
-                .and_then(|()| tmp112::fetch(bus, tmp112_addr));
-            if let Some(t) = self.check(errors, SensorKind::Tmp112, r)? {
-                self.measured(SensorKind::Tmp112);
-                values.temperature = Some(t);
-            }
-        }
-        if use_sht20 && self.sht20.ready() && sht20_temperature {
-            let r = sht20_fetch(clock, || sht20::fetch_temperature(bus));
-            if let Some(t) = self.check(errors, SensorKind::Sht20, r)? {
-                self.measured(SensorKind::Sht20);
-                values.temperature = Some(t);
-            }
-            if humidity == Some(SensorKind::Sht20) && self.sht20.ready() {
-                let r = sht20::trigger_humidity(bus).map_err(SensorError::from);
-                if self.check(errors, SensorKind::Sht20, r)?.is_some() {
-                    clock.sleep(sht20::HUMIDITY_TIME);
+            match kind {
+                SensorKind::Sht30 => {
+                    let r = sht30::fetch(bus);
+                    if let Some((t, rh)) = self.check(errors, i, r)? {
+                        self.measured(i);
+                        values.temperature = Some(t);
+                        values.humidity = Some(rh.clamp(0.0, 100.0));
+                    }
                 }
-            }
-        }
-        if humidity == Some(SensorKind::Sht20) && self.sht20.ready() {
-            let r = sht20_fetch(clock, || sht20::fetch_humidity(bus));
-            if let Some(rh) = self.check(errors, SensorKind::Sht20, r)? {
-                self.measured(SensorKind::Sht20);
-                values.humidity = Some(rh.clamp(0.0, 100.0));
+                SensorKind::Tmp112 => {
+                    let r = poll_ready(clock, || tmp112::is_ready(bus, addr), 3, SHT20_RETRY)
+                        .and_then(|()| tmp112::fetch(bus, addr));
+                    if let Some(t) = self.check(errors, i, r)? {
+                        self.measured(i);
+                        values.temperature = Some(t);
+                    }
+                }
+                SensorKind::Sht20 => {
+                    if sht20_temperature {
+                        let r = sht20_fetch(clock, || sht20::fetch_temperature(bus));
+                        if let Some(t) = self.check(errors, i, r)? {
+                            self.measured(i);
+                            values.temperature = Some(t);
+                        }
+                        if !sht20_humidity || !self.parts[i].ready() {
+                            continue;
+                        }
+                        let r = sht20::trigger_humidity(bus).map_err(SensorError::from);
+                        if self.check(errors, i, r)?.is_none() {
+                            continue;
+                        }
+                        clock.sleep(sht20::HUMIDITY_TIME);
+                    }
+                    let r = sht20_fetch(clock, || sht20::fetch_humidity(bus));
+                    if let Some(rh) = self.check(errors, i, r)? {
+                        self.measured(i);
+                        values.humidity = Some(rh.clamp(0.0, 100.0));
+                    }
+                }
+                SensorKind::Opt3001 | SensorKind::Mpl3115a2 => {}
             }
         }
 
-        // Barometer (waiting for the slow sensors goes to the idle hook).
-        if self.mpl.ready() {
-            on_channel = idle_until(bus, t0 + mpl3115a2::CONVERSION_TIME)?;
-        }
-        if self.mpl.ready() && on_channel {
-            let r = poll_ready(
-                clock,
-                || mpl3115a2::is_ready(bus),
-                READY_POLL_COUNT,
-                READY_POLL,
-            )
-            .and_then(|()| mpl3115a2::fetch(bus))
-            .and_then(|(p, _)| {
-                if (20_000.0..=120_000.0).contains(&p) {
-                    Ok(p)
+        // Slow sensors, the barometer first; waiting for them goes to the idle hook.
+        for (kind, conversion) in [
+            (SensorKind::Mpl3115a2, mpl3115a2::CONVERSION_TIME),
+            (SensorKind::Opt3001, opt3001::CONVERSION_TIME),
+        ] {
+            let ready: Vec<usize> = (0..self.parts.len())
+                .filter(|&i| self.parts[i].kind == kind && self.parts[i].ready())
+                .collect();
+            if ready.is_empty() || !on_channel {
+                continue;
+            }
+            on_channel = idle_until(bus, t0 + conversion)?;
+            if !on_channel {
+                break;
+            }
+            for i in ready {
+                let addr = self.parts[i].addr;
+                let r = if kind == SensorKind::Mpl3115a2 {
+                    poll_ready(
+                        clock,
+                        || mpl3115a2::is_ready(bus),
+                        READY_POLL_COUNT,
+                        READY_POLL,
+                    )
+                    .and_then(|()| mpl3115a2::fetch(bus))
+                    .and_then(|(p, _)| {
+                        if (20_000.0..=120_000.0).contains(&p) {
+                            Ok(p)
+                        } else {
+                            Err(SensorError::Invalid(format!(
+                                "pressure {p} Pa out of range"
+                            )))
+                        }
+                    })
                 } else {
-                    Err(SensorError::Invalid(format!(
-                        "pressure {p} Pa out of range"
-                    )))
+                    poll_ready(
+                        clock,
+                        || opt3001::is_ready(bus, addr),
+                        READY_POLL_COUNT,
+                        READY_POLL,
+                    )
+                    .and_then(|()| opt3001::fetch(bus, addr))
+                };
+                if let Some(v) = self.check(errors, i, r)? {
+                    self.measured(i);
+                    if kind == SensorKind::Mpl3115a2 {
+                        values.pressure = Some(v);
+                    } else {
+                        values.illuminance = Some(v);
+                    }
                 }
-            });
-            if let Some(p) = self.check(errors, SensorKind::Mpl3115a2, r)? {
-                self.measured(SensorKind::Mpl3115a2);
-                values.pressure = Some(p);
             }
         }
-
-        // Light sensor.
-        if self.opt3001.ready() && on_channel {
-            on_channel = idle_until(bus, t0 + opt3001::CONVERSION_TIME)?;
-        }
-        if self.opt3001.ready() && on_channel {
-            let r = poll_ready(
-                clock,
-                || opt3001::is_ready(bus, opt3001_addr),
-                READY_POLL_COUNT,
-                READY_POLL,
-            )
-            .and_then(|()| opt3001::fetch(bus, opt3001_addr));
-            if let Some(lux) = self.check(errors, SensorKind::Opt3001, r)? {
-                self.measured(SensorKind::Opt3001);
-                values.illuminance = Some(lux);
-            }
-        }
+        self.parts.retain(|p| p.present());
 
         // CO2 last, when due: the LP8 takes about 0.7 s, its waits lent out.
         if let Some(co2) = self.co2.as_mut()
