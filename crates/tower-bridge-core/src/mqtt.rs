@@ -19,6 +19,9 @@
 //! tower/status           online | offline (also the client's last will)
 //! ```
 //!
+//! A further sensor of a metric on the same channel gets one more level,
+//! numbered from 1 (`tower/humidity/0/1`).
+//!
 //! Commands for the Relay Module are accepted on (messages with the retain
 //! flag are ignored, so a stored command never fires later):
 //!
@@ -36,7 +39,7 @@ use crossbeam_channel::Sender;
 use tracing::{info, warn};
 
 use crate::gps::GpsInfo;
-use crate::model::{Metric, Reading};
+use crate::model::{Metric, Reading, SensorSource};
 use crate::relay::{RelayInfo, parse_state, pulse_from_ms};
 
 pub const DEFAULT_PREFIX: &str = "tower";
@@ -388,6 +391,7 @@ pub struct Publisher {
     relay_channel: Option<u8>,
     /// Topics holding a retained value, to clear them when they go stale.
     published: HashSet<String>,
+    sources: Vec<SensorSource>,
 }
 
 impl Publisher {
@@ -397,6 +401,7 @@ impl Publisher {
             prefix,
             relay_channel: None,
             published: HashSet::new(),
+            sources: Vec::new(),
         }
     }
 
@@ -425,31 +430,33 @@ impl Publisher {
         Ok(())
     }
 
-    /// Clear the retained values of metrics no longer measured on their
-    /// channel (a sensor or a whole module gone).
-    pub fn retain_sources(&mut self, measured: &[(Metric, u8)]) -> Result<(), MqttError> {
+    /// Remember the sources measured now and clear the retained values of the
+    /// others (a sensor or module gone, or a further sensor's number moved).
+    pub fn retain_sources(&mut self, sources: &[SensorSource]) -> Result<(), MqttError> {
+        self.sources = sources.to_vec();
+        let mut measured = HashSet::new();
+        for s in sources {
+            let Some(level) = level(sources, s.metric, s.channel, s.sensor_id.as_deref()) else {
+                continue;
+            };
+            measured.insert(format!("{}/{}/{level}", self.prefix, s.metric.as_str()));
+            if s.metric == Metric::Pressure {
+                measured.insert(format!("{}/altitude/{level}", self.prefix));
+            }
+        }
         let stem = format!("{}/", self.prefix);
         let stale: Vec<String> = self
             .published
             .iter()
             .filter(|topic| {
-                let Some(rest) = topic.strip_prefix(&stem) else {
-                    return false;
-                };
-                let mut parts = rest.split('/');
-                let (Some(name), Some(channel), None) = (parts.next(), parts.next(), parts.next())
+                let Some(name) = topic
+                    .strip_prefix(&stem)
+                    .and_then(|rest| rest.split('/').next())
                 else {
                     return false;
                 };
-                let Ok(channel) = channel.parse::<u8>() else {
-                    return false;
-                };
-                let metric = if name == "altitude" {
-                    Some(Metric::Pressure)
-                } else {
-                    Metric::ALL.into_iter().find(|m| m.as_str() == name)
-                };
-                metric.is_some_and(|m| !measured.contains(&(m, channel)))
+                let reading = name == "altitude" || Metric::ALL.iter().any(|m| m.as_str() == name);
+                reading && !measured.contains(*topic)
             })
             .cloned()
             .collect();
@@ -522,7 +529,7 @@ impl Publisher {
     }
 
     pub fn publish_reading(&mut self, reading: &Reading) -> Result<(), MqttError> {
-        for (topic, payload) in topics(&self.prefix, reading) {
+        for (topic, payload) in topics(&self.prefix, reading, &self.sources) {
             self.publish(topic, payload)?;
         }
         Ok(())
@@ -553,21 +560,60 @@ pub fn sanitize_prefix(prefix: &str) -> String {
     }
 }
 
+fn level(
+    sources: &[SensorSource],
+    metric: Metric,
+    channel: u8,
+    sensor_id: Option<&str>,
+) -> Option<String> {
+    let Some(id) = sensor_id else {
+        return Some(channel.to_string());
+    };
+    let n = sources
+        .iter()
+        .filter(|s| s.metric == metric && s.channel == channel && s.sensor_id.is_some())
+        .position(|s| s.sensor_id.as_deref() == Some(id))?;
+    Some(format!("{channel}/{}", n + 1))
+}
+
 /// Topic/payload pairs for a reading of one channel (missing values are
 /// skipped, since an empty retained payload would clear the topic).
-pub fn topics(prefix: &str, r: &Reading) -> Vec<(String, String)> {
+pub fn topics(prefix: &str, r: &Reading, sources: &[SensorSource]) -> Vec<(String, String)> {
     let v = &r.values;
     [
-        ("temperature", v.temperature.map(|t| format!("{t:.2}"))),
-        ("humidity", v.humidity.map(|h| format!("{h:.1}"))),
-        ("illuminance", v.illuminance.map(|l| format!("{l:.1}"))),
-        ("pressure", v.pressure.map(|p| format!("{p:.2}"))),
-        ("altitude", r.altitude.map(|a| format!("{a:.1}"))),
-        ("co2", v.co2.map(|c| format!("{c:.0}"))),
-        ("voc", v.voc.map(|c| format!("{c:.0}"))),
+        (
+            Metric::Temperature,
+            "temperature",
+            v.temperature.map(|t| format!("{t:.2}")),
+        ),
+        (
+            Metric::Humidity,
+            "humidity",
+            v.humidity.map(|h| format!("{h:.1}")),
+        ),
+        (
+            Metric::Illuminance,
+            "illuminance",
+            v.illuminance.map(|l| format!("{l:.1}")),
+        ),
+        (
+            Metric::Pressure,
+            "pressure",
+            v.pressure.map(|p| format!("{p:.2}")),
+        ),
+        (
+            Metric::Pressure,
+            "altitude",
+            r.altitude.map(|a| format!("{a:.1}")),
+        ),
+        (Metric::Co2, "co2", v.co2.map(|c| format!("{c:.0}"))),
+        (Metric::Voc, "voc", v.voc.map(|c| format!("{c:.0}"))),
     ]
     .into_iter()
-    .filter_map(|(name, payload)| payload.map(|p| (format!("{prefix}/{name}/{}", r.channel), p)))
+    .filter_map(|(metric, name, payload)| {
+        let level = level(sources, metric, r.channel, r.sensor_id.as_deref())?;
+        payload.map(|p| (format!("{prefix}/{name}/{level}"), p))
+    })
     .collect()
 }
 
@@ -579,7 +625,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::model::Values;
+    use crate::model::{ModuleKind, Values, tests::source};
 
     #[test]
     fn topic_layout() {
@@ -599,7 +645,7 @@ mod tests {
             altitude: Some(312.44),
         };
         assert_eq!(
-            topics("tower", &r),
+            topics("tower", &r, &[]),
             vec![
                 ("tower/temperature/1".to_string(), "23.46".to_string()),
                 ("tower/humidity/1".to_string(), "45.2".to_string()),
@@ -677,12 +723,33 @@ mod tests {
         );
         // Channel 1 lost its barometer (pressure and altitude go), not its
         // thermometer.
-        p.retain_sources(&[(Metric::Temperature, 1)])?;
+        let thermometer = [source(
+            Metric::Temperature,
+            1,
+            ModuleKind::TemperatureTag,
+            None,
+        )];
+        p.retain_sources(&thermometer)?;
         let mut cleared = link.take();
         cleared.sort();
         assert_eq!(cleared, vec!["t/altitude/1=", "t/pressure/1="]);
-        p.retain_sources(&[(Metric::Temperature, 1)])?;
+        p.retain_sources(&thermometer)?;
         assert!(link.take().is_empty(), "cleared once");
+        let tag = |id| source(Metric::Temperature, 0, ModuleKind::TemperatureTag, id);
+        let thermometers = [tag(None), tag(Some("tmp112-48")), tag(Some("sht20-40"))];
+        p.retain_sources(&thermometers)?;
+        p.publish_reading(&Reading {
+            sensor_id: Some("sht20-40".into()),
+            values: Values {
+                temperature: Some(21.5),
+                ..Default::default()
+            },
+            altitude: None,
+            ..reading(0)
+        })?;
+        assert_eq!(link.take(), vec!["t/temperature/0/2=21.50"]);
+        p.retain_sources(&[thermometers[0].clone(), thermometers[2].clone()])?;
+        assert_eq!(link.take(), vec!["t/temperature/0/2="]);
         p.publish_reading(&reading(0))?;
         link.take();
         p.clear_all()?;

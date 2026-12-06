@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::AcqEvent;
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
+use tower_bridge_core::model::{DeviceState, Metric, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -302,7 +302,7 @@ impl Hub {
                 self.publish_active_alerts();
             }
             if let Some(publisher) = self.publisher()
-                && let Err(e) = publisher.retain_sources(&measured)
+                && let Err(e) = publisher.retain_sources(sources)
             {
                 warn!("MQTT publish failed: {e}");
             }
@@ -363,17 +363,15 @@ impl Hub {
     fn republish(&mut self) {
         let latest = self.state.latest.read().clone();
         // Sensors that left while the broker was away keep no topics.
-        let measured: Option<Vec<(Metric, u8)>> = match &*self.state.device.read() {
-            DeviceState::Ready { sources, .. } => {
-                Some(sources.iter().map(|s| (s.metric, s.channel)).collect())
-            }
+        let sources: Option<Vec<SensorSource>> = match &*self.state.device.read() {
+            DeviceState::Ready { sources, .. } => Some(sources.clone()),
             DeviceState::NoModule { .. } => Some(Vec::new()),
             _ => None,
         };
         if let Some(publisher) = self.publisher() {
             let mut result = publisher.publish_status(true);
-            if let Some(measured) = &measured {
-                result = result.and(publisher.retain_sources(measured));
+            if let Some(sources) = &sources {
+                result = result.and(publisher.retain_sources(sources));
             }
             for r in &latest {
                 result = result.and(publisher.publish_reading(r));
