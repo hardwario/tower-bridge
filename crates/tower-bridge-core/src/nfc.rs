@@ -3,10 +3,10 @@
 //!
 //! Over I2C the memory is read and written in 16-byte blocks. Block 0 holds the
 //! I2C address, the serial number, the static lock bytes and the capability
-//! container (CC); it is never written here, since a wrong byte there moves
-//! the chip to another address or locks it for good. The NDEF message lives in
-//! user memory from block 1 on, wrapped in a TLV:
-//! `03 <length> <message> FE`.
+//! container (CC); it is written only to format an empty tag, after the URL,
+//! since a wrong byte there moves the chip to another address or locks it for
+//! good. The NDEF message lives in user memory from block 1 on, wrapped in a
+//! TLV: `03 <length> <message> FE`.
 
 use std::time::Duration;
 
@@ -29,6 +29,9 @@ const USER_BYTES: usize = 0x37 * BLOCK;
 pub const MAX_URL: usize = 240;
 /// EEPROM programming of one block (the chip ignores its address meanwhile).
 const WRITE_TIME: Duration = Duration::from_millis(5);
+/// Capability container written to an empty tag: NDEF magic, version 1.0,
+/// data area 0x6D * 8 = 872 bytes (NT3H2111), read and write access.
+const CC: [u8; 4] = [0xE1, 0x10, 0x6D, 0x00];
 
 /// URI identifier codes of the NFC Forum URI record type: a code replaces the
 /// prefix it stands for, saving tag memory.
@@ -77,8 +80,6 @@ pub enum NfcError {
     Empty,
     #[error("the URL is longer than {MAX_URL} bytes")]
     TooLong,
-    #[error("the TOWER NFC Tag is not formatted for NDEF")]
-    NotFormatted,
     #[error("the TOWER NFC Tag did not keep the URL")]
     NotWritten,
     #[error(transparent)]
@@ -94,7 +95,7 @@ pub struct NfcInfo {
     pub part: String,
     /// The URL on the tag; `None` when it holds no URL (or something else).
     pub url: Option<String>,
-    /// NDEF formatted, so a URL can be written.
+    /// NDEF formatted.
     pub formatted: bool,
 }
 
@@ -141,6 +142,10 @@ fn part(block0: &[u8; BLOCK]) -> Option<&'static str> {
     })
 }
 
+fn data_area(cc: &[u8]) -> usize {
+    (usize::from(cc[2]) * 8).min(USER_BYTES)
+}
+
 impl NfcTag {
     /// Look for an NFC Tag on the given switch channels and read its URL.
     pub fn detect(bus: &mut dyn I2cBus, channels: &[u8]) -> Result<Option<Self>, BusError> {
@@ -162,7 +167,7 @@ impl NfcTag {
             };
             // CC: magic E1, version, data area size / 8, access.
             let capacity = if block0[12] == 0xE1 {
-                (usize::from(block0[14]) * 8).min(USER_BYTES)
+                data_area(&block0[12..])
             } else {
                 0
             };
@@ -174,7 +179,7 @@ impl NfcTag {
                 url: None,
             };
             if capacity > 0 {
-                tag.url = absent_on_nack(tag.read_url(bus))?.flatten();
+                tag.url = absent_on_nack(tag.read_url(bus, capacity))?.flatten();
             }
             return Ok(Some(tag));
         }
@@ -192,14 +197,14 @@ impl NfcTag {
     }
 
     /// The URL in the NDEF message, reading only as many blocks as it needs.
-    fn read_url(&self, bus: &mut dyn I2cBus) -> Result<Option<String>, BusError> {
+    fn read_url(&self, bus: &mut dyn I2cBus, capacity: usize) -> Result<Option<String>, BusError> {
         let mut mem = Vec::new();
         loop {
             match ndef_extent(&mem) {
                 Extent::Ndef(start, end) => return Ok(mem.get(start..end).and_then(parse_uri)),
                 Extent::Empty => return Ok(None),
                 // Beyond the data area: not a message of ours.
-                Extent::Need(n) if n > self.capacity => return Ok(None),
+                Extent::Need(n) if n > capacity => return Ok(None),
                 Extent::Need(n) => {
                     while mem.len() < n {
                         let block = USER_START + u8::try_from(mem.len() / BLOCK).unwrap_or(u8::MAX);
@@ -210,18 +215,20 @@ impl NfcTag {
         }
     }
 
-    /// Write `url` as the tag's only NDEF record and read it back.
+    /// Write `url` as the only NDEF record, read it back, and format an empty tag.
     pub fn write_url(
         &mut self,
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
         url: &str,
     ) -> Result<(), NfcError> {
-        if self.capacity == 0 {
-            return Err(NfcError::NotFormatted);
-        }
+        let capacity = if self.capacity == 0 {
+            data_area(&CC)
+        } else {
+            self.capacity
+        };
         let bytes = ndef_tlv(url)?;
-        if bytes.len() > self.capacity {
+        if bytes.len() > capacity {
             return Err(NfcError::TooLong);
         }
         select_channel(bus, self.channel)?;
@@ -244,13 +251,24 @@ impl NfcTag {
         if let Some(first) = chunks.first() {
             write_block(bus, clock, self.address, &block(0, first))?;
         }
-        self.url = self.read_url(bus)?;
+        self.url = self.read_url(bus, capacity)?;
         // As written: trimmed, with spaces and control characters encoded.
-        if self.url.as_deref() == Some(escape_uri(url.trim()).as_str()) {
-            Ok(())
-        } else {
-            Err(NfcError::NotWritten)
+        if self.url.as_deref() != Some(escape_uri(url.trim()).as_str()) {
+            return Err(NfcError::NotWritten);
         }
+        if self.capacity == 0 {
+            let mut data = [0u8; BLOCK + 1];
+            data[1..].copy_from_slice(&read_block(bus, self.address, 0)?);
+            // Byte 0 reads as the manufacturer ID, but a write sets the I²C address.
+            data[1] = self.address << 1;
+            data[13..].copy_from_slice(&CC);
+            write_block(bus, clock, self.address, &data)?;
+            if read_block(bus, self.address, 0)?[12..] != CC {
+                return Err(NfcError::NotWritten);
+            }
+            self.capacity = capacity;
+        }
+        Ok(())
     }
 }
 
@@ -566,16 +584,25 @@ mod tests {
     }
 
     #[test]
-    fn an_unformatted_tag_is_not_written() -> Result<(), BusError> {
-        let mut bus = bus_with_tag(0, SimNtag::unformatted());
+    fn writing_a_url_formats_an_empty_tag() -> Result<(), NfcError> {
+        let tag = SimNtag::unformatted();
+        let memory = tag.memory();
+        let before = memory.lock().map(|m| m.clone()).unwrap_or_default();
+        let mut bus = bus_with_tag(0, tag);
         let Some(mut nfc) = NfcTag::detect(&mut bus, &[0])? else {
             panic!("tag not found");
         };
         assert!(!nfc.info().formatted);
-        assert!(matches!(
-            nfc.write_url(&mut bus, &MockClock::new(), "https://x.io"),
-            Err(NfcError::NotFormatted)
-        ));
+        nfc.write_url(&mut bus, &MockClock::new(), "https://x.io")?;
+        let mem = memory.lock().map(|m| m.clone()).unwrap_or_default();
+        assert_eq!(mem[0], 0x10, "the address 0x08, not the manufacturer ID");
+        assert_eq!(&mem[1..12], &before[1..12]);
+        assert_eq!(&mem[12..16], &CC);
+        let again = NfcTag::detect(&mut bus, &[0])?.map(|t| t.info());
+        assert_eq!(
+            again.map(|i| (i.formatted, i.url)),
+            Some((true, Some("https://x.io".into())))
+        );
         Ok(())
     }
 
