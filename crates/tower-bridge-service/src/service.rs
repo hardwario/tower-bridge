@@ -189,6 +189,8 @@ impl Service {
             api_server: ApiController::default(),
             me: me.clone(),
         });
+        // Remove a port file left over after a crash.
+        state.write_api_port(None);
         state.apply_api();
         crate::control::spawn_mqtt_commands(state.clone(), mqtt_cmd_rx)?;
         let hub = hub::spawn(state.clone(), acq_rx, hub_rx, store, mqtt_cmd_tx)?;
@@ -346,6 +348,41 @@ mod tests {
             !dir.path().join("tower-bridge.db").exists(),
             "nothing recorded"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn only_its_own_api_server_gets_the_token() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let paths = config(dir.path(), Mode::Full).paths;
+        let mut settings = Settings::default();
+
+        std::fs::write(paths.api_port_file(), "8180")?;
+        settings.save(&paths.settings_file())?;
+        let service = Service::start(config(dir.path(), Mode::Full))?;
+        assert_eq!(crate::api::api_port(&paths), None);
+        service.shutdown(Duration::from_secs(2));
+        drop(service);
+
+        settings.api.enabled = true;
+        let other = std::net::TcpListener::bind("127.0.0.1:0")?;
+        settings.api.port = other.local_addr()?.port();
+        settings.save(&paths.settings_file())?;
+        let service = Service::start(config(dir.path(), Mode::Full))?;
+        assert_eq!(crate::api::api_port(&paths), None);
+        service.shutdown(Duration::from_secs(2));
+        drop(service);
+        drop(other);
+
+        let free = std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port();
+        settings.api.port = free;
+        settings.save(&paths.settings_file())?;
+        let service = Service::start(config(dir.path(), Mode::Full))?;
+        assert_eq!(crate::api::api_port(&paths), Some(free));
+        service.shutdown(Duration::from_secs(2));
+        assert_eq!(crate::api::api_port(&paths), None);
         Ok(())
     }
 }
