@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub use rusqlite::Connection;
-use rusqlite::{OpenFlags, OptionalExtension, params};
+use rusqlite::{OpenFlags, OptionalExtension, ToSql, params, params_from_iter};
 use serde::Serialize;
 
 pub use export::{CsvOptions, export_to_file, write_csv};
@@ -41,6 +41,13 @@ pub(crate) const READINGS: Table = Table {
     name: "readings",
     key: "channel",
 };
+
+pub(crate) const SENSOR_READINGS: Table = Table {
+    name: "sensor_readings",
+    key: "channel, sensor_id",
+};
+
+pub(crate) const TABLES: [Table; 2] = [READINGS, SENSOR_READINGS];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -154,8 +161,8 @@ impl Store {
         }
         let device_id = self.device_id(&reading.device, None)?;
         let tx = self.conn.transaction()?;
-        insert_row(&tx, device_id, reading)?;
-        hourly::refresh(&tx, READINGS, hourly::hour_of(reading.ts), reading.channel)?;
+        let table = insert_row(&tx, device_id, reading)?;
+        hourly::refresh(&tx, table, hourly::hour_of(reading.ts), reading.channel)?;
         tx.commit()?;
         Ok(())
     }
@@ -175,8 +182,8 @@ impl Store {
             if let Some(&device_id) = devices.get(&r.device)
                 && !r.values.is_empty()
             {
-                insert_row(&tx, device_id, r)?;
-                hours.insert((READINGS, hourly::hour_of(r.ts), r.channel));
+                let table = insert_row(&tx, device_id, r)?;
+                hours.insert((table, hourly::hour_of(r.ts), r.channel));
             }
         }
         hourly::refresh_all(&tx, &hours)?;
@@ -209,24 +216,34 @@ impl Store {
     }
 }
 
-fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<()> {
+fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<Table> {
     let v = &reading.values;
-    conn.prepare_cached(
-        "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-    )?
-    .execute(params![
-        reading.ts,
-        device_id,
-        reading.channel,
-        v.temperature,
-        v.humidity,
-        v.illuminance,
-        v.pressure,
-        v.co2,
-        v.voc
-    ])?;
-    Ok(())
+    let table = if reading.sensor_id.is_some() {
+        SENSOR_READINGS
+    } else {
+        READINGS
+    };
+    let mut values: Vec<&dyn ToSql> = vec![&reading.ts, &device_id, &reading.channel];
+    if let Some(id) = &reading.sensor_id {
+        values.push(id);
+    }
+    values.extend([
+        &v.temperature as &dyn ToSql,
+        &v.humidity,
+        &v.illuminance,
+        &v.pressure,
+        &v.co2,
+        &v.voc,
+    ]);
+    let marks: Vec<String> = (1..=values.len()).map(|i| format!("?{i}")).collect();
+    let Table { name, key } = table;
+    conn.prepare_cached(&format!(
+        "INSERT OR REPLACE INTO {name} (ts, device_id, {key}, temperature, humidity, illuminance, pressure, co2, voc)
+         VALUES ({})",
+        marks.join(", ")
+    ))?
+    .execute(params_from_iter(values))?;
+    Ok(table)
 }
 
 fn bound_str(b: Bound) -> &'static str {
@@ -348,6 +365,36 @@ mod tests {
         assert_eq!(count(s.conn(), 5_000, 10_000)?, 5);
         assert_eq!(first_ts(s.conn())?, Some(0));
         assert!(data_range(s.conn())?.is_some_and(|(a, b)| a == 0 && b >= a));
+        Ok(())
+    }
+
+    #[test]
+    fn a_further_sensor_is_stored_and_summarized_in_its_own_table() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        let further = Reading {
+            sensor_id: Some("sht20-40".into()),
+            ..reading(1000, 19.0)
+        };
+        s.insert(&reading(1000, 21.0))?;
+        s.insert(&further)?;
+        s.insert_many(&[Reading {
+            ts: 2000,
+            ..further
+        }])?;
+        let rows = |table: &str| -> rusqlite::Result<i64> {
+            s.conn()
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+        };
+        assert_eq!((rows("readings")?, rows("sensor_readings")?), (1, 2));
+        let summary = |table: &str| -> rusqlite::Result<(i64, f64)> {
+            s.conn().query_row(
+                &format!("SELECT temperature_n, temperature_sum FROM {table}_hourly"),
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        };
+        assert_eq!(summary("readings")?, (1, 21.0));
+        assert_eq!(summary("sensor_readings")?, (2, 38.0));
         Ok(())
     }
 

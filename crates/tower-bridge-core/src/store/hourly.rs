@@ -66,7 +66,7 @@ pub fn purge_older_than(conn: &Connection, table: Table, cutoff_ms: i64) -> Resu
     )?;
     let channels: Vec<u8> = conn
         .prepare(&format!(
-            "SELECT channel FROM {name}_hourly WHERE hour = ?1"
+            "SELECT DISTINCT channel FROM {name}_hourly WHERE hour = ?1"
         ))?
         .query_map(params![hour], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
