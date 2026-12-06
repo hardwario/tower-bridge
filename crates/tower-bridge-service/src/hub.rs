@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::AcqEvent;
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Metric, Reading, SensorSource, altitude};
+use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -292,12 +292,11 @@ impl Hub {
             _ => None,
         };
         if let Some(sources) = sources {
-            let measured: Vec<(Metric, u8)> =
-                sources.iter().map(|s| (s.metric, s.channel)).collect();
-            self.state
-                .latest
-                .write()
-                .retain(|r| measured.iter().any(|(_, c)| *c == r.channel));
+            self.state.latest.write().retain(|r| {
+                sources
+                    .iter()
+                    .any(|s| s.channel == r.channel && s.sensor_id == r.sensor_id)
+            });
             if self.engine.retain_sources(sources) {
                 self.publish_active_alerts();
             }
