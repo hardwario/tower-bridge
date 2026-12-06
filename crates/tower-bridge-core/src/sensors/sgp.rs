@@ -42,7 +42,7 @@ pub struct Spec {
     measure_time: Duration,
     words: usize,
     /// While the algorithm starts the sensor reads 0 ppb: not a value.
-    preheat: Duration,
+    pub preheat: Duration,
     first_baseline: Duration,
     give_up: u8,
 }
