@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- TOWER VOC Tag (Sensirion SGP30): TVOC in ppb every second, humidity
+  compensated, with its learned baseline kept between runs, everywhere the
+  VOC-LP Tag's TVOC goes. Its module is `voc_tag` in the API, which a CLI of an
+  older version does not know: use the CLI of the same version as the app.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

@@ -76,8 +76,9 @@ Windows and macOS need no driver. On Linux, install the udev rule (see
   </tr>
 </table>
 
-Also supported: the **TOWER VOC-LP Tag** (TVOC, humidity compensated) and the
-**TOWER NFC Tag** (a URL that phones open when they touch it).
+Also supported: the **TOWER VOC-LP Tag** and **TOWER VOC Tag** (TVOC, humidity
+compensated) and the **TOWER NFC Tag** (a URL that phones open when they touch
+it).
 
 ## Features
 
