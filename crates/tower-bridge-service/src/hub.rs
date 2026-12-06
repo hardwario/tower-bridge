@@ -24,6 +24,7 @@ use crate::state::{MqttState, ServiceState};
 
 const RETENTION_EVERY: Duration = Duration::from_secs(3600);
 const DEVICE_LOST_AFTER: Duration = Duration::from_secs(60);
+const GPS_SETTLE: Duration = Duration::from_secs(20);
 
 pub enum HubMsg {
     /// Apply initial settings (MQTT, retention) once the service is set up.
@@ -112,6 +113,7 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+    answered_since: Option<Instant>,
 }
 
 pub fn spawn(
@@ -133,6 +135,7 @@ pub fn spawn(
                 mqtt_commands,
                 last_retention: None,
                 presence: Presence::default(),
+                answered_since: None,
             };
             // A panic must not silently end storage, alerts and MQTT while
             // the front end looks alive.
@@ -305,7 +308,15 @@ impl Hub {
                 warn!("MQTT publish failed: {e}");
             }
         }
+        let was = self.bridge_answered();
         *self.state.device.write() = d.clone();
+        let now = self.bridge_answered();
+        if !was && now {
+            self.answered_since = Some(Instant::now());
+            self.publish_relay();
+        } else if !now {
+            self.answered_since = None;
+        }
         if back {
             self.state.observer().bridge_back(&self.state);
         }
@@ -330,8 +341,19 @@ impl Hub {
         self.state.observer().gps(&self.state, gps.as_ref());
     }
 
+    fn bridge_answered(&self) -> bool {
+        matches!(
+            *self.state.device.read(),
+            DeviceState::Ready { .. } | DeviceState::NoModule { .. }
+        )
+    }
+
     fn publish_gps(&mut self) {
         let gps = self.state.gps.read().clone();
+        // Its receiver answers up to 15 s after the bridge.
+        if gps.is_none() && self.answered_since.is_none_or(|t| t.elapsed() < GPS_SETTLE) {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_gps(gps.as_ref())
         {
@@ -341,6 +363,9 @@ impl Hub {
 
     fn publish_relay(&mut self) {
         let relay = *self.state.relay.read();
+        if relay.is_none() && !self.bridge_answered() {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_relay(relay.as_ref())
         {
@@ -418,7 +443,14 @@ impl Hub {
     fn start_mqtt(&mut self, config: ClientConfig, prefix: &str) {
         let address = format!("{}:{}", config.host, config.port);
         let (tx, events) = crossbeam_channel::unbounded();
-        match mqtt::connect(&config, prefix, self.mqtt_commands.clone(), tx) {
+        let topics_file = self.state.paths.data_dir.join("mqtt-topics.json");
+        match mqtt::connect(
+            &config,
+            prefix,
+            self.mqtt_commands.clone(),
+            tx,
+            Some(topics_file),
+        ) {
             Ok(publisher) => {
                 self.mqtt = Some(MqttClient {
                     config,
@@ -459,6 +491,9 @@ impl Hub {
         // Readings that stop coming send no event: summaries notice them
         // getting old here.
         self.refresh();
+        if self.state.gps.read().is_none() {
+            self.publish_gps();
+        }
     }
 
     fn run_retention(&mut self, settings: &Settings) {

@@ -29,6 +29,7 @@
 //! ```
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -292,6 +293,7 @@ pub fn connect(
     prefix: &str,
     commands: Sender<MqttCommand>,
     events: Sender<LinkEvent>,
+    topics_file: Option<PathBuf>,
 ) -> Result<Publisher, MqttError> {
     let prefix = sanitize_prefix(prefix);
     let mut options = rumqttc::MqttOptions::new(cfg.client_id.clone(), cfg.host.clone(), cfg.port);
@@ -372,6 +374,7 @@ pub fn connect(
     Ok(Publisher::new(
         Box::new(ClientLink { client, stopping }),
         prefix,
+        topics_file,
     ))
 }
 
@@ -383,28 +386,43 @@ fn status_topic(prefix: &str) -> String {
 pub struct Publisher {
     link: Box<dyn Link>,
     prefix: String,
-    /// Channel of the relay topic published last, to clear it when the
-    /// relay goes away or moves.
-    relay_channel: Option<u8>,
     /// Topics holding a retained value, to clear them when they go stale.
     published: HashSet<String>,
+    file: Option<PathBuf>,
 }
 
 impl Publisher {
-    fn new(link: Box<dyn Link>, prefix: String) -> Self {
+    fn new(link: Box<dyn Link>, prefix: String, file: Option<PathBuf>) -> Self {
+        let stem = format!("{prefix}/");
+        let published = file
+            .as_ref()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t.starts_with(&stem))
+            .collect();
         Self {
             link,
             prefix,
-            relay_channel: None,
-            published: HashSet::new(),
+            published,
+            file,
         }
     }
 
     fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
-        if payload.is_empty() {
-            self.published.remove(&topic);
+        let changed = if payload.is_empty() {
+            self.published.remove(&topic)
         } else {
-            self.published.insert(topic.clone());
+            self.published.insert(topic.clone())
+        };
+        if changed && let Some(file) = &self.file {
+            let saved = serde_json::to_vec(&self.published)
+                .map_err(std::io::Error::from)
+                .and_then(|b| std::fs::write(file, b));
+            if let Err(e) = saved {
+                warn!("cannot save the MQTT topics to {}: {e}", file.display());
+            }
         }
         self.link.publish(topic, payload)
     }
@@ -462,13 +480,9 @@ impl Publisher {
     /// Relay state as a retained message: `true`, `false` or `null` when
     /// unknown; `None` (no relay) clears the topic.
     pub fn publish_relay(&mut self, relay: Option<&RelayInfo>) -> Result<(), MqttError> {
-        let channel = relay.map(|r| r.channel);
-        if let Some(old) = self.relay_channel
-            && channel != Some(old)
-        {
-            self.publish(format!("{}/relay/{old}", self.prefix), String::new())?;
-        }
-        self.relay_channel = channel;
+        let stem = format!("{}/relay/", self.prefix);
+        let mine = relay.map(|r| format!("{stem}{}", r.channel));
+        self.clear(|t| t.starts_with(&stem) && Some(t) != mine.as_deref())?;
         match relay {
             Some(r) => {
                 let payload = r.state.map_or("null".to_string(), |s| s.to_string());
@@ -626,7 +640,7 @@ mod tests {
 
     fn fake(prefix: &str) -> (Publisher, FakeLink) {
         let link = FakeLink::default();
-        let publisher = Publisher::new(Box::new(link.clone()), prefix.into());
+        let publisher = Publisher::new(Box::new(link.clone()), prefix.into(), None);
         (publisher, link)
     }
 
@@ -694,6 +708,24 @@ mod tests {
                 "t/relay/1="
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn topics_left_from_the_last_run_are_cleared() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("mqtt-topics.json");
+        std::fs::write(
+            &file,
+            r#"["t/temperature/1","t/relay/0","other/temperature/0"]"#,
+        )?;
+        let link = FakeLink::default();
+        let mut p = Publisher::new(Box::new(link.clone()), "t".into(), Some(file.clone()));
+        p.retain_sources(&[(Metric::Temperature, 0)])?;
+        p.publish_relay(None)?;
+        assert_eq!(link.take(), vec!["t/temperature/1=", "t/relay/0="]);
+        let left: Vec<String> = serde_json::from_slice(&std::fs::read(&file)?)?;
+        assert!(left.is_empty(), "{left:?}");
         Ok(())
     }
 
@@ -855,6 +887,7 @@ mod tests {
             prefix,
             commands,
             events_tx,
+            None,
         )?;
         Ok((publisher, received, events))
     }
