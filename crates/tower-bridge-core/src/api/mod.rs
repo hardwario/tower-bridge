@@ -20,7 +20,7 @@ mod security;
 mod server;
 pub mod stdio;
 
-pub use http_client::{Body, HttpResponse, read_body, request, send};
+pub use http_client::{Body, HttpResponse, read_body, read_line, request, send};
 pub use server::ApiServer;
 pub use tokio::sync::broadcast;
 

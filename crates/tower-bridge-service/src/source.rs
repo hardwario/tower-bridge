@@ -2,7 +2,7 @@
 //! Pi) followed through its API. Its live events stand in for the
 //! acquisition thread's, and commands go to it over REST.
 
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use tower_bridge_core::acquisition::{AcqCommand, AcqEvent, Acquisition, Reply};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRules};
+use tower_bridge_core::api::read_line;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
@@ -199,16 +200,20 @@ impl Follower {
                 .observer()
                 .settings_changed(&state, &settings, &settings);
         }
+        let mut body = BufReader::new(body);
+        let mut line = String::new();
         let mut event = String::new();
-        for line in BufReader::new(body).lines() {
-            let line = line?;
+        loop {
+            line.clear();
+            if read_line(&mut body, &mut line)? == 0 {
+                return Ok(());
+            }
             if let Some(name) = line.strip_prefix("event:") {
                 event = name.trim().to_string();
             } else if let Some(data) = line.strip_prefix("data:") {
                 self.dispatch(&event, data.trim())?;
             }
         }
-        Ok(())
     }
 
     fn dispatch(&self, event: &str, data: &str) -> Result<(), RemoteError> {

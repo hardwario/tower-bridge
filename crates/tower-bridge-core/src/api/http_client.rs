@@ -35,8 +35,13 @@ const MAX_LINE: u64 = 16 * 1024;
 /// Header (or trailer) lines accepted in a response.
 const MAX_HEADERS: usize = 100;
 
-fn read_line(reader: &mut impl BufRead, line: &mut String) -> std::io::Result<usize> {
-    reader.take(MAX_LINE).read_line(line)
+/// Read one line of at most `MAX_LINE` bytes.
+pub fn read_line(reader: &mut impl BufRead, line: &mut String) -> std::io::Result<usize> {
+    let n = reader.take(MAX_LINE).read_line(line)?;
+    if n as u64 == MAX_LINE && !line.ends_with('\n') {
+        return Err(invalid("line too long"));
+    }
+    Ok(n)
 }
 
 fn invalid(msg: &str) -> std::io::Error {
