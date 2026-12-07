@@ -93,6 +93,8 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 Karta sa zobrazí, keď je pripojený TOWER Sensor Module. Prepínač **VDD** zapína a vypína napájanie na svorke VDD. **A** a **B** nastavujú pull-up rezistor každej svorky: **Vypnuté**, 4,7 kΩ alebo 56 Ω. Výstupy zostanú, ako sú, aj po ukončení aplikácie. Modul, ktorý stratil napájanie, alebo znova zapojený modul začne so všetkým vypnutým. Bridge Module svorky A a B neprepája, takže ich nemožno čítať; na to je potrebný Core Module.
 
+**Vstup C** číta pin P7 hlavičky modulu, jediný vstup, ktorý Bridge Module prepája. Zapnite ho, len keď pin niečo riadi, napríklad senzor s pull-upom: na Sensor Module R1.1 je svorka C spojená so zemou a P7 zostáva voľný, a voľný vstup náhodne skáče. Karta potom do zlomku sekundy ukáže **Vysoká** alebo **Nízka**. Na Linuxe ho ovládač jadra hid_ft260 čítať nevie: odoberte ovládač príkazom `sudo modprobe -r hid_ft260` a Bridge Module znova zapojte.
+
 ### CO₂ a VOC {#air}
 
 Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module alebo VOC-LP Tag.
