@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- NFC: a TOWER NFC Tag without NDEF format is formatted when a URL is first
+  written to it, in the app, the CLI and the API. Before, it had to be formatted with a
+  phone app first, and the API answered 409 `not_formatted`.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

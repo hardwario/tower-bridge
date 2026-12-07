@@ -206,12 +206,21 @@ about 5 ms of EEPROM programming, during which the chip does not acknowledge.
 | `0x01` to `0x37` | user memory: the NDEF message as a TLV, `03 <length> <message> FE` |
 | `0x38` and up | dynamic locks and configuration |
 
-The app never writes block 0 (a wrong byte there moves the chip to another
-address or locks it for good) and nothing past the user memory. A URL is
-written as one URI record (`D1 01 <length> 55 <prefix code> <rest>`, prefix
-codes as in the NFC Forum URI record type, at most 240 bytes) and read back to
-verify. A tag reads, for example: block 1 `03 12 D1 01 0E 55 02 62 69 67 63 6C
-6F 77 6E 2E`, block 2 `63 6F 6D 2F FE`, which is `https://www.bigclown.com/`.
+The app writes block 0 only to format a tag that has no capability container,
+and never writes past the user memory. A wrong byte in block 0 moves the chip
+to another address or locks it for good. The app first writes the URL and reads
+it back. Then it writes block 0 as it was read, with two changes: byte 0 is the
+address shifted left by one (`0x10` for `0x08`), and bytes 12 to 15 are the
+capability container `E1 10 6D 00` (872 bytes, the size of the 1k NT3H2111; a
+2k NT3H2211 formatted this way shows only 1k). If the write stops before
+block 0, phones ignore the tag and the next write formats it. A stop while
+block 0 is being programmed is not handled. Keep phones away from the tag while
+it is written: according to the chip's errata, an RF field during an I²C access
+can turn a read into a write. A URL is written as one URI record (`D1 01
+<length> 55 <prefix code> <rest>`, prefix codes as in the NFC Forum URI record
+type, at most 240 bytes) and read back to verify. A tag reads, for example:
+block 1 `03 12 D1 01 0E 55 02 62 69 67 63 6C 6F 77 6E 2E`, block 2 `63 6F 6D 2F
+FE`, which is `https://www.bigclown.com/`.
 
 ## TOWER CO2 Module
 

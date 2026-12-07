@@ -708,7 +708,7 @@ impl SimDevice for SimNtag {
         self.pointer = block;
         match rest.len() {
             0 => Ok(()),
-            16 if block > 0 => {
+            16 => {
                 let start = usize::from(block) * 16;
                 if let Ok(mut m) = self.memory.lock() {
                     m[start..start + 16].copy_from_slice(rest);
@@ -723,6 +723,12 @@ impl SimDevice for SimNtag {
         let start = usize::from(self.pointer) * 16;
         if let Ok(m) = self.memory.lock() {
             copy_out(buf, &m[start..start + 16]);
+        }
+        // Like the chip: byte 0 reads as the NXP ID.
+        if self.pointer == 0
+            && let Some(b) = buf.first_mut()
+        {
+            *b = 0x04;
         }
         Ok(())
     }

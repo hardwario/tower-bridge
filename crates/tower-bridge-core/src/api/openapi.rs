@@ -167,7 +167,6 @@ pub fn document(info: &ApiInfo) -> Value {
                     "responses": guarded(json!({ "200": { "description": "What the tag holds afterwards" },
                         "400": { "description": "No URL given, or longer than 240 bytes", "content": error["content"].clone() },
                         "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
-                        "409": { "description": "The tag is not NDEF formatted (code not_formatted); format it with a phone app first", "content": error["content"].clone() },
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },

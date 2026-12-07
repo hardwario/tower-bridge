@@ -104,7 +104,7 @@ Karta GPS pojawia się, gdy podłączony jest TOWER GPS Module. Pokazuje, czy od
 
 ### TOWER NFC Tag {#nfc}
 
-TOWER NFC Tag przechowuje adres internetowy. Telefon, który go dotknie, otwiera ten adres, na przykład stronę o pomieszczeniu lub urządzeniu. Karta pojawia się, gdy tag jest podłączony, i pokazuje adres zapisany na tagu. Wpisz nowy i naciśnij **Zapisz**; prefiks `https://` zostanie dodany automatycznie. Mieszczą się adresy do 240 znaków.
+TOWER NFC Tag przechowuje adres internetowy. Telefon, który go dotknie, otwiera ten adres, na przykład stronę o pomieszczeniu lub urządzeniu. Karta pojawia się, gdy tag jest podłączony, i pokazuje adres zapisany na tagu. Wpisz nowy i naciśnij **Zapisz**; prefiks `https://` zostanie dodany automatycznie. Mieszczą się adresy do 240 znaków. Tag bez formatu NDEF zostanie sformatowany przy pierwszym zapisie; karta o tym informuje.
 
 ### TOWER Bridge Module {#bridge}
 
