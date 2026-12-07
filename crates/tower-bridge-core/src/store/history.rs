@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use super::Result;
+use super::{Result, TABLES, Table};
 
 const SECOND: i64 = 1000;
 const MINUTE: i64 = 60 * SECOND;
@@ -74,8 +74,12 @@ pub struct History {
     pub to: i64,
     pub bucket_ms: i64,
     pub t: Vec<f64>,
-    /// I2C channels with readings in the range, ascending.
+    /// The I2C channel of each series, ascending; repeated for each further sensor.
     pub channels: Vec<u8>,
+    /// The further sensor of each series (`sht20-40`), `None` for a channel's.
+    /// Missing in the JSON of builds before 1.2.
+    #[serde(default)]
+    pub sensor_ids: Vec<Option<String>>,
     pub temperature: Vec<Series>,
     pub humidity: Vec<Series>,
     pub illuminance: Vec<Series>,
@@ -86,9 +90,17 @@ pub struct History {
 
 impl History {
     /// The series of `metric` measured on `channel`.
-    pub fn series(&self, metric: crate::model::Metric, channel: u8) -> Option<&Series> {
+    pub fn series(
+        &self,
+        metric: crate::model::Metric,
+        channel: u8,
+        sensor_id: Option<&str>,
+    ) -> Option<&Series> {
         use crate::model::Metric;
-        let i = self.channels.iter().position(|c| *c == channel)?;
+        let i = (0..self.channels.len()).find(|&i| {
+            self.channels[i] == channel
+                && self.sensor_ids.get(i).and_then(|s| s.as_deref()) == sensor_id
+        })?;
         match metric {
             Metric::Temperature => self.temperature.get(i),
             Metric::Humidity => self.humidity.get(i),
@@ -103,10 +115,11 @@ impl History {
 /// Metrics in the query, in `Metric::ALL` order.
 const METRICS: usize = crate::model::Metric::ALL.len();
 
-/// One aggregated row of the query: a bucket of one channel.
+/// One aggregated row of the query: a bucket of one series.
 struct Row {
     bucket: i64,
     channel: u8,
+    sensor_id: Option<String>,
     /// avg, min, max per metric.
     values: [[Option<f64>; 3]; METRICS],
 }
@@ -123,23 +136,41 @@ pub fn bucket_for(span_ms: i64, max_points: usize, sample_interval_ms: i64) -> i
 }
 
 /// Buckets of the readings themselves.
-const FROM_READINGS: &str = "SELECT (ts / ?1) * ?1 AS b, channel,
+fn from_readings(
+    Table {
+        name,
+        key,
+        sensor_id,
+    }: Table,
+) -> String {
+    format!(
+        "SELECT (ts / ?1) * ?1 AS b, channel, {sensor_id},
         AVG(temperature), MIN(temperature), MAX(temperature),
         AVG(humidity), MIN(humidity), MAX(humidity),
         AVG(illuminance), MIN(illuminance), MAX(illuminance),
         AVG(pressure), MIN(pressure), MAX(pressure),
         AVG(co2), MIN(co2), MAX(co2),
         AVG(voc), MIN(voc), MAX(voc)
-    FROM readings WHERE ts >= ?2 AND ts < ?3
-    GROUP BY b, channel ORDER BY b, channel";
+    FROM {name} WHERE ts >= ?2 AND ts < ?3
+    GROUP BY b, {key} ORDER BY b, {key}"
+    )
+}
 
 /// Buckets of hours: the whole hours inside the range from the hourly
 /// summary, the parts of the first and last hour from the readings, so a
 /// bucket holds exactly the readings of `[from, to)` as with
-/// `FROM_READINGS`. `?4` is the first whole hour, `?5` the end of the last;
+/// `from_readings`. `?4` is the first whole hour, `?5` the end of the last;
 /// the edges are `[from, ?6)` and `[?7, to)`, two ranges SQLite looks up by
 /// the index (one condition with an OR inside made it scan the whole range).
-const FROM_HOURS: &str = "SELECT (hour / ?1) * ?1 AS b, channel,
+fn from_hours(
+    Table {
+        name,
+        key,
+        sensor_id,
+    }: Table,
+) -> String {
+    format!(
+        "SELECT (hour / ?1) * ?1 AS b, channel, {sensor_id},
         SUM(temperature_sum) / SUM(temperature_n), MIN(temperature_min), MAX(temperature_max),
         SUM(humidity_sum) / SUM(humidity_n), MIN(humidity_min), MAX(humidity_max),
         SUM(illuminance_sum) / SUM(illuminance_n), MIN(illuminance_min), MAX(illuminance_max),
@@ -147,23 +178,36 @@ const FROM_HOURS: &str = "SELECT (hour / ?1) * ?1 AS b, channel,
         SUM(co2_sum) / SUM(co2_n), MIN(co2_min), MAX(co2_max),
         SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max)
     FROM (
-        SELECT hour, channel, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max
-            FROM readings_hourly WHERE hour >= ?4 AND hour < ?5
+        SELECT hour, {key}, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max
+            FROM {name}_hourly WHERE hour >= ?4 AND hour < ?5
         UNION ALL
-        SELECT (ts / 3600000) * 3600000, channel,
+        SELECT (ts / 3600000) * 3600000, {key},
                 temperature, temperature IS NOT NULL, temperature, temperature,
                 humidity, humidity IS NOT NULL, humidity, humidity,
                 illuminance, illuminance IS NOT NULL, illuminance, illuminance,
                 pressure, pressure IS NOT NULL, pressure, pressure,
                 co2, co2 IS NOT NULL, co2, co2,
                 voc, voc IS NOT NULL, voc, voc
-            FROM readings WHERE (ts >= ?2 AND ts < ?6) OR (ts >= ?7 AND ts < ?3)
+            FROM {name} WHERE (ts >= ?2 AND ts < ?6) OR (ts >= ?7 AND ts < ?3)
     )
-    GROUP BY b, channel ORDER BY b, channel";
+    GROUP BY b, {key} ORDER BY b, {key}"
+    )
+}
 
 /// The aggregated rows of `[from, to)` in buckets of `bucket` ms.
-fn rows(conn: &Connection, bucket: i64, from: i64, to: i64, hours: bool) -> Result<Vec<Row>> {
-    let mut stmt = conn.prepare_cached(if hours { FROM_HOURS } else { FROM_READINGS })?;
+fn rows(
+    conn: &Connection,
+    table: Table,
+    bucket: i64,
+    from: i64,
+    to: i64,
+    hours: bool,
+) -> Result<Vec<Row>> {
+    let mut stmt = conn.prepare_cached(&if hours {
+        from_hours(table)
+    } else {
+        from_readings(table)
+    })?;
     let floor = from.div_euclid(HOUR) * HOUR;
     let first_whole = if floor == from {
         from
@@ -178,12 +222,13 @@ fn rows(conn: &Connection, bucket: i64, from: i64, to: i64, hours: bool) -> Resu
         let mut values = [[None; 3]; METRICS];
         for (m, v) in values.iter_mut().enumerate() {
             for (k, x) in v.iter_mut().enumerate() {
-                *x = r.get(2 + m * 3 + k)?;
+                *x = r.get(3 + m * 3 + k)?;
             }
         }
         Ok(Row {
             bucket: r.get(0)?,
             channel: r.get(1)?,
+            sensor_id: r.get(2)?,
             values,
         })
     };
@@ -226,11 +271,23 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
     // Whole hours come from the summary: a year is 9000 rows per channel
     // there instead of 1.6 million.
     let hours = bucket % HOUR == 0;
-    let rows = rows(conn, bucket, q.from, q.to, hours)?;
+    let mut rows: Vec<Row> = TABLES
+        .into_iter()
+        .map(|table| rows(conn, table, bucket, q.from, q.to, hours))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    rows.sort_by_key(|r| r.bucket);
 
-    let mut channels: Vec<u8> = rows.iter().map(|r| r.channel).collect();
-    channels.sort_unstable();
-    channels.dedup();
+    // Channels' own series first (`None` sorts first): builds before 1.2 take a
+    // channel's first entry.
+    let mut keys: Vec<(u8, Option<String>)> = rows
+        .iter()
+        .map(|r| (r.channel, r.sensor_id.clone()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
 
     // Bucket starts, with a null row wherever data is missing for longer than
     // a few samples, so the chart breaks the line.
@@ -253,7 +310,7 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
     t.sort_unstable();
 
     let n = t.len();
-    let empty = || vec![Series::with_len(n); channels.len()];
+    let empty = || vec![Series::with_len(n); keys.len()];
     let mut h = History {
         from: q.from,
         to: q.to,
@@ -262,7 +319,8 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
         t: t.iter()
             .map(|(b, _)| (b + bucket / 2) as f64 / 1000.0)
             .collect(),
-        channels: channels.clone(),
+        channels: keys.iter().map(|(c, _)| *c).collect(),
+        sensor_ids: keys.iter().map(|(_, s)| s.clone()).collect(),
         temperature: empty(),
         humidity: empty(),
         illuminance: empty(),
@@ -275,7 +333,10 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
         while i < n && !(t[i].0 == r.bucket && t[i].1) {
             i += 1;
         }
-        let Some(c) = channels.iter().position(|c| *c == r.channel) else {
+        let Some(c) = keys
+            .iter()
+            .position(|(c, s)| *c == r.channel && *s == r.sensor_id)
+        else {
             continue;
         };
         for (m, series) in [
@@ -301,8 +362,8 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::Store;
     use crate::store::tests::reading;
+    use crate::store::{READINGS, Store};
     use rusqlite::Connection;
 
     #[test]
@@ -370,7 +431,7 @@ mod tests {
         assert_eq!(h.temperature[0].avg, vec![Some(20.0), Some(20.0)]);
         assert_eq!(h.temperature[1].avg, vec![None, Some(10.0)]);
         assert_eq!(
-            h.series(crate::model::Metric::Temperature, 1)
+            h.series(crate::model::Metric::Temperature, 1, None)
                 .map(|s| s.avg[1]),
             Some(Some(10.0))
         );
@@ -379,8 +440,8 @@ mod tests {
 
     /// Both sources agree, bucket by bucket, within rounding.
     fn assert_same(conn: &Connection, bucket: i64, from: i64, to: i64) -> crate::store::Result<()> {
-        let raw = rows(conn, bucket, from, to, false)?;
-        let summary = rows(conn, bucket, from, to, true)?;
+        let raw = rows(conn, READINGS, bucket, from, to, false)?;
+        let summary = rows(conn, READINGS, bucket, from, to, true)?;
         assert_eq!(raw.len(), summary.len(), "bucket count");
         for (a, b) in raw.iter().zip(&summary) {
             assert_eq!((a.bucket, a.channel), (b.bucket, b.channel));
@@ -436,12 +497,12 @@ mod tests {
         s.insert(&reading(3 * 24 * HOUR + 120_000, 10.0))?;
         s.insert(&reading(3 * 24 * HOUR + 60_000, 30.0))?;
         assert_same(s.conn(), HOUR, 0, 4 * 24 * HOUR)?;
-        let last = rows(s.conn(), HOUR, 3 * 24 * HOUR, 4 * 24 * HOUR, true)?;
+        let last = rows(s.conn(), READINGS, HOUR, 3 * 24 * HOUR, 4 * 24 * HOUR, true)?;
         assert_eq!(last[0].values[0], [Some(20.0), Some(10.0), Some(30.0)]);
         // A retention cutoff in the middle of an hour.
         s.purge_older_than(25 * HOUR + 20 * MINUTE)?;
         assert_same(s.conn(), HOUR, 0, 4 * 24 * HOUR)?;
-        let first = rows(s.conn(), HOUR, 0, 4 * 24 * HOUR, true)?;
+        let first = rows(s.conn(), READINGS, HOUR, 0, 4 * 24 * HOUR, true)?;
         assert_eq!(first[0].bucket, 25 * HOUR);
         Ok(())
     }
@@ -467,7 +528,7 @@ mod tests {
         }
         let s = Store::open(&path)?;
         assert_same(s.conn(), HOUR, 0, 4 * 24 * HOUR)?;
-        let hours = rows(s.conn(), HOUR, 3 * 24 * HOUR, 4 * 24 * HOUR, true)?;
+        let hours = rows(s.conn(), READINGS, HOUR, 3 * 24 * HOUR, 4 * 24 * HOUR, true)?;
         assert_eq!(hours.len(), 2, "both hours the older build wrote");
         Ok(())
     }
@@ -485,7 +546,7 @@ mod tests {
         )?;
         let plan: Vec<String> = s
             .conn()
-            .prepare(&format!("EXPLAIN QUERY PLAN {FROM_HOURS}"))?
+            .prepare(&format!("EXPLAIN QUERY PLAN {}", from_hours(READINGS)))?
             .query_map(params![HOUR, 0, 1, 2, 3, 4, 5], |r| r.get::<_, String>(3))?
             .collect::<rusqlite::Result<_>>()?;
         assert!(

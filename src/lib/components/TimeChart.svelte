@@ -38,7 +38,7 @@
     group: ChartGroup;
     rule?: AlertRule;
     /** One line per I²C channel, with its colour for the current theme and its name; hidden ones stay out of sight. */
-    lines: { channel: number; color: string; name?: string; hidden?: boolean }[];
+    lines: { channel: number; sensorId?: string | null; color: string; name?: string; hidden?: boolean }[];
     /** Horizontal lines at the window's minimum, average and maximum. */
     show?: { min: boolean; avg: boolean; max: boolean };
     height?: number;
@@ -68,7 +68,7 @@
     const none = history.t.map(() => null);
     const data: (number | null)[][] = [];
     for (const line of lines) {
-      const s = seriesOf(history, metric, line.channel);
+      const s = seriesOf(history, metric, line.channel, line.sensorId);
       data.push(s ? convert(s.min) : none, s ? convert(s.max) : none, s ? convert(s.avg) : none);
     }
     return [history.t, ...data] as uPlot.AlignedData;
@@ -500,7 +500,7 @@
   }
 
   /** What the lines are; a new array with the same lines is no change. */
-  const linesKey = $derived(lines.map((l) => `${l.channel}:${l.color}:${l.name ?? ""}:${l.hidden ? 1 : 0}`).join());
+  const linesKey = $derived(lines.map((l) => `${l.channel}:${l.sensorId ?? ""}:${l.color}:${l.name ?? ""}:${l.hidden ? 1 : 0}`).join());
 
   // New data or zoom: update in place, keeping the crosshair where it is.
   // Only new data, a zoom or other lines count, not a parent re-rendering.

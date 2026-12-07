@@ -7,6 +7,7 @@
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
+//                   &further=1 (a Temperature Tag and a Humidity Tag next to the Climate Module on channel 0)
 //                   &lcd=1|signal (an LCD Module on channel 0; signal: its LED signals an active alert)
 //                   &marks=1 (marks set with an LCD Module button in the charts)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
@@ -25,6 +26,7 @@ import type {
   History,
   LcdInfo,
   LedState,
+  Metric,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -43,6 +45,11 @@ const DAY = 86_400_000;
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
 const AIR = params.get("co2") === "1";
+const FURTHER = params.get("further") === "1" ? ["tmp112-48", "sht20-40"] : [];
+const LINES: { channel: number; sensorId: string | null }[] = [
+  ...CHANNELS.map((channel) => ({ channel, sensorId: null })),
+  ...FURTHER.map((sensorId) => ({ channel: 0, sensorId })),
+];
 
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
   co2: number | null;
@@ -78,9 +85,18 @@ function values(ts: number, channel = 0): Mocked {
   };
 }
 
-function reading(ts: number, channel = 0): Reading {
-  const v = values(ts, channel);
-  return { ts, device: "TB4F2A91", channel, ...v, altitude: 44330.77 * (1 - Math.pow(v.pressure / 101325, 0.190263)) };
+function furtherValues(ts: number, sensorId: string): Record<Metric, number | null> {
+  const v = values(ts);
+  const none = { illuminance: null, pressure: null, co2: null, voc: null };
+  return sensorId === "tmp112-48"
+    ? { ...none, temperature: v.temperature + 0.6, humidity: null }
+    : { ...none, temperature: v.temperature - 0.4, humidity: v.humidity + 2.5 };
+}
+
+function reading(ts: number, channel = 0, sensorId: string | null = null): Reading {
+  const v = sensorId ? furtherValues(ts, sensorId) : values(ts, channel);
+  const altitude = v.pressure === null ? null : 44330.77 * (1 - Math.pow(v.pressure / 101325, 0.190263));
+  return { ts, device: "TB4F2A91", channel, ...(sensorId ? { sensor_id: sensorId } : {}), ...v, altitude };
 }
 
 function history(from: number, to: number, maxPoints = 900): History {
@@ -89,13 +105,14 @@ function history(from: number, to: number, maxPoints = 900): History {
   // ?gap=<hours>: data only for the last <hours> hours (the data range claims 30 days, to test panning limits).
   const gap = params.has("gap") ? Number(params.get("gap")) * 3_600_000 : null;
   const first = gap === null ? Date.now() - 14 * DAY : Date.now() - gap;
-  const empty = (): Series[] => CHANNELS.map(() => ({ avg: [], min: [], max: [] }));
+  const empty = (): Series[] => LINES.map(() => ({ avg: [], min: [], max: [] }));
   const h: History = {
     from,
     to,
     bucket_ms: bucket,
     t: [],
-    channels: CHANNELS,
+    channels: LINES.map((l) => l.channel),
+    sensor_ids: LINES.map((l) => l.sensorId),
     temperature: empty(),
     humidity: empty(),
     illuminance: empty(),
@@ -105,8 +122,10 @@ function history(from: number, to: number, maxPoints = 900): History {
   };
   for (let b = Math.floor(Math.max(from, first) / bucket) * bucket; b < Math.min(to, Date.now()); b += bucket) {
     h.t.push((b + bucket / 2) / 1000);
-    CHANNELS.forEach((channel, c) => {
-      const samples = [0, 0.33, 0.66].map((f) => values(b + f * bucket, channel));
+    LINES.forEach(({ channel, sensorId }, c) => {
+      const samples = [0, 0.33, 0.66].map((f) =>
+        sensorId ? furtherValues(b + f * bucket, sensorId) : values(b + f * bucket, channel),
+      );
       for (const m of METRICS) {
         const xs = samples.map((s) => s[m]).filter((x): x is number => x !== null);
         h[m][c].avg.push(xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
@@ -182,6 +201,34 @@ const SOURCES: SensorSource[] = [
           module: "barometer_tag",
           sensor: "MPL3115A2",
           address: 0x60,
+        },
+      ] satisfies SensorSource[])
+    : []),
+  ...(FURTHER.length
+    ? ([
+        {
+          metric: "temperature",
+          channel: 0,
+          module: "temperature_tag",
+          sensor: "TMP112",
+          address: 0x48,
+          sensor_id: "tmp112-48",
+        },
+        {
+          metric: "temperature",
+          channel: 0,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+          sensor_id: "sht20-40",
+        },
+        {
+          metric: "humidity",
+          channel: 0,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+          sensor_id: "sht20-40",
         },
       ] satisfies SensorSource[])
     : []),
@@ -266,7 +313,7 @@ const settings: Settings = {
 };
 
 const now = Date.now();
-const latest = device.status === "ready" ? CHANNELS.map((c) => reading(now, c)) : [];
+const latest = device.status === "ready" ? LINES.map((l) => reading(now, l.channel, l.sensorId)) : [];
 // ?update=...: what the update check found, two hours ago.
 let update: UpdateState = (() => {
   const last_check = now - 7_200_000;
@@ -491,7 +538,7 @@ await import("./main");
 if (latest.length) {
   setInterval(() => {
     const ts = Date.now();
-    for (const c of CHANNELS) void emit("reading", reading(ts, c));
+    for (const l of LINES) void emit("reading", reading(ts, l.channel, l.sensorId));
   }, 10_000);
 }
 

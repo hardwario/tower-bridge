@@ -12,7 +12,7 @@ use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::lcd::{Action, LcdInfo, Trigger};
-use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
+use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -245,7 +245,9 @@ impl Hub {
             error!("cannot store reading: {e}");
         }
 
-        let events = self.engine.evaluate(r.ts, r.channel, &r.values);
+        let events = self
+            .engine
+            .evaluate(r.ts, r.channel, r.sensor_id.as_deref(), &r.values);
         for ev in &events {
             self.on_alert(ev);
         }
@@ -299,17 +301,16 @@ impl Hub {
             _ => None,
         };
         if let Some(sources) = sources {
-            let measured: Vec<(Metric, u8)> =
-                sources.iter().map(|s| (s.metric, s.channel)).collect();
-            self.state
-                .latest
-                .write()
-                .retain(|r| measured.iter().any(|(_, c)| *c == r.channel));
-            if self.engine.retain_sources(&measured) {
+            self.state.latest.write().retain(|r| {
+                sources
+                    .iter()
+                    .any(|s| s.channel == r.channel && s.sensor_id == r.sensor_id)
+            });
+            if self.engine.retain_sources(sources) {
                 self.publish_active_alerts();
             }
             if let Some(publisher) = self.publisher()
-                && let Err(e) = publisher.retain_sources(&measured)
+                && let Err(e) = publisher.retain_sources(sources)
             {
                 warn!("MQTT publish failed: {e}");
             }
@@ -430,17 +431,15 @@ impl Hub {
     fn republish(&mut self) {
         let latest = self.state.latest.read().clone();
         // Sensors that left while the broker was away keep no topics.
-        let measured: Option<Vec<(Metric, u8)>> = match &*self.state.device.read() {
-            DeviceState::Ready { sources, .. } => {
-                Some(sources.iter().map(|s| (s.metric, s.channel)).collect())
-            }
+        let sources: Option<Vec<SensorSource>> = match &*self.state.device.read() {
+            DeviceState::Ready { sources, .. } => Some(sources.clone()),
             DeviceState::NoModule { .. } => Some(Vec::new()),
             _ => None,
         };
         if let Some(publisher) = self.publisher() {
             let mut result = publisher.publish_status(true);
-            if let Some(measured) = &measured {
-                result = result.and(publisher.retain_sources(measured));
+            if let Some(sources) = &sources {
+                result = result.and(publisher.retain_sources(sources));
             }
             for r in &latest {
                 result = result.and(publisher.publish_reading(r));

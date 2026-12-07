@@ -19,12 +19,14 @@ export interface Values {
   voc: number | null;
 }
 
-/** The values measured on one I²C channel in one cycle. */
+/** The values measured in one cycle on one I²C channel, or by one further sensor on it. */
 export interface Reading extends Values {
   ts: number;
   device: string;
   /** I²C switch channel of the sensors. */
   channel: number;
+  /** "sht20-40" for a further sensor's reading. */
+  sensor_id?: string;
   altitude: number | null;
 }
 
@@ -54,7 +56,8 @@ export type ModuleKind =
   | "lux_meter_tag"
   | "barometer_tag"
   | "co2_module"
-  | "voc_lp_tag";
+  | "voc_lp_tag"
+  | "lcd_module";
 
 /** The sensor behind one value: I²C channel, module, part and address. */
 export interface SensorSource {
@@ -63,6 +66,8 @@ export interface SensorSource {
   module: ModuleKind;
   sensor: string;
   address: number;
+  /** "sht20-40" for a further sensor. */
+  sensor_id?: string;
 }
 
 export interface AlertRule {
@@ -187,6 +192,7 @@ export type Bound = "low" | "high";
 export interface ActiveAlert {
   metric: Metric;
   channel: number;
+  sensor_id?: string;
   bound: Bound;
   since: number;
   threshold: number;
@@ -197,6 +203,7 @@ export interface AlertEvent {
   ts: number;
   metric: Metric;
   channel: number;
+  sensor_id?: string;
   bound: Bound;
   kind: "triggered" | "recovered";
   value: number;
@@ -208,6 +215,7 @@ export interface AlertLogEntry {
   ts: number;
   metric: Metric;
   channel: number;
+  sensor_id?: string;
   bound: Bound;
   kind: "triggered" | "recovered";
   value: number;
@@ -220,13 +228,14 @@ export interface Series {
   max: (number | null)[];
 }
 
-/** Each metric has one series per entry of `channels`, aligned with `t` (seconds). */
+/** Each metric has one series per entry of `channels` and `sensor_ids`, aligned with `t` (seconds). */
 export interface History {
   from: number;
   to: number;
   bucket_ms: number;
   t: number[];
   channels: number[];
+  sensor_ids?: (string | null)[];
   temperature: Series[];
   humidity: Series[];
   illuminance: Series[];

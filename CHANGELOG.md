@@ -2,16 +2,33 @@
 
 ## 1.2.0 (unreleased)
 
+- Every sensor found is measured, also next to another one of the same
+  quantity on a channel: a Humidity Tag or a Temperature Tag next to a Climate
+  Module R2, or Lux Meter Tags at `0x44` and `0x45`
+  ([#2](https://github.com/hardwario/tower-bridge/issues/2)). Before, such a
+  tag was found but not measured. Each further sensor has its own line on the
+  Dashboard, columns on the Data page, rows in CSV and XLSX exports (a new last
+  column names it), alerts with the same limits, and its values in the tray
+  menu, notifications, `status`, `watch` and the terminal dashboard.
+- MQTT: a further sensor publishes one level down, numbered from 1:
+  `tower/humidity/0/1`. The channel's topics keep their values.
+- REST, MCP and Prometheus: a further sensor's readings, history series and
+  alerts carry a `sensor_id` (`sht20-40`); the history has `sensor_ids` next
+  to `channels`.
+- Docs and manual: which tags share an I²C address with a Climate Module and
+  belong on the other channel.
 - TOWER LCD Module: the app finds it and sets its RGB LED to one of seven
   colours or off, steady or blinking, from the Dashboard's new LED card, the
   CLI (`lcd`), REST (`/api/v1/lcd`) and MCP (`set_led`). While an alert is
   active the LED blinks red (Settings, LCD Module). It goes off when the
-  program ends. The display and the APDS-9960 sensor are not used.
+  program ends. The display is not used.
 - TOWER LCD Module buttons: a short press or a hold of 1 s on either button
   can switch or pulse the relay, silence the LED's alert signal until the
   alert ends, or set a mark, a thin line in the Dashboard's charts (Settings,
   LCD Module). Each press is logged and published on MQTT as
   `{prefix}/button/{channel}/left` or `right`, `click` or `hold`, not retained.
+- TOWER LCD Module APDS-9960: its light is measured as a further illuminance
+  sensor (approximate lux, compared with an OPT3001 in room light only).
 
 ## 1.1.1 (2026-11-10)
 

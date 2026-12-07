@@ -57,6 +57,25 @@ part of the topic, so topics do not change when a second sensor is plugged in.
 Topics name what is measured, not the hardware: swapping a tag for a Climate
 Module on the same channel keeps them.
 
+A channel can carry more than one sensor of a quantity, for example a
+Humidity Tag next to a Climate Module R2 on channel 0. The channel's topic
+keeps the value of its first sensor, here the Climate Module's; each further
+sensor publishes one level down, numbered from 1 among the further sensors of
+that quantity on the channel:
+
+| Topic | Payload | Sensor |
+|---|---|---|
+| `tower/temperature/0` | `22.81` | Climate Module R2 (SHT30 at 0x45) |
+| `tower/temperature/0/1` | `23.40` | Temperature Tag (TMP112 at 0x48) |
+| `tower/temperature/0/2` | `22.42` | Humidity Tag (SHT20 at 0x40) |
+| `tower/humidity/0/1` | `44.1` | Humidity Tag (SHT20 at 0x40) |
+
+The numbers follow a fixed order of the parts (SHT30, TMP112, SHT20, OPT3001,
+MPL3115A2, then by address), not the order they were found in. They move when
+a sensor earlier in that order is plugged in or removed: unplug the Temperature
+Tag above and the Humidity Tag's temperature moves to `tower/temperature/0/1`.
+A topic no longer published is cleared.
+
 Useful subscriptions: `tower/temperature/+` gets every temperature,
 `tower/+/1` everything on channel 1.
 
@@ -96,6 +115,9 @@ no old presses:
 |---|---|
 | `tower/button/0/left` | `click` (a short press) or `hold` (1 s or longer) |
 | `tower/button/0/right` | `click` or `hold` |
+
+The LCD Module's light is the channel's illuminance or, next to an OPT3001, a
+further sensor (`tower/illuminance/0/1`).
 
 ## Relay control
 

@@ -163,12 +163,40 @@ pub fn time(ts: i64) -> String {
     }
 }
 
+pub fn further_name(sources: &[SensorSource], channel: u8, sensor_id: &str) -> String {
+    match sources
+        .iter()
+        .find(|s| s.channel == channel && s.sensor_id.as_deref() == Some(sensor_id))
+    {
+        Some(s) => format!("{} {sensor_id}", product(s.module)),
+        None => format!("sensor {sensor_id}"),
+    }
+}
+
+pub fn place(sources: &[SensorSource], channel: u8, sensor_id: Option<&str>) -> String {
+    match sensor_id {
+        None => format!("I²C channel {channel}"),
+        Some(id) => format!(
+            "I²C channel {channel}, {}",
+            further_name(sources, channel, id)
+        ),
+    }
+}
+
 /// "Temperature on I²C channel 0 above 24.0 °C: 24.3 °C".
-pub fn alert(ev: &tower_bridge_core::alerts::AlertEvent, unit: TemperatureUnit) -> String {
+pub fn alert(
+    ev: &tower_bridge_core::alerts::AlertEvent,
+    unit: TemperatureUnit,
+    sources: &[SensorSource],
+) -> String {
     use tower_bridge_core::alerts::{AlertKind, Bound};
     let value = value(ev.metric, Some(ev.value), unit);
     let limit = value_of(ev.metric, ev.threshold, unit);
-    let what = format!("{} on I²C channel {}", metric_name(ev.metric), ev.channel);
+    let what = format!(
+        "{} on {}",
+        metric_name(ev.metric),
+        place(sources, ev.channel, ev.sensor_id.as_deref())
+    );
     match (ev.kind, ev.bound) {
         (AlertKind::Triggered, Bound::High) => format!("{what} above {limit}: {value}"),
         (AlertKind::Triggered, Bound::Low) => format!("{what} below {limit}: {value}"),

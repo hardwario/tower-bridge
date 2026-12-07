@@ -70,7 +70,7 @@ Nástěnka ukazuje Relay Module, poslední hodnotu každé veličiny s grafem, k
 
 Červený okraj nahoře na panelu znamená, že hodnota je mimo limity upozornění; v grafu je oblast za limitem podbarvená světle červeně.
 
-Když se stejná veličina měří na obou kanálech, například teplotu měří Climate Module i Humidity Tag, panel ukazuje obě hodnoty, pro každý kanál čáru ve vlastní barvě a pod grafem pro každý z nich řádek s min, průměrem a max. Barevná tečka na začátku řádku vybírá barvu jeho čáry a záhlaví sloupců zapínají a vypínají čáry min, průměru a max. Kliknutím na název řádku, například *Humidity Tag*, jeho čáru v grafu skryjete; řádek zešedne a další kliknutí čáru vrátí. Jedna čára zůstává vždy.
+Když se stejná veličina měří na obou kanálech, například teplotu měří Climate Module i Humidity Tag, panel ukazuje obě hodnoty, pro každý kanál čáru ve vlastní barvě a pod grafem pro každý z nich řádek s min, průměrem a max. Barevná tečka na začátku řádku vybírá barvu jeho čáry a záhlaví sloupců zapínají a vypínají čáry min, průměru a max. Kliknutím na název řádku, například *Humidity Tag*, jeho čáru v grafu skryjete; řádek zešedne a další kliknutí čáru vrátí. Jedna čára zůstává vždy. Stejně je to s více senzory jedné veličiny na jednom kanálu, například s Humidity Tag nebo Temperature Tag vedle Climate Module: každý má vlastní čáru v barvě, kterou nepoužívá žádný kanál. Skrytá čára takového senzoru se vrátí po zavření okna.
 
 ![Panel se dvěma zdroji](images/cs/chart.webp)
 
@@ -94,6 +94,8 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 TOWER LCD Module má RGB LED. Karta **LED** se objeví, když je modul připojený. Kliknutím na barvu LED rozsvítíte, tlačítkem **Vypnuto** ji zhasnete; přepínač **Blikat** ji rozbliká jednou za sekundu. Dokud je aktivní alert, LED místo toho bliká červeně a karta to oznámí; zvolená barva se vrátí, když skončí poslední alert ([Alerty](#alerts)). Vypnout to můžete volbou **Signalizovat alerty LED** v Nastavení. Při ukončení aplikace LED zhasne.
 
 Displej modulu přes Bridge Module používat nelze.
+
+Čidlo světla na modulu měří osvětlení, ale jen přibližně. Vedle Climate Module nebo Lux Meter Tag je dalším senzorem kanálu, samo dává osvětlení kanálu.
 
 ### Tlačítka LCD Module {#lcd-buttons}
 
@@ -126,7 +128,7 @@ Ukazuje moduly nalezené na jednotlivých kanálech I²C (včetně Relay Module)
 
 ## Data {#data}
 
-Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Exporty mají jeden řádek pro každé měření a kanál I²C. Grafy jsou na Nástěnce.
+Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Exporty mají jeden řádek pro každé měření a kanál I²C a jeden pro každé měření dalšího senzoru na kanálu (Humidity Tag vedle Climate Module), který jmenuje poslední sloupec. Grafy jsou na Nástěnce.
 
 ![Data](images/cs/data.webp)
 
@@ -161,7 +163,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 MQTT je ve výchozím stavu vypnuté. Po zapnutí aplikace publikuje každou hodnotu do vašeho vlastního brokeru MQTT, například Mosquitto nebo brokeru v Home Assistant; sama broker neprovozuje. Zadejte **Adresa brokeru** a podle potřeby port, TLS a přihlášení. Změny platí hned a aplikace se k brokeru sama znovu připojí, když vypadne. Stav pod přepínačem říká, zda je připojena.
 
-Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
+Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane. Další senzor veličiny na kanálu, například Humidity Tag vedle Climate Module, publikuje o úroveň níž s číslem od 1: `tower/humidity/0/1`. `tower/humidity/0` zůstává hodnotou Climate Module. Čísla jdou podle pořadí čipů a jejich adres, takže se posunou, když přibude nebo zmizí senzor, který je v tom pořadí dřív.
 
 Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
 
@@ -199,6 +201,7 @@ Běží vždy jen jedno z nich, protože Bridge Module může používat jen jed
 - **Už běží jiný TOWER Bridge:** Bridge Module a data této aplikace drží `tower-bridge-cli run` nebo jeho nástěnka. Ukončete ho a spusťte aplikaci znovu.
 - **Chybí oprávnění (Linux):** nainstalujte [pravidlo udev](#install) a zařízení znovu připojte.
 - **Senzory nenalezeny:** zkontrolujte, že jsou moduly a tagy dobře zasunuté, a stiskněte **Hledat znovu**. Kanály I²C nechte na „Automaticky“, nebo nastavte kanál, ke kterému jsou připojeny.
+- **Dvě zařízení na jedné adrese I²C:** Lux Meter Tag nebo Barometer Tag na stejném kanálu jako Climate Module používá adresu senzoru modulu a oba dávají špatné hodnoty. Připojte tag na druhý kanál. Humidity Tag a Temperature Tag mohou zůstat vedle Climate Module R2.
 - **Stav relé je neznámý:** přepněte relé jednou pomocí Aktivovat TRUE nebo Aktivovat FALSE.
 - **Oznámení nechodí:** povolte oznámení pro TOWER Bridge v nastavení systému a použijte **Odeslat** u položky Zkušební oznámení.
 

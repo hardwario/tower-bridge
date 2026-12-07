@@ -105,8 +105,8 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
     assert!(
         v["status"]["latest"]
             .as_array()
-            .is_some_and(|l| l.len() == 2),
-        "a reading per channel"
+            .is_some_and(|l| l.len() == 3),
+        "a reading per channel and one of the LCD Module's light"
     );
 
     cli(&d)

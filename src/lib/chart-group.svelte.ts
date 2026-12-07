@@ -79,9 +79,14 @@ export class ChartGroup {
 }
 
 /** The series of `metric` measured on `channel`. */
-export function seriesOf(h: History | null, metric: Metric, channel: number): Series | null {
+export function seriesOf(
+  h: History | null,
+  metric: Metric,
+  channel: number,
+  sensorId: string | null = null,
+): Series | null {
   if (!h) return null;
-  const i = h.channels.indexOf(channel);
+  const i = h.channels.findIndex((c, n) => c === channel && (h.sensor_ids?.[n] ?? null) === sensorId);
   return i < 0 ? null : (h[metric][i] ?? null);
 }
 
@@ -186,9 +191,10 @@ export function windowStats(
   metric: Metric,
   channel: number,
   zoom: [number, number] | null,
+  sensorId: string | null = null,
 ): WindowStats | null {
   if (!h) return null;
-  const s = seriesOf(h, metric, channel);
+  const s = seriesOf(h, metric, channel, sensorId);
   if (!s) return null;
   let min = Infinity;
   let max = -Infinity;

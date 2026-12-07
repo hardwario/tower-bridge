@@ -221,23 +221,49 @@ impl SimDevice for SimTca9534a {
 
 #[derive(Default)]
 pub struct SimApds9960 {
+    env: SharedEnv,
     pointer: u8,
+    control: u8,
+}
+
+impl SimApds9960 {
+    pub fn new(env: SharedEnv) -> Self {
+        Self {
+            env,
+            ..Self::default()
+        }
+    }
 }
 
 impl SimDevice for SimApds9960 {
     fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
-        if let Some(&reg) = data.first() {
+        if let Some((&reg, rest)) = data.split_first() {
             self.pointer = reg;
+            if reg == 0x8F
+                && let Some(&control) = rest.first()
+            {
+                self.control = control;
+            }
         }
         Ok(())
     }
 
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
-        buf.fill(if self.pointer == crate::lcd::APDS_ID_REG {
-            crate::lcd::APDS_ID
-        } else {
-            0
-        });
+        use crate::sensors::apds9960::{INTEGRATION_MS, LUX_FACTOR};
+        match self.pointer {
+            crate::lcd::APDS_ID_REG => buf.fill(crate::lcd::APDS_ID),
+            0x8F => buf.fill(self.control),
+            0x93 => buf.fill(0x01),
+            0x94 => {
+                let lux = env_value(&self.env, |v| v.illuminance, 300.0).max(0.0);
+                let gain = f64::from(1u8 << (2 * (self.control & 0x03)));
+                let clear = (lux * gain * INTEGRATION_MS / LUX_FACTOR)
+                    .round()
+                    .min(65535.0);
+                copy_out(buf, &(clear as u16).to_le_bytes());
+            }
+            _ => buf.fill(0),
+        }
         Ok(())
     }
 }
@@ -976,7 +1002,7 @@ impl SimulatedBridge {
         let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env.clone());
         bus.attach(0, crate::relay::ADDR_DEFAULT, Box::new(SimTca9534a::new()));
         bus.attach(0, crate::lcd::EXPANDER, Box::new(SimTca9534a::new()));
-        bus.attach(0, crate::lcd::APDS, Box::new(SimApds9960::default()));
+        bus.attach(0, crate::lcd::APDS, Box::new(SimApds9960::new(env.clone())));
         bus.attach(1, 0x40, Box::new(SimSht20::new(tags.clone())));
         bus.attach(1, 0x44, Box::new(SimOpt3001::new(tags.clone())));
         bus.attach(1, 0x60, Box::new(SimMpl3115a2::new(tags.clone())));

@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub use rusqlite::Connection;
-use rusqlite::{OpenFlags, OptionalExtension, params};
+use rusqlite::{OpenFlags, OptionalExtension, ToSql, params, params_from_iter};
 use serde::Serialize;
 
 pub use export::{CsvOptions, export_to_file, write_csv};
@@ -28,6 +28,30 @@ pub use xlsx::{XlsxLabels, export_xlsx_to_file};
 
 use crate::alerts::{AlertEvent, AlertKind, Bound};
 use crate::model::Reading;
+
+/// A table of readings; its hourly summary is `{name}_hourly`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Table {
+    pub name: &'static str,
+    /// `channel`, or `channel, sensor_id`: the columns of one series.
+    pub key: &'static str,
+    /// `NULL` or `sensor_id`: the sensor id as an SQL expression.
+    pub sensor_id: &'static str,
+}
+
+pub(crate) const READINGS: Table = Table {
+    name: "readings",
+    key: "channel",
+    sensor_id: "NULL",
+};
+
+pub(crate) const SENSOR_READINGS: Table = Table {
+    name: "sensor_readings",
+    key: "channel, sensor_id",
+    sensor_id: "sensor_id",
+};
+
+pub(crate) const TABLES: [Table; 2] = [READINGS, SENSOR_READINGS];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -104,7 +128,7 @@ impl Store {
     fn from_connection(mut conn: Connection) -> Result<Self> {
         schema::migrate(&conn)?;
         let tx = conn.transaction()?;
-        hourly::catch_up(&tx)?;
+        hourly::catch_up(&tx, READINGS)?;
         tx.commit()?;
         Ok(Self {
             conn,
@@ -141,8 +165,8 @@ impl Store {
         }
         let device_id = self.device_id(&reading.device, None)?;
         let tx = self.conn.transaction()?;
-        insert_row(&tx, device_id, reading)?;
-        hourly::refresh(&tx, hourly::hour_of(reading.ts), reading.channel)?;
+        let table = insert_row(&tx, device_id, reading)?;
+        hourly::refresh(&tx, table, hourly::hour_of(reading.ts), reading.channel)?;
         tx.commit()?;
         Ok(())
     }
@@ -162,8 +186,8 @@ impl Store {
             if let Some(&device_id) = devices.get(&r.device)
                 && !r.values.is_empty()
             {
-                insert_row(&tx, device_id, r)?;
-                hours.insert((hourly::hour_of(r.ts), r.channel));
+                let table = insert_row(&tx, device_id, r)?;
+                hours.insert((table, hourly::hour_of(r.ts), r.channel));
             }
         }
         hourly::refresh_all(&tx, &hours)?;
@@ -175,13 +199,14 @@ impl Store {
     pub fn log_alert(&mut self, ev: &AlertEvent) -> Result<()> {
         self.conn
             .prepare_cached(
-                "INSERT INTO alert_log (ts, metric, channel, bound, kind, value, threshold)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO alert_log (ts, metric, channel, sensor_id, bound, kind, value, threshold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?
             .execute(params![
                 ev.ts,
                 ev.metric.as_str(),
                 ev.channel,
+                ev.sensor_id,
                 bound_str(ev.bound),
                 kind_str(ev.kind),
                 ev.value,
@@ -203,24 +228,34 @@ impl Store {
     }
 }
 
-fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<()> {
+fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<Table> {
     let v = &reading.values;
-    conn.prepare_cached(
-        "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-    )?
-    .execute(params![
-        reading.ts,
-        device_id,
-        reading.channel,
-        v.temperature,
-        v.humidity,
-        v.illuminance,
-        v.pressure,
-        v.co2,
-        v.voc
-    ])?;
-    Ok(())
+    let table = if reading.sensor_id.is_some() {
+        SENSOR_READINGS
+    } else {
+        READINGS
+    };
+    let mut values: Vec<&dyn ToSql> = vec![&reading.ts, &device_id, &reading.channel];
+    if let Some(id) = &reading.sensor_id {
+        values.push(id);
+    }
+    values.extend([
+        &v.temperature as &dyn ToSql,
+        &v.humidity,
+        &v.illuminance,
+        &v.pressure,
+        &v.co2,
+        &v.voc,
+    ]);
+    let marks: Vec<String> = (1..=values.len()).map(|i| format!("?{i}")).collect();
+    let Table { name, key, .. } = table;
+    conn.prepare_cached(&format!(
+        "INSERT OR REPLACE INTO {name} (ts, device_id, {key}, temperature, humidity, illuminance, pressure, co2, voc)
+         VALUES ({})",
+        marks.join(", ")
+    ))?
+    .execute(params_from_iter(values))?;
+    Ok(table)
 }
 
 fn bound_str(b: Bound) -> &'static str {
@@ -253,6 +288,8 @@ pub struct AlertLogEntry {
     pub ts: i64,
     pub metric: String,
     pub channel: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor_id: Option<String>,
     pub bound: String,
     pub kind: String,
     pub value: f64,
@@ -261,17 +298,18 @@ pub struct AlertLogEntry {
 
 pub fn alert_log(conn: &Connection, limit: usize) -> Result<Vec<AlertLogEntry>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT ts, metric, channel, bound, kind, value, threshold FROM alert_log ORDER BY ts DESC LIMIT ?1",
+        "SELECT ts, metric, channel, sensor_id, bound, kind, value, threshold FROM alert_log ORDER BY ts DESC LIMIT ?1",
     )?;
     let rows = stmt.query_map(params![limit as i64], |r| {
         Ok(AlertLogEntry {
             ts: r.get(0)?,
             metric: r.get(1)?,
             channel: r.get(2)?,
-            bound: r.get(3)?,
-            kind: r.get(4)?,
-            value: r.get(5)?,
-            threshold: r.get(6)?,
+            sensor_id: r.get(3)?,
+            bound: r.get(4)?,
+            kind: r.get(5)?,
+            value: r.get(6)?,
+            threshold: r.get(7)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -284,13 +322,19 @@ pub fn marks(conn: &Connection, from: i64, to: i64) -> Result<Vec<i64>> {
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// Number of reading rows (one per channel and cycle) in `[from, to)`.
+/// Number of reading rows in `[from, to)`, in both tables.
 pub fn count(conn: &Connection, from: i64, to: i64) -> Result<u64> {
-    let n: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM readings WHERE ts >= ?1 AND ts < ?2",
-        params![from, to],
-        |r| r.get(0),
-    )?;
+    let mut n = 0;
+    for table in TABLES {
+        n += conn.query_row(
+            &format!(
+                "SELECT COUNT(*) FROM {} WHERE ts >= ?1 AND ts < ?2",
+                table.name
+            ),
+            params![from, to],
+            |r| r.get::<_, i64>(0),
+        )?;
+    }
     Ok(n as u64)
 }
 
@@ -326,6 +370,7 @@ mod tests {
             ts,
             device: "SN1".into(),
             channel: 0,
+            sensor_id: None,
             values: Values {
                 temperature: Some(t),
                 humidity: Some(40.0),
@@ -348,6 +393,54 @@ mod tests {
         assert_eq!(count(s.conn(), 5_000, 10_000)?, 5);
         assert_eq!(first_ts(s.conn())?, Some(0));
         assert!(data_range(s.conn())?.is_some_and(|(a, b)| a == 0 && b >= a));
+        Ok(())
+    }
+
+    #[test]
+    fn a_further_sensor_is_stored_and_summarized_in_its_own_table() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        let further = Reading {
+            sensor_id: Some("sht20-40".into()),
+            ..reading(1000, 19.0)
+        };
+        s.insert(&reading(1000, 21.0))?;
+        s.insert(&further)?;
+        s.insert_many(&[Reading {
+            ts: 2000,
+            ..further
+        }])?;
+        let rows = |table: &str| -> rusqlite::Result<i64> {
+            s.conn()
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+        };
+        assert_eq!((rows("readings")?, rows("sensor_readings")?), (1, 2));
+        let summary = |table: &str| -> rusqlite::Result<(i64, f64)> {
+            s.conn().query_row(
+                &format!("SELECT temperature_n, temperature_sum FROM {table}_hourly"),
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        };
+        assert_eq!(summary("readings")?, (1, 21.0));
+        assert_eq!(summary("sensor_readings")?, (2, 38.0));
+        let h = history(
+            s.conn(),
+            &HistoryQuery {
+                from: 0,
+                to: 30 * 24 * hourly::HOUR,
+                max_points: 1000,
+                sample_interval_ms: 1000,
+            },
+        )?;
+        assert_eq!(h.bucket_ms, hourly::HOUR);
+        assert_eq!(h.channels, vec![0, 0]);
+        assert_eq!(h.sensor_ids, vec![None, Some("sht20-40".to_string())]);
+        let avg = |sensor_id| {
+            h.series(crate::model::Metric::Temperature, 0, sensor_id)
+                .map(|s| s.avg.clone())
+        };
+        assert_eq!(avg(None), Some(vec![Some(21.0)]));
+        assert_eq!(avg(Some("sht20-40")), Some(vec![Some(19.0)]));
         Ok(())
     }
 
@@ -391,6 +484,7 @@ mod tests {
             ts: 5,
             metric: crate::model::Metric::Temperature,
             channel: 1,
+            sensor_id: None,
             bound: Bound::High,
             kind: AlertKind::Triggered,
             value: 30.0,

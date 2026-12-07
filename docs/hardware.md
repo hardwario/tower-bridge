@@ -80,10 +80,12 @@ limit this to one channel):
 | SHT20 | `0x40` | soft reset `FE` acknowledged |
 | TMP112 | `0x48`, then `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
+| APDS9960 | `0x39` (LCD Module) | ID register `0x92` reads `0xAB` |
 
 The OPT3001 is probed first and by its ID: an OPT3001 at `0x45` would also
-acknowledge the SHT30 soft reset. One part of each kind is used per channel,
-the one at the default address when both answer.
+acknowledge the SHT30 soft reset. Every part found is measured, two of a kind
+as well: an OPT3001 at `0x44` and `0x45` (not while an SHT30 holds `0x45`), a
+TMP112 at `0x48` and `0x49`.
 
 The SHT humidity sensors are probed with command writes: a read probe would not
 work, since the SHT3x NACKs reads when no measurement is pending.
@@ -92,17 +94,30 @@ The parts on a channel are named after the module that carries them:
 
 | Parts on the channel | Module |
 |---|---|
-| SHT30 with OPT3001 (at `0x44`) or MPL3115A2 | Climate Module R2 |
-| SHT20 with TMP112 (at `0x48`) | Climate Module R1 |
-| otherwise SHT20 or SHT30 | Humidity Tag |
-| otherwise TMP112, and a TMP112 at `0x49` | Temperature Tag |
-| otherwise OPT3001, and an OPT3001 at `0x45` | Lux Meter Tag |
-| otherwise MPL3115A2 | Barometer Tag |
+| SHT30 at `0x45` with OPT3001 at `0x44` or MPL3115A2 | Climate Module R2: its SHT30, OPT3001 and MPL3115A2 at their default addresses |
+| SHT20 at `0x40` with TMP112 at `0x48` | Climate Module R1: its SHT20, TMP112, OPT3001 and MPL3115A2 at their default addresses |
 
-Temperature comes from the SHT30, else the TMP112, else the SHT20 (the Humidity
-Tag measures both); humidity from the SHT30, else the SHT20. Checked on real
-hardware: the Humidity Tag (SHT20), Lux Meter Tag (OPT3001) and Barometer Tag
-(MPL3115A2) on channel 1 next to a Climate Module R1 on channel 0.
+Any other part is a tag: an SHT20 or SHT30 a Humidity Tag, a TMP112 a
+Temperature Tag, an OPT3001 a Lux Meter Tag, an MPL3115A2 a Barometer Tag, an
+APDS9960 the LCD Module's light sensor. So
+an SHT20 or a TMP112 next to a Climate Module R2, or a part at a tag's
+alternative address, is a tag.
+
+The first part of a quantity on a channel, in the order SHT30, TMP112, SHT20,
+OPT3001, MPL3115A2, APDS9960 and then by address, gives the channel's value. Every other
+part measuring it is a further sensor with a series of its own, named by its
+`sensor_id`, the part and address (`sht20-40`, `tmp112-49`). On a Climate
+Module R1 the SHT20 measures only humidity: the TMP112 is its thermometer.
+Checked on real hardware: the Humidity Tag (SHT20), Lux Meter Tag (OPT3001) and
+Barometer Tag (MPL3115A2) on channel 1 next to a Climate Module R1 on channel 0.
+
+Two parts at one address on one channel both answer and give garbled values.
+A Lux Meter Tag (OPT3001 at `0x44`) or a Barometer Tag (MPL3115A2 at `0x60`)
+next to a Climate Module collides with the module's own part, and so does a
+Lux Meter Tag at `0x45` with the SHT30 of an R2: put such a tag on the other
+channel. A Humidity Tag (SHT20 at `0x40`) and a Temperature Tag (TMP112 at
+`0x48` or `0x49`) can share a channel with a Climate Module R2; next to an R1
+they collide with its SHT20 and TMP112, except a Temperature Tag at `0x49`.
 
 A part that fails three measurements in a row is taken as unplugged. Channels
 are probed again every minute, so a tag plugged in later is found, and
@@ -117,7 +132,7 @@ their readings share the cycle's timestamp.
 
 | Time | Action |
 |---|---|
-| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
+| t0 | SHT30 `24 00`, TMP112 `01 E1 A0`, SHT20 `F3` (`F5` on an R1, whose SHT20 measures only humidity); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
 | +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`); after a temperature, trigger `F5` and read humidity about 30 ms later |
 | +550 ms | MPL3115A2: wait for STATUS bit `0x04`, read 5 bytes from `0x01` |
 | +880 ms | OPT3001: wait until mode = shutdown and conversion-ready, read reg 0 |
@@ -358,6 +373,16 @@ modules (about 1 s) can be missed. Without sensors the app looks for them
 every 2 s, which takes about half a second, so presses can be missed then too.
 What a press does is set in Settings, LCD Module (`lcd.actions`). A mark is
 stored with its time only, in the `marks` table.
+
+The APDS-9960 measures the light as a further sensor of the channel's
+illuminance (`apds9960-39`), or as the channel's value when no OPT3001 is
+there; a Lux Meter Tag plugged in later takes the channel's value over, which
+shows as a step in the chart. The app sets an integration of 103 ms (ATIME
+`0xDB`) and the gain 4x, switches to 1x when the clear channel saturates (that
+reading has no value) and back to 4x below an eighth of the range. Lux are the
+clear count × `LUX_FACTOR` / (gain × integration in ms): the datasheet gives
+no conversion, so the factor 85 comes from one comparison with an OPT3001 in
+room light. A hand over the sensor lowers the light it reports.
 
 Checked on a real module (2026-12-07): detection, the colours, blinking, the
 alert signal, unplugging and plugging in again, and switching off at SIGTERM.
