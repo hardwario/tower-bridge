@@ -93,7 +93,13 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 TOWER LCD Module má RGB LED. Karta **LED** sa zobrazí, keď je modul pripojený. Kliknutím na farbu LED rozsvietite, tlačidlom **Vypnuté** ju zhasnete; prepínač **Blikať** ju rozbliká raz za sekundu. Kým je aktívne upozornenie, LED namiesto toho bliká načerveno a karta to oznámi; zvolená farba sa vráti, keď skončí posledné upozornenie ([Upozornenia](#alerts)). Vypnúť to môžete voľbou **Signalizovať upozornenia LED** v Nastaveniach. Pri ukončení aplikácie LED zhasne.
 
-Displej a tlačidlá modulu cez Bridge Module používať nemožno.
+Displej modulu cez Bridge Module používať nemožno.
+
+### Tlačidlá LCD Module {#lcd-buttons}
+
+TOWER LCD Module má dve tlačidlá a každé môže robiť jednu vec pri krátkom stlačení a inú, keď ho podržíte sekundu alebo dlhšie. Vyberiete ich v Nastaveniach, LCD Module, v menu **Ľavé tlačidlo, krátke stlačenie** a troch pod ním: prepnúť relé na TRUE alebo FALSE, dať impulz na **Dĺžka impulzu**, **Stlmiť signalizáciu upozornenia LED** (LED prestane blikať načerveno, kým upozornenie neskončí alebo nezačne nové), alebo **Značka v grafoch**, tenká zvislá čiara v tom okamihu vo všetkých grafoch Nástenky. Akcie relé fungujú, aj keď je ovládanie relé cez MQTT a API vypnuté. Každé stlačenie sa tiež publikuje na MQTT ako `click` alebo `hold` v `tower/button/0/left` alebo `tower/button/0/right`, bez retain.
+
+Tlačidlá sa čítajú desaťkrát za sekundu, takže veľmi krátke ťuknutie (pod 0,1 s) môže uniknúť, rovnako ako stlačenie počas hľadania modulov, asi sekundu raz za minútu, alebo pol sekundy každé 2 s, kým nie je pripojený žiadny senzor.
 
 ### CO₂ a VOC {#air}
 
@@ -145,7 +151,7 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 
 - **Všeobecné:** vzhľad (podľa systému, svetlý, tmavý), jazyk, formát dátumu, formát času, desatinný oddeľovač (bodka alebo čiarka; voľba „Automaticky“ sa riadi jazykom), jednotka teploty, hodnota vedľa ikony v lište ponúk alebo oblasti oznámení a spúšťanie po prihlásení.
 - **Meranie:** tlak na hladine mora pre odhad nadmorskej výšky a kanály I²C, na ktorých sa hľadajú senzory (voľba „Automaticky“ používa oba).
-- **LCD Module:** **Signalizovať upozornenia LED** rozbliká LED načerveno, kým je aktívne upozornenie ([LED](#lcd)).
+- **LCD Module:** **Signalizovať upozornenia LED** rozbliká LED načerveno, kým je aktívne upozornenie ([LED](#lcd)). Menu pod ním vyberajú, čo robia tlačidlá ([Tlačidlá LCD Module](#lcd-buttons)).
 - **Dáta:** ako dlho sa hodnoty uchovávajú a kde je priečinok s dátami.
 - **O aplikácii:** verzia a či vyšla novšia ([Aktualizácie](#updates)).
 

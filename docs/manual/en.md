@@ -93,7 +93,13 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 The TOWER LCD Module has an RGB LED. The **LED** card appears when the module is connected. Click a colour to light the LED, or **Off** to switch it off; **Blink** makes it blink once a second. While an alert is active the LED blinks red instead and the card says so; the colour you chose comes back when the last alert ends ([Alerts](#alerts)). You can turn this off with **Signal alerts with the LED** in Settings. The LED goes off when the app quits.
 
-The module's display and buttons cannot be used through the Bridge Module.
+The module's display cannot be used through the Bridge Module.
+
+### LCD Module buttons {#lcd-buttons}
+
+The TOWER LCD Module has two buttons, and each can do one thing on a short press and another when held for a second or longer. Choose them in Settings, LCD Module, under **Left button, short press** and the three menus below it: switch the relay to TRUE or FALSE, pulse it for the **Pulse duration**, **Silence the LED alert signal** (the LED stops blinking red until the alert ends or a new one starts), or **Mark in the charts**, a thin vertical line at that moment in every chart of the Dashboard. The relay actions work even when relay control is off for MQTT and the API. Every press is also published on MQTT as `click` or `hold` on `tower/button/0/left` or `tower/button/0/right`, not retained.
+
+The buttons are read ten times a second, so a very short tap (under 0.1 s) can be missed, and so can a press during the app's search for modules, about a second once a minute, or half a second every 2 s while no sensor is connected.
 
 ### CO₂ and VOC {#air}
 
@@ -145,7 +151,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 - **General:** appearance (system, light, dark), language, date format, time format, decimal separator (a point or a comma; Automatic follows the language), temperature unit, the value shown next to the menu bar or tray icon, and open at login.
 - **Measurement:** the sea-level pressure for the altitude estimate, and the I²C channels to look for sensors on (Automatic uses both).
-- **LCD Module:** **Signal alerts with the LED** makes the LED blink red while an alert is active ([LED](#lcd)).
+- **LCD Module:** **Signal alerts with the LED** makes the LED blink red while an alert is active ([LED](#lcd)). The menus below it choose what the buttons do ([LCD Module buttons](#lcd-buttons)).
 - **Data:** how long readings are kept and where the data folder is.
 - **About:** the version, and whether a newer one is out ([Updates](#updates)).
 
