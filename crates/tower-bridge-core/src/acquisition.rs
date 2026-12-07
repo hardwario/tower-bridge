@@ -1196,6 +1196,7 @@ mod tests {
             pressure: Some(100_000.0),
             co2: None,
             voc: None,
+            eco2: None,
         }));
         let opener: Opener = Box::new(move || {
             Ok(
