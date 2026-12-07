@@ -93,6 +93,7 @@ crates/tower-bridge-service/ the service the app and the CLI share; no Tauri dep
   observer.rs               what the service reports to its front end (app: webview, tray, notifications)
   control.rs                actions shared by the front ends, REST, MCP and MQTT; settings changes
   state.rs, api.rs          shared state; the API server and its backend; the MCP stdio bridge
+  remote.rs                 client of another instance's API server (used by the CLI)
   settings.rs, paths.rs     settings.json with versioned migrations; the data folder
   lock.rs                   one running instance per data folder (tower-bridge.lock)
 crates/tower-bridge-cli/    tower-bridge-cli: the headless sibling (docs/cli.md)

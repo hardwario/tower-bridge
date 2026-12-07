@@ -9,6 +9,7 @@ mod hub;
 pub mod lock;
 pub mod observer;
 pub mod paths;
+pub mod remote;
 pub mod service;
 pub mod settings;
 pub mod state;
