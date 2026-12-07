@@ -157,6 +157,7 @@ struct BoundState {
     value: f64,
     last_notified: Option<i64>,
     notified_episode: bool,
+    acknowledged: bool,
 }
 
 #[derive(Debug, Default)]
@@ -264,6 +265,7 @@ impl AlertEngine {
                     st.active = true;
                     st.since = ts;
                     st.notified_episode = notify;
+                    st.acknowledged = false;
                     if notify {
                         st.last_notified = Some(ts);
                     }
@@ -319,6 +321,17 @@ impl AlertEngine {
             .collect();
         out.sort_by_key(|a| (a.metric as u8, a.channel, a.bound as u8));
         out
+    }
+
+    /// Silences the active alerts until they end.
+    pub fn acknowledge(&mut self) {
+        for s in self.state.values_mut().filter(|s| s.active) {
+            s.acknowledged = true;
+        }
+    }
+
+    pub fn unacknowledged(&self) -> bool {
+        self.state.values().any(|s| s.active && !s.acknowledged)
     }
 }
 
@@ -495,6 +508,19 @@ mod tests {
         e.evaluate(2_000, 0, &temp(Some(20.0)));
         let ev = e.evaluate(3_000, 0, &temp(Some(30.0)));
         assert_eq!(kinds(&ev), vec![(Bound::High, AlertKind::Triggered, false)]);
+    }
+
+    #[test]
+    fn an_acknowledged_alert_counts_again_when_it_returns() {
+        let mut e = engine();
+        e.evaluate(0, 0, &temp(Some(30.0)));
+        assert!(e.unacknowledged());
+        e.acknowledge();
+        e.evaluate(1, 0, &temp(Some(31.0)));
+        assert!(!e.unacknowledged());
+        e.evaluate(2, 0, &temp(Some(20.0)));
+        e.evaluate(3, 0, &temp(Some(30.0)));
+        assert!(e.unacknowledged());
     }
 
     #[test]

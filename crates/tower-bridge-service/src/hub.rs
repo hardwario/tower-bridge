@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
+use tower_bridge_core::lcd::{Action, LcdInfo, Trigger};
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
@@ -182,6 +182,7 @@ impl Hub {
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
                     Ok(AcqEvent::Lcd(l)) => self.on_lcd(l),
+                    Ok(AcqEvent::Trigger(channel, trigger)) => self.on_trigger(channel, trigger),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -283,7 +284,7 @@ impl Hub {
     }
 
     fn signal_alerts(&self, settings: &Settings) {
-        let on = settings.lcd.led_alert && !self.state.alerts.read().is_empty();
+        let on = settings.lcd.led_alert && self.engine.unacknowledged();
         let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
     }
 
@@ -335,6 +336,61 @@ impl Hub {
     fn on_lcd(&mut self, lcd: Option<LcdInfo>) {
         *self.state.lcd.write() = lcd;
         self.state.observer().lcd(&self.state, lcd.as_ref());
+    }
+
+    fn on_trigger(&mut self, channel: u8, trigger: Trigger) {
+        if self.state.mode != Mode::Full {
+            return;
+        }
+        let settings = self.state.settings();
+        let action = settings
+            .lcd
+            .actions
+            .get(&trigger)
+            .copied()
+            .unwrap_or(Action::None);
+        let (button, press) = trigger.names();
+        let name = serde_json::to_value(action).unwrap_or_default();
+        info!(
+            "LCD Module on I2C channel {channel}: {button} button {press}, action {}",
+            name.as_str().unwrap_or_default()
+        );
+        if let Some(publisher) = self.publisher()
+            && let Err(e) = publisher.publish_trigger(channel, trigger)
+        {
+            warn!("MQTT publish failed: {e}");
+        }
+        let relay = match action {
+            Action::None => None,
+            Action::RelayTrue | Action::RelayFalse => {
+                Some(AcqCommand::SetRelay(action == Action::RelayTrue, None))
+            }
+            Action::RelayPulseTrue | Action::RelayPulseFalse => Some(AcqCommand::PulseRelay {
+                state: Some(action == Action::RelayPulseTrue),
+                duration: Duration::from_millis(settings.relay.pulse_duration_ms),
+                reply: None,
+            }),
+            Action::AcknowledgeAlerts => {
+                self.engine.acknowledge();
+                self.signal_alerts(&settings);
+                None
+            }
+            Action::Mark => {
+                if let Some(store) = self.store.as_mut()
+                    && let Err(e) = store.add_mark(tower_bridge_core::acquisition::unix_ms())
+                {
+                    error!("cannot store mark: {e}");
+                }
+                None
+            }
+        };
+        if let Some(cmd) = relay {
+            if self.state.relay.read().is_none() {
+                warn!("no TOWER Relay Module for the button's action");
+            } else {
+                let _ = self.state.acq_tx.send(cmd);
+            }
+        }
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {

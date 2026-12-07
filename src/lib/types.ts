@@ -121,8 +121,19 @@ export interface RelaySettings {
   pulse_duration_ms: number;
 }
 
+export type LcdTrigger = "left_click" | "left_hold" | "right_click" | "right_hold";
+export type LcdAction =
+  | "none"
+  | "relay_true"
+  | "relay_false"
+  | "relay_pulse_true"
+  | "relay_pulse_false"
+  | "acknowledge_alerts"
+  | "mark";
+
 export interface LcdSettings {
   led_alert: boolean;
+  actions: Record<LcdTrigger, LcdAction>;
 }
 
 export interface ApiSettings {

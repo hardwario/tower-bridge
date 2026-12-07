@@ -55,6 +55,8 @@ export const api = {
   openRelease: () => invoke<void>("open_release"),
   /** Open docs / store / academy in the system browser. */
   openLink: (target: "docs" | "store" | "academy" | "notification_settings") => invoke<void>("open_link", { target }),
+  /** Times of the marks set with an LCD Module button (Unix ms). */
+  marks: (from: number, to: number) => invoke<number[]>("get_marks", { from, to }),
 };
 
 export interface Events {

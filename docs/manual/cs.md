@@ -93,7 +93,13 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 
 TOWER LCD Module má RGB LED. Karta **LED** se objeví, když je modul připojený. Kliknutím na barvu LED rozsvítíte, tlačítkem **Vypnuto** ji zhasnete; přepínač **Blikat** ji rozbliká jednou za sekundu. Dokud je aktivní alert, LED místo toho bliká červeně a karta to oznámí; zvolená barva se vrátí, když skončí poslední alert ([Alerty](#alerts)). Vypnout to můžete volbou **Signalizovat alerty LED** v Nastavení. Při ukončení aplikace LED zhasne.
 
-Displej a tlačítka modulu přes Bridge Module používat nelze.
+Displej modulu přes Bridge Module používat nelze.
+
+### Tlačítka LCD Module {#lcd-buttons}
+
+TOWER LCD Module má dvě tlačítka a každé může dělat jednu věc při krátkém stisku a jinou, když ho podržíte sekundu nebo déle. Vyberete je v Nastavení, LCD Module, v menu **Levé tlačítko, krátký stisk** a třech pod ním: přepnout relé na TRUE nebo FALSE, dát impulz na **Délka impulzu**, **Ztlumit signalizaci alertu LED** (LED přestane blikat červeně, dokud alert neskončí nebo nezačne nový), nebo **Značka v grafech**, tenká svislá čára v tom okamžiku ve všech grafech Nástěnky. Akce relé fungují, i když je ovládání relé přes MQTT a API vypnuté. Každý stisk se také publikuje na MQTT jako `click` nebo `hold` v `tower/button/0/left` nebo `tower/button/0/right`, bez retain.
+
+Tlačítka se čtou desetkrát za sekundu, takže velmi krátké ťuknutí (pod 0,1 s) může uniknout, stejně jako stisk během hledání modulů, asi sekundu jednou za minutu, nebo půl sekundy každé 2 s, dokud není připojený žádný senzor.
 
 ### CO₂ a VOC {#air}
 
@@ -145,7 +151,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 - **Obecné:** vzhled (podle systému, světlý, tmavý), jazyk, formát data, formát času, desetinný oddělovač (tečka nebo čárka; volba „Automaticky“ se řídí jazykem), jednotka teploty, hodnota vedle ikony v řádku nabídek nebo oznamovací oblasti a spouštění po přihlášení.
 - **Měření:** tlak na hladině moře pro odhad nadmořské výšky a kanály I²C, na kterých se hledají senzory (volba „Automaticky“ používá oba).
-- **LCD Module:** **Signalizovat alerty LED** rozbliká LED červeně, dokud je aktivní alert ([LED](#lcd)).
+- **LCD Module:** **Signalizovat alerty LED** rozbliká LED červeně, dokud je aktivní alert ([LED](#lcd)). Menu pod ním vybírají, co dělají tlačítka ([Tlačítka LCD Module](#lcd-buttons)).
 - **Data:** jak dlouho se hodnoty uchovávají a kde je složka s daty.
 - **O aplikaci:** verze a zda vyšla novější ([Aktualizace](#updates)).
 

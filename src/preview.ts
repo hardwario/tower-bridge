@@ -8,6 +8,7 @@
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &lcd=1|signal (an LCD Module on channel 0; signal: its LED signals an active alert)
+//                   &marks=1 (marks set with an LCD Module button in the charts)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 
@@ -242,7 +243,10 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
-  lcd: { led_alert: true },
+  lcd: {
+    led_alert: true,
+    actions: { left_click: "mark", left_hold: "none", right_click: "none", right_hold: "acknowledge_alerts" },
+  },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -388,6 +392,8 @@ mockIPC(
         return { first: Date.now() - (params.has("gap") ? 30 : 14) * 86_400_000, last: Date.now() };
       case "get_history":
         return history(a.from as number, a.to as number, a.max_points as number | undefined);
+      case "get_marks":
+        return params.get("marks") === "1" ? [now - 5 * 3_600_000, now - 9 * 3_600_000, now - 16 * 3_600_000] : [];
       case "get_alert_log":
         return [
           {

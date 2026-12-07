@@ -79,6 +79,7 @@ pub fn run() {
             commands::open_link,
             commands::check_for_updates,
             commands::open_release,
+            commands::get_marks,
         ])
         .setup(move |app| {
             if let Err(e) = setup(app, simulated, autostarted) {

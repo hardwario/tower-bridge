@@ -56,6 +56,8 @@ const LABELS = [
   "settings.updates.check",
   "settings.updates.checkNow",
   "common.download",
+  "settings.lcd.leftClick",
+  "settings.lcd.action.mark",
 ];
 
 describe("user manual", () => {

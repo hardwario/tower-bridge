@@ -37,6 +37,7 @@
   let span = $state<Span>(savedSpan());
   // Replaced whole, never changed in place: no deep reactivity needed.
   let history = $state.raw<History | null>(null);
+  let marks = $state.raw<number[]>([]);
   /** Only the newest load may land (an older, slower one must not overwrite it). */
   let loads = 0;
   let lastFetch = 0;
@@ -54,9 +55,17 @@
     lastFetch = t;
     const mine = ++loads;
     try {
-      const [h, range] = await Promise.all([api.history(t - conf.ms, t + 1, 240), api.dataRange()]);
+      const [h, range, m] = await Promise.all([
+        api.history(t - conf.ms, t + 1, 240),
+        api.dataRange(),
+        api.marks(0, t + 1).catch((e) => {
+          console.error(e);
+          return [];
+        }),
+      ]);
       if (mine !== loads) return;
       history = h;
+      marks = m;
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
     } catch (e) {
@@ -290,6 +299,7 @@
               lines={panelLines(m)}
               {unit}
               history={shown}
+              {marks}
               {group}
               rule={live.settings?.alerts[m]}
               alerts={live.alertsFor(m)}
