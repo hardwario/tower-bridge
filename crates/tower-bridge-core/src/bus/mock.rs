@@ -219,6 +219,29 @@ impl SimDevice for SimTca9534a {
     }
 }
 
+#[derive(Default)]
+pub struct SimApds9960 {
+    pointer: u8,
+}
+
+impl SimDevice for SimApds9960 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        if let Some(&reg) = data.first() {
+            self.pointer = reg;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        buf.fill(if self.pointer == crate::lcd::APDS_ID_REG {
+            crate::lcd::APDS_ID
+        } else {
+            0
+        });
+        Ok(())
+    }
+}
+
 /// The TOWER CO2 Module as the driver sees it: its TCA9534A at 0x38 (supply,
 /// enable, RDY on P7) and the SC16IS740 UART at 0x4D in front of a Senseair
 /// LP8. The LP8 answers a write frame with its acknowledgement and RDY high,
