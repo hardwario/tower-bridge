@@ -247,6 +247,7 @@ pub(crate) mod testing {
                     module: ModuleKind::ClimateModuleR2,
                     sensor: sensor.into(),
                     address,
+                    sensor_id: None,
                 })
                 .collect(),
             }
@@ -256,6 +257,7 @@ pub(crate) mod testing {
                 ts: NOW,
                 device: "SN1".into(),
                 channel: 0,
+                sensor_id: None,
                 values: Values {
                     temperature: Some(23.456),
                     humidity: Some(41.25),
@@ -286,6 +288,7 @@ pub(crate) mod testing {
                     (from / 1000 + 120) as f64,
                 ],
                 channels: vec![0],
+                sensor_ids: vec![None],
                 temperature: vec![series(22.0)],
                 humidity: vec![series(40.0)],
                 illuminance: vec![series(300.0)],
@@ -305,6 +308,7 @@ pub(crate) mod testing {
             vec![ActiveAlert {
                 metric: Metric::Temperature,
                 channel: 0,
+                sensor_id: None,
                 bound: Bound::High,
                 since: NOW - 60_000,
                 threshold: 23.0,
@@ -316,6 +320,7 @@ pub(crate) mod testing {
                 ts: NOW - 60_000,
                 metric: "temperature".into(),
                 channel: 0,
+                sensor_id: None,
                 bound: "high".into(),
                 kind: "triggered".into(),
                 value: 23.4,

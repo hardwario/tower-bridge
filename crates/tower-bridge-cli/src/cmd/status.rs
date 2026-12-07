@@ -65,11 +65,14 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             &format!("I²C channel {channel}"),
             &output::modules_on(sources, channel).join(", "),
         );
-        let reading = snap.latest.iter().find(|r| r.channel == channel);
+        let reading = snap
+            .latest
+            .iter()
+            .find(|r| r.channel == channel && r.sensor_id.is_none());
         for metric in Metric::ALL {
             if !sources
                 .iter()
-                .any(|x| x.channel == channel && x.metric == metric)
+                .any(|x| x.channel == channel && x.metric == metric && x.sensor_id.is_none())
             {
                 continue;
             }
@@ -83,6 +86,43 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
                 && let Some(alt) = reading.and_then(|r| r.altitude)
             {
                 line(out, "  Altitude", &format!("{alt:.0} m"));
+            }
+        }
+        let mut further: Vec<&tower_bridge_core::model::SensorSource> = Vec::new();
+        for x in sources.iter().filter(|x| x.channel == channel) {
+            if x.sensor_id.is_some() && !further.iter().any(|f| f.sensor_id == x.sensor_id) {
+                further.push(x);
+            }
+        }
+        for f in further {
+            let reading = snap
+                .latest
+                .iter()
+                .find(|r| r.channel == channel && r.sensor_id == f.sensor_id);
+            line(
+                out,
+                &format!("  {}", output::product(f.module)),
+                &s.dim(&format!(
+                    "{} 0x{:02X} ({})",
+                    f.sensor,
+                    f.address,
+                    f.sensor_id.as_deref().unwrap_or_default()
+                )),
+            );
+            for x in sources
+                .iter()
+                .filter(|x| x.channel == channel && x.sensor_id == f.sensor_id)
+            {
+                let v = reading.and_then(|r| r.values.get(x.metric));
+                let text = match v {
+                    Some(_) => output::value(x.metric, v, snap.unit),
+                    None => s.dim("waiting for a value"),
+                };
+                line(
+                    out,
+                    &format!("    {}", output::metric_name(x.metric)),
+                    &text,
+                );
             }
         }
     }
@@ -136,9 +176,9 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             out,
             "Alert",
             &s.bad(&format!(
-                "{} on I²C channel {} {bound} {limit}: {value}, since {}",
+                "{} on {} {bound} {limit}: {value}, since {}",
                 output::metric_name(a.metric),
-                a.channel,
+                output::place(sources, a.channel, a.sensor_id.as_deref()),
                 output::time(a.since)
             )),
         );

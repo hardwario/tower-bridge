@@ -81,7 +81,7 @@
       {#if log.length === 0}
         <div class="empty muted">{t().alerts.none}</div>
       {:else}
-        {#each log as e (`${e.ts}-${e.metric}-${e.channel}-${e.bound}-${e.kind}`)}
+        {#each log as e (`${e.ts}-${e.metric}-${e.channel}-${e.sensor_id ?? ""}-${e.bound}-${e.kind}`)}
           <div class="entry">
             <span class="kind" class:recovered={e.kind === "recovered"}>
               <Icon name={e.kind === "recovered" ? "check" : "warning"} size={14} />
@@ -93,8 +93,8 @@
             </span>
             <span class="what"
               >{t().metrics[e.metric]}
-              {#if e.channel !== 0 || metricChannels(live.device, e.metric, null, live.latest).length > 1}
-                <span class="muted">({channelLabel(live.device, e.metric, e.channel)})</span>
+              {#if e.channel !== 0 || e.sensor_id || metricChannels(live.device, e.metric, null, live.latest).length > 1}
+                <span class="muted">({channelLabel(live.device, e.metric, e.channel, null, e.sensor_id ?? null)})</span>
               {/if}
               <span class="nowrap">{fmtWithUnit(e.metric, e.value, unit)}</span></span
             >

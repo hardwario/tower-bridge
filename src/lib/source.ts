@@ -54,10 +54,21 @@ export function sourceText(s: Source): string {
 export const sourcesOf = (device: DeviceState): SensorSource[] =>
   device.status === "ready" ? (device.sources ?? []) : [];
 
+function sourceOf(device: DeviceState, metric: Metric, channel: number, sensorId: string | null) {
+  return sourcesOf(device).find(
+    (x) => x.metric === metric && x.channel === channel && (x.sensor_id ?? null) === sensorId,
+  );
+}
+
 /** The sensor measuring `metric` on `channel`. */
-export function metricSource(device: DeviceState, metric: Metric, channel: number): Source | null {
+export function metricSource(
+  device: DeviceState,
+  metric: Metric,
+  channel: number,
+  sensorId: string | null = null,
+): Source | null {
   if (device.status !== "ready") return null;
-  const s = sourcesOf(device).find((x) => x.metric === metric && x.channel === channel);
+  const s = sourceOf(device, metric, channel, sensorId);
   if (!s) return null;
   return {
     module: productName(s.module),
@@ -155,25 +166,50 @@ export function metricChannels(
   fallback = true,
 ): number[] {
   const set = new Set<number>();
-  for (const s of sourcesOf(device)) if (s.metric === metric) set.add(s.channel);
-  for (const r of latest) if (r[metric] !== null) set.add(r.channel);
+  for (const s of sourcesOf(device)) if (s.metric === metric && !s.sensor_id) set.add(s.channel);
+  for (const r of latest) if (r[metric] !== null && !r.sensor_id) set.add(r.channel);
   for (const h of Array.isArray(histories) ? histories : [histories]) {
     h?.channels.forEach((c, i) => {
-      if (h[metric][i]?.avg.some((v) => v !== null)) set.add(c);
+      if (!h.sensor_ids?.[i] && h[metric][i]?.avg.some((v) => v !== null)) set.add(c);
     });
   }
   const list = [...set].sort((a, b) => a - b);
   return list.length || !fallback ? list : [0];
 }
 
+export function furtherSensors(
+  device: DeviceState,
+  metric: Metric,
+  histories: History | null | (History | null)[],
+  latest: Reading[],
+): { channel: number; sensorId: string }[] {
+  const out: { channel: number; sensorId: string }[] = [];
+  const add = (channel: number, sensorId: string | null | undefined) => {
+    if (sensorId && !out.some((f) => f.channel === channel && f.sensorId === sensorId)) out.push({ channel, sensorId });
+  };
+  for (const s of sourcesOf(device)) if (s.metric === metric) add(s.channel, s.sensor_id);
+  for (const r of latest) if (r[metric] !== null) add(r.channel, r.sensor_id);
+  for (const h of Array.isArray(histories) ? histories : [histories]) {
+    h?.channels.forEach((c, i) => {
+      if (h[metric][i]?.avg.some((v) => v !== null)) add(c, h.sensor_ids?.[i]);
+    });
+  }
+  return out.sort((a, b) => a.channel - b.channel);
+}
+
 /**
  * Names for the lines of one panel, in the same order: the module, with the
- * channel ("Humidity Tag · channel 1") when two lines would otherwise read
- * the same.
+ * channel ("Humidity Tag · channel 1") or the sensor id ("Temperature Tag ·
+ * tmp112-49") when two lines would otherwise read the same.
  */
-export function lineLabels(names: { channel: number; name: string }[]): string[] {
-  const ambiguous = new Set(names.map((n) => n.name)).size < names.length;
-  return names.map((n) => (ambiguous ? `${n.name} · ${fill(t().common.channel, { n: n.channel })}` : n.name));
+export function lineLabels(names: { channel: number; name: string; sensorId?: string | null }[]): string[] {
+  return names.map((n) => {
+    const twins = names.filter((x) => x !== n && x.name === n.name);
+    const parts = [n.name];
+    if (twins.some((x) => x.channel !== n.channel)) parts.push(fill(t().common.channel, { n: n.channel }));
+    if (n.sensorId && twins.some((x) => x.channel === n.channel)) parts.push(n.sensorId);
+    return parts.join(" · ");
+  });
 }
 
 const KNOWN_KEY = "tower-bridge.known-sources";
@@ -181,7 +217,7 @@ const KNOWN_KEY = "tower-bridge.known-sources";
 /** The browser's storage; none in tests and the like. */
 const storage = (): Storage | null => (typeof window === "undefined" ? null : window.localStorage);
 
-/** The module last seen measuring each metric on each channel ("temperature:0"). */
+/** The module last seen measuring each metric on each channel ("temperature:0") or further sensor ("temperature:0:sht20-40"). */
 let known: Record<string, ModuleKind> = (() => {
   try {
     return JSON.parse(storage()?.getItem(KNOWN_KEY) ?? "{}");
@@ -194,7 +230,7 @@ let known: Record<string, ModuleKind> = (() => {
 export function rememberSources(sources: SensorSource[]) {
   let changed = false;
   for (const s of sources) {
-    const key = `${s.metric}:${s.channel}`;
+    const key = s.sensor_id ? `${s.metric}:${s.channel}:${s.sensor_id}` : `${s.metric}:${s.channel}`;
     if (known[key] !== s.module) {
       known = { ...known, [key]: s.module };
       changed = true;
@@ -213,25 +249,35 @@ export function rememberSources(sources: SensorSource[]) {
  * data of a module unplugged since, "Climate Module R1 (disconnected)", or
  * "I²C channel 1 (disconnected)" when it was never seen here.
  */
-export function channelName(device: DeviceState, metric: Metric, channel: number): string {
-  const s = sourcesOf(device).find((x) => x.metric === metric && x.channel === channel);
+export function channelName(
+  device: DeviceState,
+  metric: Metric,
+  channel: number,
+  sensorId: string | null = null,
+): string {
+  const s = sourceOf(device, metric, channel, sensorId);
   if (s) return MODULE_NAMES[s.module] ?? s.module;
-  const gone = known[`${metric}:${channel}`];
-  const name = gone ? (MODULE_NAMES[gone] ?? gone) : fill(t().overview.i2cChannel, { n: channel });
+  const gone = known[sensorId ? `${metric}:${channel}:${sensorId}` : `${metric}:${channel}`];
+  const place = fill(t().overview.i2cChannel, { n: channel });
+  const name = gone ? (MODULE_NAMES[gone] ?? gone) : sensorId ? `${place} · ${sensorId}` : place;
   return fill(t().chart.disconnected, { name });
 }
 
-/** `channelName`, with the channel when another channel's module has the same name. */
+/** `channelName`, told apart from the metric's other lines of the same name (see `lineLabels`). */
 export function channelLabel(
   device: DeviceState,
   metric: Metric,
   channel: number,
   histories: History | null | (History | null)[] = null,
+  sensorId: string | null = null,
 ): string {
-  const channels = metricChannels(device, metric, histories, [], false);
-  if (!channels.includes(channel)) channels.push(channel);
-  const labels = lineLabels(channels.map((c) => ({ channel: c, name: channelName(device, metric, c) })));
-  return labels[channels.indexOf(channel)];
+  const lines: { channel: number; sensorId: string | null }[] = [
+    ...metricChannels(device, metric, histories, [], false).map((c) => ({ channel: c, sensorId: null })),
+    ...furtherSensors(device, metric, histories, []),
+  ];
+  let i = lines.findIndex((l) => l.channel === channel && l.sensorId === sensorId);
+  if (i < 0) i = lines.push({ channel, sensorId }) - 1;
+  return lineLabels(lines.map((l) => ({ ...l, name: channelName(device, metric, l.channel, l.sensorId) })))[i];
 }
 
 export function nfcSource(device: DeviceState, nfc: NfcInfo): Source | null {

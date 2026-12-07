@@ -66,7 +66,7 @@ pub struct ServiceState {
     /// Held across read, change, save and swap of the settings, so changes
     /// from the front end, the API and MQTT never overwrite each other.
     pub(crate) settings_lock: Mutex<()>,
-    /// The latest reading of each I2C channel, in channel order.
+    /// The latest reading of each I2C channel and further sensor, in channel order.
     pub latest: RwLock<Vec<Reading>>,
     pub device: RwLock<DeviceState>,
     /// Detected Relay Module, if any.
@@ -99,7 +99,8 @@ impl ServiceState {
     /// Keep `r` as the latest reading of its channel.
     pub fn set_latest(&self, r: Reading) {
         let mut latest = self.latest.write();
-        match latest.binary_search_by_key(&r.channel, |x| x.channel) {
+        match latest.binary_search_by(|x| (x.channel, &x.sensor_id).cmp(&(r.channel, &r.sensor_id)))
+        {
             Ok(i) => latest[i] = r,
             Err(i) => latest.insert(i, r),
         }

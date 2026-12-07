@@ -125,6 +125,14 @@ CASES.push([
   ],
 ]);
 CASES.push(["lang=cs&co2=1&gps=nofix&theme=dark", [["tab", "data"]]]);
+CASES.push([
+  "lang=de&further=1",
+  [
+    ["click", ".legend button.name:has-text('Humidity Tag')"],
+    ["hover", "article.metric .u-over"],
+    ["tab", "data"],
+  ],
+]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
