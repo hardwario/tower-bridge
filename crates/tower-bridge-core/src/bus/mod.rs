@@ -72,6 +72,10 @@ pub trait I2cBus: Send {
     fn set_led(&mut self, _on: bool) -> Result<(), BusError> {
         Ok(())
     }
+    /// Level of header pin P7, or `None` when the backend cannot read it.
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        Ok(None)
+    }
     /// Identity of the opened device.
     fn info(&self) -> &DeviceInfo;
 }

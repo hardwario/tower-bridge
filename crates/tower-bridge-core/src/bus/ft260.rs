@@ -57,6 +57,9 @@ pub const I2C_SPEED_KHZ: u16 = 100;
 /// The bridge LED sits on GPIOH (bit 7 of the extended GPIO bytes), active high.
 const GPIO_LED_MASK: u8 = 0x80;
 
+/// Header pin P7 reaches DIO2 (GPIOE, bit 4 of the extended GPIO bytes) through R7.
+const GPIO_HEADER_P7_MASK: u8 = 0x10;
+
 /// Delays and timeouts. The defaults are enmon's proven values; enmon has no
 /// status timeout, which is added here.
 #[derive(Clone, Copy, Debug)]
@@ -241,12 +244,12 @@ impl<T: HidTransport> Ft260<T> {
     /// Run enmon's initialisation sequence: read chip version and system
     /// status, 48 MHz clock, enable I2C, UART off, I2C reset, set the I2C clock.
     pub fn initialize(&mut self) -> Result<(), BusError> {
-        let version = self.feature_get(RID_CHIP_VERSION)?;
+        let version = self.feature_get(RID_CHIP_VERSION, 2)?;
         self.info.chip = Some(format!(
             "{:02x}{:02x} rev {:02x}{:02x}",
             version[1], version[2], version[3], version[4]
         ));
-        self.feature_get(RID_SYSTEM)?;
+        self.feature_get(RID_SYSTEM, 2)?;
         self.feature_set(&[RID_SYSTEM, SYS_SET_CLOCK, SYS_CLOCK_48MHZ])?;
         self.feature_set(&[RID_SYSTEM, SYS_SET_I2C_MODE, 0x01])?;
         self.feature_set(&[RID_SYSTEM, SYS_SET_UART_MODE, SYS_UART_OFF])?;
@@ -258,7 +261,7 @@ impl<T: HidTransport> Ft260<T> {
 
     /// Cheap liveness check (reads the chip version report).
     pub fn ping(&mut self) -> Result<(), BusError> {
-        self.feature_get(RID_CHIP_VERSION).map(|_| ())
+        self.feature_get(RID_CHIP_VERSION, 2).map(|_| ())
     }
 
     fn feature_set(&mut self, payload: &[u8]) -> Result<(), BusError> {
@@ -268,12 +271,12 @@ impl<T: HidTransport> Ft260<T> {
         self.dev.send_feature(&r)
     }
 
-    fn feature_get(&mut self, id: u8) -> Result<[u8; REPORT_LEN], BusError> {
+    fn feature_get(&mut self, id: u8, min_len: usize) -> Result<[u8; REPORT_LEN], BusError> {
         let mut r = [0u8; REPORT_LEN];
         r[0] = id;
         let n = self.dev.get_feature(&mut r)?;
         trace!(target: "ft260", "feature-get {id:02x} -> {}", hex_trimmed(&r[..n.min(REPORT_LEN)]));
-        if n < 2 || r[0] != id {
+        if n < min_len || r[0] != id {
             return Err(BusError::Protocol(format!(
                 "bad feature report 0x{id:02x} (len {n}, id 0x{:02x})",
                 r[0]
@@ -287,7 +290,7 @@ impl<T: HidTransport> Ft260<T> {
     }
 
     fn i2c_status(&mut self) -> Result<u8, BusError> {
-        Ok(self.feature_get(RID_I2C_STATUS)?[1])
+        Ok(self.feature_get(RID_I2C_STATUS, 2)?[1])
     }
 
     fn wait(&mut self, bus_held: bool) -> Result<(), BusError> {
@@ -416,6 +419,11 @@ impl<T: HidTransport> I2cBus for Ft260<T> {
         ])
     }
 
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        let r = self.feature_get(RID_GPIO, 5)?;
+        Ok(Some(r[3] & GPIO_HEADER_P7_MASK != 0))
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -436,6 +444,7 @@ mod tests {
         /// Status returned once `statuses` is exhausted (idle by default).
         stuck_status: Option<u8>,
         inputs: VecDeque<Vec<u8>>,
+        gpio: Vec<u8>,
     }
 
     impl HidTransport for FakeHid {
@@ -475,6 +484,10 @@ mod tests {
                 RID_CHIP_VERSION => {
                     buf[1..5].copy_from_slice(&[0x02, 0x60, 0x01, 0x00]);
                     Ok(13)
+                }
+                RID_GPIO => {
+                    buf[..self.gpio.len()].copy_from_slice(&self.gpio);
+                    Ok(self.gpio.len())
                 }
                 _ => Ok(25),
             }
@@ -601,5 +614,16 @@ mod tests {
         let mut ft = Ft260::new(hid, info()).with_timing(zero_timing());
         assert_eq!(ft.write(0x45, &[0x30, 0xA2]), Err(BusError::Timeout));
         assert_eq!(ft.dev.writes.len(), 2);
+    }
+
+    #[test]
+    fn header_p7_reads_gpioe() {
+        let mut ft = Ft260::new(FakeHid::default(), info()).with_timing(zero_timing());
+        ft.dev.gpio = vec![RID_GPIO, 0x00, 0x00, 0x10, 0x80];
+        assert_eq!(ft.header_p7(), Ok(Some(true)));
+        ft.dev.gpio = vec![RID_GPIO, 0xFF, 0xFF, 0xEF, 0x80];
+        assert_eq!(ft.header_p7(), Ok(Some(false)));
+        ft.dev.gpio = vec![RID_GPIO, 0x00, 0x00, 0x10];
+        assert!(matches!(ft.header_p7(), Err(BusError::Protocol(_))));
     }
 }
