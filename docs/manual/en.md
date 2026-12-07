@@ -112,7 +112,7 @@ Shows the modules found on each I²C channel (the Relay Module included). **Iden
 
 ## Data {#data}
 
-Shows the stored readings for the same time spans as the Dashboard, 1 hour up to 365 days, or for a custom range, as a table with the newest first. Each row averages a stretch of time that grows with the range; the line under the table says how long. **Export CSV** and **Export XLSX** save every individual reading of the selected range; XLSX files use your date and time format. Exports have one row per measurement and I²C channel. The charts are on the Dashboard.
+Shows the stored readings for the same time spans as the Dashboard, 1 hour up to 365 days, or for a custom range, as a table with the newest first. Each row averages a stretch of time that grows with the range; the line under the table says how long. **Export CSV** and **Export XLSX** save every individual reading of the selected range; XLSX files use your date and time format. XLSX files give each time twice, in local time and in UTC (the column **Time (UTC)**), so the hour repeated at the end of daylight saving time can be told apart; in CSV the `timestamp` carries the UTC offset. Exports have one row per measurement and I²C channel. The charts are on the Dashboard.
 
 ![Data](images/en/data.webp)
 

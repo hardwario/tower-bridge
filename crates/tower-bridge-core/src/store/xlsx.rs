@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use chrono::{Datelike, Local, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Local, TimeZone, Timelike, Utc};
 use rusqlite::{Connection, params};
 use rust_xlsxwriter::{ExcelDateTime, Format, FormatBorder, Workbook, Worksheet, XlsxError};
 
@@ -19,6 +19,7 @@ pub struct XlsxLabels {
     pub datetime_format: String,
     pub sheet: String,
     pub time: String,
+    pub time_utc: String,
     pub device: String,
     pub channel: String,
     pub temperature: String,
@@ -73,6 +74,7 @@ fn start_sheet<'a>(
         .map_err(xlsx_err)?;
     let headers = [
         &labels.time,
+        &labels.time_utc,
         &labels.device,
         &labels.channel,
         &labels.temperature,
@@ -88,9 +90,11 @@ fn start_sheet<'a>(
             .write_string_with_format(0, col as u16, text.as_str(), &f.header)
             .map_err(xlsx_err)?;
     }
-    for (col, width) in [20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0]
-        .iter()
-        .enumerate()
+    for (col, width) in [
+        20.0, 20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0,
+    ]
+    .iter()
+    .enumerate()
     {
         sheet
             .set_column_width(col as u16, *width)
@@ -98,6 +102,13 @@ fn start_sheet<'a>(
     }
     sheet.set_freeze_panes(1, 0).map_err(xlsx_err)?;
     Ok(sheet)
+}
+
+fn excel_time<Tz: TimeZone>(t: &DateTime<Tz>) -> Result<ExcelDateTime> {
+    let seconds = f64::from(t.second()) + f64::from(t.timestamp_subsec_millis()) / 1000.0;
+    ExcelDateTime::from_ymd(t.year() as u16, t.month() as u8, t.day() as u8)
+        .and_then(|d| d.and_hms(t.hour() as u16, t.minute() as u8, seconds))
+        .map_err(xlsx_err)
 }
 
 /// Export readings in `[from, to)` to `path`, one row per cycle and I2C
@@ -170,28 +181,24 @@ pub fn export_xlsx_to_file(
         ];
 
         if let Some(local) = Local.timestamp_millis_opt(ts).single() {
-            let seconds =
-                f64::from(local.second()) + f64::from(local.timestamp_subsec_millis()) / 1000.0;
-            let dt = ExcelDateTime::from_ymd(
-                local.year() as u16,
-                local.month() as u8,
-                local.day() as u8,
-            )
-            .and_then(|d| d.and_hms(local.hour() as u16, local.minute() as u8, seconds))
-            .map_err(xlsx_err)?;
             sheet
-                .write_datetime_with_format(row, 0, &dt, &formats.time)
+                .write_datetime_with_format(row, 0, &excel_time(&local)?, &formats.time)
                 .map_err(xlsx_err)?;
         }
-        sheet.write_string(row, 1, serial).map_err(xlsx_err)?;
+        if let Some(utc) = Utc.timestamp_millis_opt(ts).single() {
+            sheet
+                .write_datetime_with_format(row, 1, &excel_time(&utc)?, &formats.time)
+                .map_err(xlsx_err)?;
+        }
+        sheet.write_string(row, 2, serial).map_err(xlsx_err)?;
         let channel: i64 = r.get(6)?;
         sheet
-            .write_number(row, 2, channel as f64)
+            .write_number(row, 3, channel as f64)
             .map_err(xlsx_err)?;
         for (i, v) in values.iter().enumerate() {
             if let Some(v) = v {
                 sheet
-                    .write_number_with_format(row, 3 + i as u16, *v, &formats.numbers[i])
+                    .write_number_with_format(row, 4 + i as u16, *v, &formats.numbers[i])
                     .map_err(xlsx_err)?;
             }
         }
@@ -204,7 +211,7 @@ pub fn export_xlsx_to_file(
     last_row_per_sheet.push(row);
     for (i, last) in last_row_per_sheet.iter().enumerate() {
         if let Ok(s) = workbook.worksheet_from_index(i) {
-            let _ = s.autofilter(0, 0, (*last).max(1), 9);
+            let _ = s.autofilter(0, 0, (*last).max(1), 10);
         }
     }
 
@@ -235,6 +242,7 @@ mod tests {
             datetime_format: "d. m. yyyy hh:mm:ss".into(),
             sheet: "Měření".into(),
             time: "Čas".into(),
+            time_utc: "Čas (UTC)".into(),
             device: "Zařízení".into(),
             channel: "Kanál I²C".into(),
             temperature: "Teplota (°C)".into(),
@@ -267,6 +275,18 @@ mod tests {
         let bytes = std::fs::read(&path)?;
         assert_eq!(&bytes[..2], b"PK", "xlsx is a zip archive");
         assert!(!dir.path().join("out.xlsx.part").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn the_utc_column_tells_the_repeated_hour_apart() -> Result<()> {
+        // 02:30 in Prague twice on 2026-10-25, once in summer and once in winter time.
+        let at = |hour| {
+            Utc.with_ymd_and_hms(2026, 10, 25, hour, 30, 0)
+                .single()
+                .ok_or_else(|| StoreError::Export("no such time".into()))
+        };
+        assert!(excel_time(&at(0)?)?.to_excel() < excel_time(&at(1)?)?.to_excel());
         Ok(())
     }
 

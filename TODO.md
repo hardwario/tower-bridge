@@ -55,7 +55,6 @@ Committed (3636cdc). A second review the same day found about 40 issues, fixed a
 - The release dry run (`workflow_dispatch`, Actions, Release, Run workflow) has not been tried yet; `release.yml` is on `main` since 2026-10-19.
 - The Tauri capability grants `core:default`; the dashboard needs only `core:event:allow-listen` and `allow-unlisten` (and app commands). Narrow it once it can be checked on a running dashboard.
 - Retained MQTT topics of a sensor that left while the app was closed stay on the broker (the published set lives in memory). Clear them by learning the retained topics at connect, or by storing the set.
-- XLSX exports write local wall-clock times only; the repeated hour at the end of daylight saving time cannot be told apart. A UTC or Unix-ms column would fix it (a change of the export's columns: ask first).
 - The Linux AppImage bundles LGPL libraries (WebKitGTK, GTK, GLib); the notices name them and point to the Ubuntu sources. Have someone check that this is enough for LGPL.
 
 Published on 2026-10-19 as the public repository https://github.com/hardwario/tower-bridge; `main` is the only branch.

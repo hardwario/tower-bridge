@@ -15,6 +15,9 @@
   the manual's Remote bridge section).
 - Not yet with a remote bridge: the history, the charts and the Data page's
   export still show this computer's own data.
+- XLSX exports have a **Time (UTC)** column right after the time, so the
+  hour repeated at the end of daylight saving time can be told apart. The
+  columns after it move one to the right; CSV exports are unchanged.
 
 ## 1.1.1 (2026-11-10)
 
