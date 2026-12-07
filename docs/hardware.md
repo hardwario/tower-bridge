@@ -347,6 +347,9 @@ and a replugged module. The LED goes off when the program ends (also on
 SIGTERM). A program killed hard leaves the expander as it was, so the LED
 stays lit until the next start finds the module and switches it off.
 
+Checked on a real module (2026-12-07): detection, the colours, blinking, the
+alert signal, unplugging and plugging in again, and switching off at SIGTERM.
+
 ## Diagnostics CLI
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app
