@@ -43,7 +43,7 @@ byte.
 ## REST API
 
 Values are SI units: temperature °C, relative humidity %, illuminance lx,
-pressure **Pa**, altitude m; CO₂ in ppm and TVOC in ppb. Timestamps and
+pressure **Pa**, altitude m; CO₂ and eCO₂ in ppm, TVOC in ppb. Timestamps and
 durations are milliseconds (`_ms`).
 JSON keys are lowercase with underscores (`bucket_ms`, `pulse_until`, …). Time parameters
 accept Unix milliseconds or RFC 3339. The OpenAPI description is at
@@ -61,7 +61,7 @@ alerts carry their `channel`.
 | GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
-| GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
+| GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`, `eco2`) |
 | PATCH / PUT | `/api/v1/alerts/{metric}` | Update fields of a rule: `enabled`, `min`, `max`, `hysteresis`, `cooldown_ms`, `notify_recovery`, in SI units (pressure in Pa), e.g. `{"enabled": true, "max": 26}` *(changes)* |
 | POST | `/api/v1/device/identify` | Blink the bridge LED *(changes)* |
 | POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)* |
@@ -96,8 +96,9 @@ The latest readings:
 The history has a series per channel: `channels` lists them (e.g. `[0, 1]`),
 and each metric holds one `{"avg": [...], "min": [...], "max": [...]}` per
 entry of `channels`, aligned with `t` (seconds). A channel without a value in
-a bucket has `null` there. Readings carry `co2` and `voc` too; they are `null`
-without a TOWER CO2 Module, VOC-LP Tag or VOC Tag on that channel.
+a bucket has `null` there. Readings carry `co2`, `voc` and `eco2` too; they are `null`
+without a TOWER CO2 Module, VOC-LP Tag or VOC Tag on that channel (`eco2` comes
+from a VOC Tag only).
 
 ```sh
 curl http://127.0.0.1:8180/api/v1/readings/latest
@@ -115,8 +116,8 @@ and cannot be read back. `/metrics` exports a known state as
 
 Every reading in `/metrics` carries a `channel` label, for example
 `tower_bridge_temperature_celsius{device="ft260",channel="1"} 12.44`;
-alert gauges are labelled with the metric, channel and bound. CO₂ and VOC are
-`tower_bridge_co2_ppm` and `tower_bridge_voc_ppb`.
+alert gauges are labelled with the metric, channel and bound. CO₂, VOC and eCO₂ are
+`tower_bridge_co2_ppm`, `tower_bridge_voc_ppb` and `tower_bridge_eco2_ppm`.
 
 Prometheus scrape config:
 

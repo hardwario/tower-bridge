@@ -49,6 +49,7 @@ connected to, `0` or `1`:
 | `tower/altitude/0` | `312.4` | m |
 | `tower/co2/0` | `612` | ppm (TOWER CO2 Module) |
 | `tower/voc/0` | `74` | ppb TVOC (VOC-LP Tag or VOC Tag) |
+| `tower/eco2/0` | `450` | ppm eCO₂, estimated from the VOCs (VOC Tag) |
 
 With sensors on both channels, for example a Climate Module on channel 0 and
 the Humidity, Lux Meter and Barometer Tags on channel 1, the tags' values come

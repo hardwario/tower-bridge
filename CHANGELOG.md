@@ -4,8 +4,14 @@
 
 - TOWER VOC Tag (Sensirion SGP30): TVOC in ppb every second, humidity
   compensated, with its learned baseline kept between runs, everywhere the
-  VOC-LP Tag's TVOC goes. Its module is `voc_tag` in the API, which a CLI of an
-  older version does not know: use the CLI of the same version as the app.
+  VOC-LP Tag's TVOC goes. Its module `voc_tag` and its metric `eco2` in the
+  API are unknown to a CLI of an older version: use the CLI of the same version
+  as the app.
+- eCO₂ from the TOWER VOC Tag (ppm, estimated from the VOCs) as a metric of its
+  own: Dashboard panel and chart, alerts, history, CSV and XLSX export (column
+  `eco2_ppm` after `voc_ppb`), MQTT `tower/eco2/<channel>`, REST, Prometheus
+  `tower_bridge_eco2_ppm` and MCP. Versions 1.0.0 to 1.1.1 started later on
+  the same data folder record no history.
 
 ## 1.1.1 (2026-11-10)
 
