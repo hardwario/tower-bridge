@@ -599,7 +599,7 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
         Vec::new()
     };
     type Gauge = (&'static str, &'static str, fn(&Reading) -> Option<f64>);
-    let gauges: [Gauge; 8] = [
+    let gauges: [Gauge; 9] = [
         ("temperature_celsius", "Temperature", |r| {
             r.values.temperature
         }),
@@ -616,6 +616,9 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
         ("co2_ppm", "CO2 concentration", |r| r.values.co2),
         ("voc_ppb", "Total volatile organic compounds", |r| {
             r.values.voc
+        }),
+        ("eco2_ppm", "Equivalent CO2 estimated from the VOCs", |r| {
+            r.values.eco2
         }),
         (
             "last_reading_timestamp_seconds",

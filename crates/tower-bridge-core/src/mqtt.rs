@@ -13,6 +13,7 @@
 //! tower/altitude/0       m
 //! tower/co2/0            ppm (TOWER CO2 Module)
 //! tower/voc/0            ppb TVOC (TOWER VOC-LP Tag, TOWER VOC Tag)
+//! tower/eco2/0           ppm eCO2, estimated from the VOCs (TOWER VOC Tag)
 //! tower/relay/0          true | false | null (unknown); Relay Module, when present
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
@@ -565,6 +566,7 @@ pub fn topics(prefix: &str, r: &Reading) -> Vec<(String, String)> {
         ("altitude", r.altitude.map(|a| format!("{a:.1}"))),
         ("co2", v.co2.map(|c| format!("{c:.0}"))),
         ("voc", v.voc.map(|c| format!("{c:.0}"))),
+        ("eco2", v.eco2.map(|c| format!("{c:.0}"))),
     ]
     .into_iter()
     .filter_map(|(name, payload)| payload.map(|p| (format!("{prefix}/{name}/{}", r.channel), p)))
