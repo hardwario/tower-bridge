@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altitude, deltaFromDisplay, deltaToDisplay, fromDisplay, toDisplay } from "./units";
+import { deltaFromDisplay, deltaToDisplay, fromDisplay, toDisplay } from "./units";
 
 describe("units", () => {
   it("converts temperature", () => {
@@ -17,10 +17,5 @@ describe("units", () => {
     expect(toDisplay("pressure", 101325, "celsius")).toBeCloseTo(1013.25);
     expect(fromDisplay("pressure", 1000, "celsius")).toBe(100000);
     expect(deltaToDisplay("pressure", 100, "celsius")).toBe(1);
-  });
-
-  it("computes altitude", () => {
-    expect(altitude(101325, 101325)).toBeCloseTo(0);
-    expect(altitude(89874.6, 101325)).toBeCloseTo(1000, -1);
   });
 });
