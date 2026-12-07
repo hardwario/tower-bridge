@@ -5,6 +5,9 @@
 - Local API: `/api/v1/events` streams new readings, module changes and active
   alerts as Server-Sent Events, so a dashboard needs no polling (see
   [docs/api.md](docs/api.md#live-events)).
+- Local API: the event stream also carries the Relay Module, the NFC Tag, the
+  GPS Module and each alert as it triggers or recovers, and
+  `POST /api/v1/device/rescan` answers with what it found.
 
 ## 1.1.1 (2026-11-10)
 

@@ -269,6 +269,7 @@ impl Hub {
             error!("cannot log alert: {e}");
         }
         self.state.observer().alert(&self.state, ev);
+        self.state.emit(ApiEvent::Alert(ev.clone()));
     }
 
     /// Store and announce the active alerts when they changed.
@@ -321,17 +322,20 @@ impl Hub {
         *self.state.relay.write() = relay;
         self.publish_relay();
         self.state.observer().relay(&self.state, relay.as_ref());
+        self.state.emit(ApiEvent::Relay(relay));
     }
 
     fn on_nfc(&mut self, nfc: Option<NfcInfo>) {
         *self.state.nfc.write() = nfc.clone();
         self.state.observer().nfc(&self.state, nfc.as_ref());
+        self.state.emit(ApiEvent::Nfc(nfc));
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {
         *self.state.gps.write() = gps.clone();
         self.publish_gps();
         self.state.observer().gps(&self.state, gps.as_ref());
+        self.state.emit(ApiEvent::Gps(gps));
     }
 
     fn publish_gps(&mut self) {
