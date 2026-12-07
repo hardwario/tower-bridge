@@ -284,7 +284,7 @@ impl Hub {
     }
 
     fn signal_alerts(&self, settings: &Settings) {
-        let on = settings.lcd.led_alert && !self.state.alerts.read().is_empty();
+        let on = settings.lcd.led_alert && self.engine.unacknowledged();
         let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
     }
 
