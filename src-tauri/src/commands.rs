@@ -90,7 +90,7 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         nfc: state.nfc.read().clone(),
         gps: state.gps.read().clone(),
         latest: state.latest.read().clone(),
-        settings: (*state.settings()).clone(),
+        settings: (*state.shown_settings()).clone(),
         open_at_login: crate::autostart::is_enabled(&app),
         mqtt: state.mqtt.read().clone(),
         api: state.api.read().clone(),
@@ -124,7 +124,11 @@ pub struct DataRange {
 
 #[tauri::command]
 pub async fn get_data_range(app: AppHandle) -> CmdResult<Option<DataRange>> {
-    let db = app.state::<AppState>().paths.db_file();
+    let state = app.state::<AppState>();
+    if state.remote().is_some() {
+        return Ok(None);
+    }
+    let db = state.paths.db_file();
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
         store::data_range(&conn)
@@ -142,6 +146,9 @@ pub async fn get_history(
     max_points: Option<usize>,
 ) -> CmdResult<History> {
     let state = app.state::<AppState>();
+    if state.remote().is_some() {
+        return Ok(History::default());
+    }
     let db = state.paths.db_file();
     let interval_ms = i64::try_from(state.settings().sample_interval_ms).unwrap_or(i64::MAX);
     let query = HistoryQuery {
@@ -174,9 +181,10 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
 pub async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings> {
     // Off the main thread: re-binding the API server waits for its requests.
     let saved = tauri::async_runtime::spawn_blocking(move || {
-        app.state::<AppState>().apply_settings(settings)
+        app.state::<AppState>().apply_shown_settings(settings)
     })
-    .await??;
+    .await?
+    .map_err(acq_error)?;
     Ok((*saved).clone())
 }
 

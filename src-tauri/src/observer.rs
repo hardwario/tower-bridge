@@ -40,7 +40,7 @@ impl Observer for AppObserver {
         let Some(tray) = self.tray.get() else {
             return;
         };
-        let settings = state.settings();
+        let settings = state.shown_settings();
         let device = state.device.read().clone();
         let latest = state.latest.read().clone();
         let alerts = state.alerts.read().clone();
@@ -116,7 +116,12 @@ impl Observer for AppObserver {
 
     fn bridge_lost(&self, state: &ServiceState) {
         let tr = Lang::effective(state.settings().language).tr();
-        notify::send(&self.app, tr.lost_title, tr.lost_body);
+        let body = if state.remote().is_some() {
+            tr.remote_lost
+        } else {
+            tr.lost_body
+        };
+        notify::send(&self.app, tr.lost_title, body);
     }
 
     fn bridge_back(&self, state: &ServiceState) {
@@ -124,7 +129,7 @@ impl Observer for AppObserver {
         notify::send(&self.app, tr.reconnected_title, tr.reconnected_body);
     }
 
-    fn settings_changed(&self, _: &ServiceState, old: &Settings, new: &Settings) {
+    fn settings_changed(&self, state: &ServiceState, old: &Settings, new: &Settings) {
         if old.theme != new.theme {
             crate::window::apply_theme(&self.app, new.theme);
         }
@@ -133,6 +138,6 @@ impl Observer for AppObserver {
         {
             updates.set_enabled(&self.app, new.check_for_updates);
         }
-        let _ = self.app.emit("settings-changed", new);
+        let _ = self.app.emit("settings-changed", &*state.shown_settings());
     }
 }
