@@ -33,6 +33,7 @@ export const en = {
     pressure: "Pressure",
     co2: "CO₂",
     voc: "VOC",
+    eco2: "eCO₂",
   },
   manual: { contents: "Contents", close: "Close", notices: "Third-party notices", back: "Back to the manual" },
   nav: {

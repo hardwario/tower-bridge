@@ -82,6 +82,7 @@ pub struct History {
     pub pressure: Vec<Series>,
     pub co2: Vec<Series>,
     pub voc: Vec<Series>,
+    pub eco2: Vec<Series>,
 }
 
 impl History {
@@ -96,6 +97,7 @@ impl History {
             Metric::Pressure => self.pressure.get(i),
             Metric::Co2 => self.co2.get(i),
             Metric::Voc => self.voc.get(i),
+            Metric::Eco2 => self.eco2.get(i),
         }
     }
 }
@@ -129,7 +131,8 @@ const FROM_READINGS: &str = "SELECT (ts / ?1) * ?1 AS b, channel,
         AVG(illuminance), MIN(illuminance), MAX(illuminance),
         AVG(pressure), MIN(pressure), MAX(pressure),
         AVG(co2), MIN(co2), MAX(co2),
-        AVG(voc), MIN(voc), MAX(voc)
+        AVG(voc), MIN(voc), MAX(voc),
+        AVG(eco2), MIN(eco2), MAX(eco2)
     FROM readings WHERE ts >= ?2 AND ts < ?3
     GROUP BY b, channel ORDER BY b, channel";
 
@@ -145,9 +148,10 @@ const FROM_HOURS: &str = "SELECT (hour / ?1) * ?1 AS b, channel,
         SUM(illuminance_sum) / SUM(illuminance_n), MIN(illuminance_min), MAX(illuminance_max),
         SUM(pressure_sum) / SUM(pressure_n), MIN(pressure_min), MAX(pressure_max),
         SUM(co2_sum) / SUM(co2_n), MIN(co2_min), MAX(co2_max),
-        SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max)
+        SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max),
+        SUM(eco2_sum) / SUM(eco2_n), MIN(eco2_min), MAX(eco2_max)
     FROM (
-        SELECT hour, channel, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max
+        SELECT hour, channel, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max, eco2_sum, eco2_n, eco2_min, eco2_max
             FROM readings_hourly WHERE hour >= ?4 AND hour < ?5
         UNION ALL
         SELECT (ts / 3600000) * 3600000, channel,
@@ -156,7 +160,8 @@ const FROM_HOURS: &str = "SELECT (hour / ?1) * ?1 AS b, channel,
                 illuminance, illuminance IS NOT NULL, illuminance, illuminance,
                 pressure, pressure IS NOT NULL, pressure, pressure,
                 co2, co2 IS NOT NULL, co2, co2,
-                voc, voc IS NOT NULL, voc, voc
+                voc, voc IS NOT NULL, voc, voc,
+                eco2, eco2 IS NOT NULL, eco2, eco2
             FROM readings WHERE (ts >= ?2 AND ts < ?6) OR (ts >= ?7 AND ts < ?3)
     )
     GROUP BY b, channel ORDER BY b, channel";
@@ -269,6 +274,7 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
         pressure: empty(),
         co2: empty(),
         voc: empty(),
+        eco2: empty(),
     };
     let mut i = 0;
     for r in &rows {
@@ -285,6 +291,7 @@ pub fn query(conn: &Connection, q: &HistoryQuery) -> Result<History> {
             &mut h.pressure,
             &mut h.co2,
             &mut h.voc,
+            &mut h.eco2,
         ]
         .into_iter()
         .enumerate()

@@ -28,6 +28,7 @@ pub struct XlsxLabels {
     pub altitude: String,
     pub co2: String,
     pub voc: String,
+    pub eco2: String,
 }
 
 fn xlsx_err(e: XlsxError) -> StoreError {
@@ -56,7 +57,7 @@ fn sheet_name(base: &str, index: usize) -> String {
 struct Formats {
     header: Format,
     time: Format,
-    numbers: [Format; 7],
+    numbers: [Format; 8],
 }
 
 fn start_sheet<'a>(
@@ -82,15 +83,18 @@ fn start_sheet<'a>(
         &labels.altitude,
         &labels.co2,
         &labels.voc,
+        &labels.eco2,
     ];
     for (col, text) in headers.iter().enumerate() {
         sheet
             .write_string_with_format(0, col as u16, text.as_str(), &f.header)
             .map_err(xlsx_err)?;
     }
-    for (col, width) in [20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0]
-        .iter()
-        .enumerate()
+    for (col, width) in [
+        20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0, 12.0,
+    ]
+    .iter()
+    .enumerate()
     {
         sheet
             .set_column_width(col as u16, *width)
@@ -125,12 +129,13 @@ pub fn export_xlsx_to_file(
             Format::new().set_num_format("0.0"),
             Format::new().set_num_format("0"),
             Format::new().set_num_format("0"),
+            Format::new().set_num_format("0"),
         ],
     };
 
     let mut workbook = Workbook::new();
     let mut stmt = conn.prepare(
-        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
+        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, r.eco2
          FROM readings r JOIN devices d ON d.id = r.device_id
          WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
     )?;
@@ -167,6 +172,7 @@ pub fn export_xlsx_to_file(
             p.map(|p| altitude(p, opts.sea_level_pa)),
             r.get::<_, Option<f64>>(7)?,
             r.get::<_, Option<f64>>(8)?,
+            r.get::<_, Option<f64>>(9)?,
         ];
 
         if let Some(local) = Local.timestamp_millis_opt(ts).single() {
@@ -244,6 +250,7 @@ mod tests {
             altitude: "Nadmořská výška (m)".into(),
             co2: "CO₂ (ppm)".into(),
             voc: "VOC (ppb)".into(),
+            eco2: "eCO₂ (ppm)".into(),
         }
     }
 

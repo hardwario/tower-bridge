@@ -45,6 +45,7 @@ pub struct AlertRules {
     pub pressure: AlertRule,
     pub co2: AlertRule,
     pub voc: AlertRule,
+    pub eco2: AlertRule,
 }
 
 impl Default for AlertRules {
@@ -81,6 +82,11 @@ impl Default for AlertRules {
                 hysteresis: 25.0,
                 ..AlertRule::default()
             },
+            eco2: AlertRule {
+                max: Some(1200.0),
+                hysteresis: 50.0,
+                ..AlertRule::default()
+            },
         }
     }
 }
@@ -94,6 +100,7 @@ impl AlertRules {
             Metric::Pressure => &self.pressure,
             Metric::Co2 => &self.co2,
             Metric::Voc => &self.voc,
+            Metric::Eco2 => &self.eco2,
         }
     }
 
@@ -105,6 +112,7 @@ impl AlertRules {
             Metric::Pressure => &mut self.pressure,
             Metric::Co2 => &mut self.co2,
             Metric::Voc => &mut self.voc,
+            Metric::Eco2 => &mut self.eco2,
         }
     }
 }

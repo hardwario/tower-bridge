@@ -70,6 +70,12 @@ const MIGRATIONS: &[&str] = &[
                SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
         FROM readings GROUP BY 1, 2;",
+    // 5: eCO2 (ppm) from the VOC Tag. New rows only, so nothing to summarize.
+    "ALTER TABLE readings ADD COLUMN eco2 REAL;
+    ALTER TABLE readings_hourly ADD COLUMN eco2_sum REAL;
+    ALTER TABLE readings_hourly ADD COLUMN eco2_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE readings_hourly ADD COLUMN eco2_min REAL;
+    ALTER TABLE readings_hourly ADD COLUMN eco2_max REAL;",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {

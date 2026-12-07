@@ -23,6 +23,7 @@ const history: History = {
   pressure: [empty(4), empty(4)],
   co2: [empty(4), empty(4)],
   voc: [empty(4), empty(4)],
+  eco2: [empty(4), empty(4)],
 };
 
 describe("chart data", () => {

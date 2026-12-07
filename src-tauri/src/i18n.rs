@@ -94,14 +94,15 @@ fn metric_index(m: Metric) -> usize {
         Metric::Pressure => 3,
         Metric::Co2 => 4,
         Metric::Voc => 5,
+        Metric::Eco2 => 6,
     }
 }
 
 #[derive(Debug)]
 pub struct Tr {
-    metrics: [&'static str; 6],
-    high: [&'static str; 6],
-    low: [&'static str; 6],
+    metrics: [&'static str; 7],
+    high: [&'static str; 7],
+    low: [&'static str; 7],
     pub back_to_normal: &'static str,
     pub above_limit: &'static str,
     pub below_limit: &'static str,
@@ -177,6 +178,7 @@ static EN: Tr = Tr {
         "Pressure",
         "CO₂",
         "VOC",
+        "eCO₂",
     ],
     high: [
         "High temperature",
@@ -185,6 +187,7 @@ static EN: Tr = Tr {
         "High pressure",
         "High CO₂",
         "High VOC",
+        "High eCO₂",
     ],
     low: [
         "Low temperature",
@@ -193,6 +196,7 @@ static EN: Tr = Tr {
         "Low pressure",
         "Low CO₂",
         "Low VOC",
+        "Low eCO₂",
     ],
     back_to_normal: "{metric} is back to normal",
     above_limit: "{value} is above the {limit} limit.",
@@ -241,7 +245,15 @@ The tray icon keeps working. Download WebView2 now?",
 };
 
 static CS: Tr = Tr {
-    metrics: ["Teplota", "Vlhkost", "Osvětlení", "Tlak", "CO₂", "VOC"],
+    metrics: [
+        "Teplota",
+        "Vlhkost",
+        "Osvětlení",
+        "Tlak",
+        "CO₂",
+        "VOC",
+        "eCO₂",
+    ],
     high: [
         "Vysoká teplota",
         "Vysoká vlhkost",
@@ -249,6 +261,7 @@ static CS: Tr = Tr {
         "Vysoký tlak",
         "Vysoká koncentrace CO₂",
         "Vysoká koncentrace VOC",
+        "Vysoká koncentrace eCO₂",
     ],
     low: [
         "Nízká teplota",
@@ -257,6 +270,7 @@ static CS: Tr = Tr {
         "Nízký tlak",
         "Nízká koncentrace CO₂",
         "Nízká koncentrace VOC",
+        "Nízká koncentrace eCO₂",
     ],
     back_to_normal: "{metric} je opět v normě",
     above_limit: "{value} je nad limitem {limit}.",
@@ -305,7 +319,15 @@ Ikona v oznamovací oblasti funguje dál. Stáhnout WebView2 nyní?",
 };
 
 static SK: Tr = Tr {
-    metrics: ["Teplota", "Vlhkosť", "Osvetlenie", "Tlak", "CO₂", "VOC"],
+    metrics: [
+        "Teplota",
+        "Vlhkosť",
+        "Osvetlenie",
+        "Tlak",
+        "CO₂",
+        "VOC",
+        "eCO₂",
+    ],
     high: [
         "Vysoká teplota",
         "Vysoká vlhkosť",
@@ -313,6 +335,7 @@ static SK: Tr = Tr {
         "Vysoký tlak",
         "Vysoká koncentrácia CO₂",
         "Vysoká koncentrácia VOC",
+        "Vysoká koncentrácia eCO₂",
     ],
     low: [
         "Nízka teplota",
@@ -321,6 +344,7 @@ static SK: Tr = Tr {
         "Nízky tlak",
         "Nízka koncentrácia CO₂",
         "Nízka koncentrácia VOC",
+        "Nízka koncentrácia eCO₂",
     ],
     back_to_normal: "{metric} je opäť v norme",
     above_limit: "{value} je nad limitom {limit}.",
@@ -376,6 +400,7 @@ static DE: Tr = Tr {
         "Luftdruck",
         "CO₂",
         "VOC",
+        "eCO₂",
     ],
     high: [
         "Hohe Temperatur",
@@ -384,6 +409,7 @@ static DE: Tr = Tr {
         "Hoher Luftdruck",
         "Hoher CO₂-Wert",
         "Hoher VOC-Wert",
+        "Hoher eCO₂-Wert",
     ],
     low: [
         "Niedrige Temperatur",
@@ -392,6 +418,7 @@ static DE: Tr = Tr {
         "Niedriger Luftdruck",
         "Niedriger CO₂-Wert",
         "Niedriger VOC-Wert",
+        "Niedriger eCO₂-Wert",
     ],
     back_to_normal: "{metric} wieder normal",
     above_limit: "{value} liegt über dem Grenzwert von {limit}.",
@@ -447,6 +474,7 @@ static PL: Tr = Tr {
         "Ciśnienie",
         "CO₂",
         "VOC",
+        "eCO₂",
     ],
     high: [
         "Wysoka temperatura",
@@ -455,6 +483,7 @@ static PL: Tr = Tr {
         "Wysokie ciśnienie",
         "Wysokie stężenie CO₂",
         "Wysokie stężenie VOC",
+        "Wysokie stężenie eCO₂",
     ],
     low: [
         "Niska temperatura",
@@ -463,6 +492,7 @@ static PL: Tr = Tr {
         "Niskie ciśnienie",
         "Niskie stężenie CO₂",
         "Niskie stężenie VOC",
+        "Niskie stężenie eCO₂",
     ],
     back_to_normal: "{metric}: ponownie w normie",
     above_limit: "{value} przekracza limit {limit}.",

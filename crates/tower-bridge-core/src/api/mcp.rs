@@ -32,8 +32,9 @@ pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
 const INSTRUCTIONS: &str = "Readings from HARDWARIO TOWER sensors (a Climate Module, sensor tags, a CO2 \
 Module, a VOC-LP Tag or VOC Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
-humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm) and total volatile organic compounds \
-(TVOC, ppb). Sensors can sit on I2C channel 0 and 1, for example one indoors and one outdoors, so readings \
+humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm), total volatile organic compounds \
+(TVOC, ppb) and eCO2 estimated from them (ppm). Sensors can sit on I2C channel 0 and 1, for example \
+one indoors and one outdoors, so readings \
 come per channel with the module that measured them. Use get_current_readings for the present state, \
 get_history for trends and statistics over a time range, get_alerts for configured limits and recent \
 alerts, and get_device_status for the modules found, the Relay Module and the GPS position.";
@@ -123,7 +124,8 @@ fn metric_enum() -> Value {
         "illuminance",
         "pressure",
         "co2",
-        "voc"
+        "voc",
+        "eco2"
     ])
 }
 
@@ -135,7 +137,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "get_current_readings",
             "title": "Current readings",
             "description": "Latest temperature (°C), relative humidity (%), illuminance (lx), barometric \
-        pressure (hPa), estimated altitude (m), CO2 (ppm) and TVOC (ppb) of each I2C channel, as far as \
+        pressure (hPa), estimated altitude (m), CO2 (ppm), TVOC (ppb) and eCO2 (ppm) of each I2C \
+        channel, as far as \
         measured there, with the measuring module, the measurement time and any active alerts.",
             "inputSchema": empty_schema(),
             "annotations": read_only,
@@ -185,8 +188,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "set_alert_threshold",
             "title": "Set alert limits",
             "description": "Change the alert limits for one metric. Units: temperature °C, humidity %, \
-illuminance lx, pressure hPa, CO2 ppm, VOC ppb. Omitted fields keep their current value; null removes a \
-limit.",
+illuminance lx, pressure hPa, CO2 ppm, VOC ppb, eCO2 ppm. Omitted fields keep their current value; null \
+removes a limit.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -304,6 +307,7 @@ fn friendly_key(m: Metric) -> &'static str {
         Metric::Pressure => "pressure_hpa",
         Metric::Co2 => "co2_ppm",
         Metric::Voc => "voc_ppb",
+        Metric::Eco2 => "eco2_ppm",
     }
 }
 
@@ -315,6 +319,7 @@ fn friendly_unit(m: Metric) -> &'static str {
         Metric::Pressure => "hPa",
         Metric::Co2 => "ppm",
         Metric::Voc => "ppb",
+        Metric::Eco2 => "ppm",
     }
 }
 
@@ -324,7 +329,7 @@ fn friendly(m: Metric, v: f64) -> f64 {
         Metric::Temperature => round(v, 2),
         Metric::Humidity | Metric::Illuminance => round(v, 1),
         Metric::Pressure => round(v / 100.0, 2),
-        Metric::Co2 | Metric::Voc => round(v, 0),
+        Metric::Co2 | Metric::Voc | Metric::Eco2 => round(v, 0),
     }
 }
 
@@ -855,7 +860,7 @@ impl McpServer {
             .and_then(Value::as_str)
             .and_then(metric_from_str)
             .ok_or(
-                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc",
+                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc, eco2",
             )?;
         let mut rule = self.backend.alert_rules().get(metric).clone();
         let number = |key: &str| -> Result<Option<Option<f64>>, String> {
