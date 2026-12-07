@@ -165,6 +165,13 @@ export const pl: Messages = {
     limits: "Odczyt zacisków A i B (cyfrowo, analogowo, 1-Wire) wymaga Core Module: Bridge Module ich nie łączy.",
     failed: "Przełączenie nie powiodło się: {error}",
     gone: "Sensor Module nie odpowiada.",
+    inputC: "Wejście C",
+    high: "Wysoki",
+    low: "Niski",
+    inputCOff:
+      "Włącz odczyt tylko wtedy, gdy coś steruje wejściem C (pin P7 złącza), na przykład czujnik z rezystorem podciągającym. Niepodłączone wejście jest pływające i zmienia się losowo.",
+    inputCUnsupported:
+      "Linux otworzył mostek przez sterownik hid_ft260, który nie potrafi odczytać wejścia C. Uruchom w terminalu sudo modprobe -r hid_ft260, a potem odłącz mostek i podłącz go ponownie (do ponownego uruchomienia komputera).",
   },
   data: {
     title: "Dane",

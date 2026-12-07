@@ -163,6 +163,13 @@ export const de: Messages = {
       "Das Lesen der Klemmen A und B (digital, analog, 1-Wire) braucht ein Core Module: Das Bridge Module verbindet sie nicht.",
     failed: "Schalten fehlgeschlagen: {error}",
     gone: "Das Sensor Module antwortet nicht.",
+    inputC: "Eingang C",
+    high: "Hoch",
+    low: "Niedrig",
+    inputCOff:
+      "Schalten Sie das Lesen nur ein, wenn etwas den Eingang C (Pin P7 der Stiftleiste) treibt, etwa ein Sensor mit Pull-up. Unbeschaltet ist der Eingang offen und wechselt zufällig.",
+    inputCUnsupported:
+      "Linux hat die Bridge über den Treiber hid_ft260 geöffnet, der Eingang C nicht lesen kann. Führen Sie im Terminal sudo modprobe -r hid_ft260 aus, ziehen Sie dann die Bridge ab und stecken Sie sie wieder an (gilt bis zum nächsten Neustart).",
   },
   data: {
     title: "Daten",

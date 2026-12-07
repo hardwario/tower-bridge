@@ -151,6 +151,7 @@ export interface Settings {
   mqtt: MqttSettings;
   api: ApiSettings;
   relay: RelaySettings;
+  io: { read_input_c: boolean };
   charts: Record<Metric, ChartStyle>;
 }
 
@@ -248,7 +249,12 @@ export interface SensorModuleInfo {
   vdd: boolean;
   a: Pull;
   b: Pull;
+  /** Level of input C (true high). */
+  c: boolean | null;
+  c_status: InputStatus;
 }
+
+export type InputStatus = "disabled" | "unsupported" | "ok";
 
 /** What the GPS Module knows. */
 export interface GpsInfo {

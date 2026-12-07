@@ -6,6 +6,7 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)  &io=1 (a Sensor Module on channel 0)
+//                   &ioc=off|high|unsupported (input C of the Sensor Module; off by default)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
@@ -240,6 +241,7 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
+  io: { read_input_c: params.get("ioc") === "high" || params.get("ioc") === "unsupported" },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -289,8 +291,19 @@ let relay: RelayInfo | null =
     ? null
     : { channel: 0, address: 0x3b, state: relayParam === "unknown" ? null : relayParam === "true", pulse_until: null };
 
+const iocParam = params.get("ioc") ?? "off";
 let io: SensorModuleInfo | null =
-  params.get("io") === "1" ? { channel: 0, address: 0x3e, vdd: false, a: "off", b: "off" } : null;
+  params.get("io") === "1"
+    ? {
+        channel: 0,
+        address: 0x3e,
+        vdd: false,
+        a: "off",
+        b: "off",
+        c: iocParam === "high" ? true : null,
+        c_status: iocParam === "high" ? "ok" : iocParam === "unsupported" ? "unsupported" : "disabled",
+      }
+    : null;
 
 // ?nfc=url|empty|unformatted shows an NFC Tag on channel 0.
 const nfcParam = params.get("nfc");
@@ -411,8 +424,12 @@ mockIPC(
             threshold: 30,
           },
         ];
-      case "save_settings":
+      case "save_settings": {
+        const on = (a.settings as Settings).io.read_input_c;
+        if (io && on !== (io.c_status !== "disabled"))
+          void emit("io-state", (io = { ...io, c: on ? true : null, c_status: on ? "ok" : "disabled" }));
         return a.settings;
+      }
       case "set_open_at_login":
         return a.enabled;
       case "open_link":

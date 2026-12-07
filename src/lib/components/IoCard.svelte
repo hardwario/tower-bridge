@@ -59,7 +59,20 @@
     <SegmentedControl options={pulls} value={io.a} label="A" disabled={busy} onchange={(a) => set({ a })} />
     <span class="row-label">B</span>
     <SegmentedControl options={pulls} value={io.b} label="B" disabled={busy} onchange={(b) => set({ b })} />
+    <span class="row-label">{m.inputC}</span>
+    <span class="input-c">
+      <Toggle
+        checked={live.settings?.io.read_input_c ?? false}
+        label={m.inputC}
+        onchange={(on) => live.save((s) => (s.io.read_input_c = on))}
+      />
+      {#if io.c !== null}<span class="level">{io.c ? m.high : m.low}</span>{/if}
+    </span>
   </div>
+
+  {#if io.c_status !== "ok"}
+    <p class="detail">{io.c_status === "disabled" ? m.inputCOff : m.inputCUnsupported}</p>
+  {/if}
 
   <p class="detail" class:error={!!error}>
     {#if error}
@@ -99,6 +112,14 @@
   .row-label {
     font-size: 13px;
     color: var(--text-2);
+  }
+  .input-c {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .level {
+    font-size: 13px;
   }
   .detail {
     display: flex;
