@@ -87,6 +87,14 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 ![Impuls do stanu TRUE](diagrams/relay-pulse.svg)
 
+### LED {#lcd}
+
+![Karta LED](images/pl/lcd.webp)
+
+TOWER LCD Module ma diodę RGB LED. Karta **LED** pojawia się, gdy moduł jest podłączony. Kliknij kolor, aby zapalić diodę, lub **Wyłączony**, aby ją zgasić; **Migać** sprawia, że miga raz na sekundę. Dopóki alarm jest aktywny, dioda zamiast tego miga na czerwono, a karta to pokazuje; wybrany kolor wraca, gdy skończy się ostatni alarm ([Alarmy](#alerts)). Możesz to wyłączyć opcją **Sygnalizuj alarmy diodą LED** w Ustawieniach. Po zamknięciu aplikacji dioda gaśnie.
+
+Wyświetlacza i przycisków modułu nie można używać przez Bridge Module.
+
 ### CO₂ i VOC {#air}
 
 Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module lub VOC-LP Tag.
@@ -137,6 +145,7 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 - **Ogólne:** wygląd (systemowy, jasny, ciemny), język, format daty, format czasu, separator dziesiętny (kropka lub przecinek; opcja „Automatycznie” zależy od języka), jednostka temperatury, wartość obok ikony na pasku menu lub w zasobniku oraz uruchamianie przy logowaniu.
 - **Pomiar:** ciśnienie na poziomie morza do szacowania wysokości oraz kanały I²C, na których szukane są czujniki (opcja „Automatycznie” używa obu).
+- **LCD Module:** **Sygnalizuj alarmy diodą LED** sprawia, że dioda miga na czerwono, dopóki alarm jest aktywny ([LED](#lcd)).
 - **Dane:** jak długo przechowywane są odczyty i gdzie jest folder danych.
 - **O aplikacji:** wersja i informacja, czy ukazała się nowsza ([Aktualizacje](#updates)).
 
