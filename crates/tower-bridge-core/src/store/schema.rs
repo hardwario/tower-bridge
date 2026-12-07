@@ -70,6 +70,8 @@ const MIGRATIONS: &[&str] = &[
                SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
         FROM readings GROUP BY 1, 2;",
+    // 5: marks in the charts (Unix ms), set with the LCD Module buttons.
+    "CREATE TABLE marks (ts INTEGER PRIMARY KEY);",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
