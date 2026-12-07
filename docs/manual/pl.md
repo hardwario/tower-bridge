@@ -112,7 +112,7 @@ Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module). **Identyfi
 
 ## Dane {#data}
 
-Pokazuje zapisane odczyty z tych samych okresów co Pulpit, od 1 godziny do 365 dni, lub z własnego zakresu jako tabelę, najnowsze na górze. Każdy wiersz to średnia z odcinka, który rośnie wraz z zakresem; jego długość podaje wiersz pod tabelą. **Eksportuj CSV** i **Eksportuj XLSX** zapisują każdy pojedynczy odczyt z wybranego zakresu; pliki XLSX używają Twojego formatu daty i czasu. Eksporty mają jeden wiersz na każdy pomiar i kanał I²C. Wykresy są na Pulpicie.
+Pokazuje zapisane odczyty z tych samych okresów co Pulpit, od 1 godziny do 365 dni, lub z własnego zakresu jako tabelę, najnowsze na górze. Każdy wiersz to średnia z odcinka, który rośnie wraz z zakresem; jego długość podaje wiersz pod tabelą. **Eksportuj CSV** i **Eksportuj XLSX** zapisują każdy pojedynczy odczyt z wybranego zakresu; pliki XLSX używają Twojego formatu daty i czasu. Pliki XLSX podają każdy czas dwukrotnie, lokalny i w UTC (kolumna **Czas (UTC)**), dzięki czemu godzinę powtarzającą się przy końcu czasu letniego można rozróżnić; w CSV kolumna `timestamp` zawiera przesunięcie względem UTC. Eksporty mają jeden wiersz na każdy pomiar i kanał I²C. Wykresy są na Pulpicie.
 
 ![Dane](images/pl/data.webp)
 
