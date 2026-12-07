@@ -409,6 +409,19 @@ impl Publisher {
         self.link.publish(topic, payload)
     }
 
+    fn clear(&mut self, stale: impl Fn(&str) -> bool) -> Result<(), MqttError> {
+        let topics: Vec<String> = self
+            .published
+            .iter()
+            .filter(|t| stale(t.as_str()))
+            .cloned()
+            .collect();
+        for topic in topics {
+            self.publish(topic, String::new())?;
+        }
+        Ok(())
+    }
+
     /// `<prefix>/status`: `online` while the app publishes, `offline` when
     /// it stops (and the last will, if the app vanishes).
     pub fn publish_status(&mut self, online: bool) -> Result<(), MqttError> {
@@ -418,45 +431,32 @@ impl Publisher {
 
     /// Clear every retained value this publisher left on the broker.
     pub fn clear_all(&mut self) -> Result<(), MqttError> {
-        let all: Vec<String> = self.published.iter().cloned().collect();
-        for topic in all {
-            self.publish(topic, String::new())?;
-        }
-        Ok(())
+        self.clear(|_| true)
     }
 
     /// Clear the retained values of metrics no longer measured on their
     /// channel (a sensor or a whole module gone).
     pub fn retain_sources(&mut self, measured: &[(Metric, u8)]) -> Result<(), MqttError> {
         let stem = format!("{}/", self.prefix);
-        let stale: Vec<String> = self
-            .published
-            .iter()
-            .filter(|topic| {
-                let Some(rest) = topic.strip_prefix(&stem) else {
-                    return false;
-                };
-                let mut parts = rest.split('/');
-                let (Some(name), Some(channel), None) = (parts.next(), parts.next(), parts.next())
-                else {
-                    return false;
-                };
-                let Ok(channel) = channel.parse::<u8>() else {
-                    return false;
-                };
-                let metric = if name == "altitude" {
-                    Some(Metric::Pressure)
-                } else {
-                    Metric::ALL.into_iter().find(|m| m.as_str() == name)
-                };
-                metric.is_some_and(|m| !measured.contains(&(m, channel)))
-            })
-            .cloned()
-            .collect();
-        for topic in stale {
-            self.publish(topic, String::new())?;
-        }
-        Ok(())
+        self.clear(|topic| {
+            let Some(rest) = topic.strip_prefix(&stem) else {
+                return false;
+            };
+            let mut parts = rest.split('/');
+            let (Some(name), Some(channel), None) = (parts.next(), parts.next(), parts.next())
+            else {
+                return false;
+            };
+            let Ok(channel) = channel.parse::<u8>() else {
+                return false;
+            };
+            let metric = if name == "altitude" {
+                Some(Metric::Pressure)
+            } else {
+                Metric::ALL.into_iter().find(|m| m.as_str() == name)
+            };
+            metric.is_some_and(|m| !measured.contains(&(m, channel)))
+        })
     }
 
     /// Relay state as a retained message: `true`, `false` or `null` when
@@ -485,28 +485,11 @@ impl Publisher {
     pub fn publish_gps(&mut self, gps: Option<&GpsInfo>) -> Result<(), MqttError> {
         let stem = format!("{}/gps/", self.prefix);
         let Some(g) = gps else {
-            let stale: Vec<String> = self
-                .published
-                .iter()
-                .filter(|t| t.starts_with(&stem))
-                .cloned()
-                .collect();
-            for topic in stale {
-                self.publish(topic, String::new())?;
-            }
-            return Ok(());
+            return self.clear(|t| t.starts_with(&stem));
         };
         // The module moved to another channel: its old topics go.
         let mine = format!("{stem}{}/", g.channel);
-        let moved: Vec<String> = self
-            .published
-            .iter()
-            .filter(|t| t.starts_with(&stem) && !t.starts_with(&mine))
-            .cloned()
-            .collect();
-        for topic in moved {
-            self.publish(topic, String::new())?;
-        }
+        self.clear(|t| t.starts_with(&stem) && !t.starts_with(&mine))?;
         let values = [
             ("latitude", g.latitude.map(|v| format!("{v:.7}"))),
             ("longitude", g.longitude.map(|v| format!("{v:.7}"))),
