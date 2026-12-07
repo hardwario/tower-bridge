@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crossbeam_channel::Receiver;
 use tower_bridge_core::acquisition::{AcqCommand, AcqError, Reply, RescanOutcome};
+use tower_bridge_core::model::Metric;
 use tower_bridge_core::mqtt::{MqttCommand, warn_rarely};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -38,6 +39,19 @@ impl ServiceState {
         let new = Arc::new(new.validated());
         new.save(&self.paths.settings_file())?;
         let old = std::mem::replace(&mut *self.settings.write(), new.clone());
+        // The old source stops before the hub hears of the change, and the
+        // new one starts after it did.
+        let changed = self.source_changed(&old, &new);
+        let events = if changed {
+            let source = self.source.lock().take();
+            *self.remote_settings.write() = None;
+            source.map(|(acq, events)| {
+                acq.shutdown(Duration::from_secs(3));
+                events
+            })
+        } else {
+            None
+        };
         if old.sample_interval_ms != new.sample_interval_ms {
             let _ = self.send(AcqCommand::SetInterval(Duration::from_millis(
                 new.sample_interval_ms,
@@ -50,11 +64,57 @@ impl ServiceState {
             old: old.clone(),
             new: new.clone(),
         });
-        if old.api != new.api {
+        if old.api != new.api || changed {
             self.apply_api();
         }
         self.observer().settings_changed(self, &old, &new);
+        if let Some(events) = events
+            && let Err(e) = self.spawn_source(&new, events)
+        {
+            warn!("cannot start measuring: {e}");
+        }
         Ok(new)
+    }
+
+    /// The settings as the front end shows them: following a remote bridge,
+    /// its alert limits and interval.
+    pub fn shown_settings(&self) -> Arc<Settings> {
+        let settings = self.settings();
+        match &*self.remote_settings.read() {
+            Some(remote) if self.is_remote(&settings) => {
+                let mut shown = (*settings).clone();
+                shown.alerts = remote.alerts.clone();
+                shown.sample_interval_ms = remote.sample_interval_ms;
+                Arc::new(shown)
+            }
+            _ => settings,
+        }
+    }
+
+    /// Save settings edited from `shown_settings`; changed limits go to a remote bridge.
+    pub fn apply_shown_settings(&self, mut new: Settings) -> Result<Arc<Settings>, AcqError> {
+        {
+            let _guard = self.settings_lock.lock();
+            let local = self.settings();
+            if self.is_remote(&local) {
+                // Local limits shown before it answered are not sent.
+                let remote = self.remote_settings.read().clone();
+                if let (Some(mut remote), Some(client)) = (remote, self.remote()) {
+                    for metric in Metric::ALL {
+                        let rule = new.alerts.get(metric);
+                        if rule != remote.alerts.get(metric) && rule != local.alerts.get(metric) {
+                            *remote.alerts.get_mut(metric) = client.set_alert_rule(metric, rule)?;
+                        }
+                    }
+                    *self.remote_settings.write() = Some(remote);
+                }
+                new.alerts = local.alerts.clone();
+                new.sample_interval_ms = local.sample_interval_ms;
+            }
+            self.apply_locked(new)
+                .map_err(|e| AcqError::Bus(format!("cannot save the settings: {e}")))?;
+        }
+        Ok(self.shown_settings())
     }
 
     fn send(&self, cmd: AcqCommand) -> Result<(), AcqError> {

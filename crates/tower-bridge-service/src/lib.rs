@@ -12,6 +12,7 @@ pub mod paths;
 pub mod remote;
 pub mod service;
 pub mod settings;
+mod source;
 pub mod state;
 
 pub use observer::{Observer, Silent};

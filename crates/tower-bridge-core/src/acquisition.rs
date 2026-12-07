@@ -225,6 +225,14 @@ impl Acquisition {
         )
     }
 
+    /// Wrap a thread that already takes commands and sends events.
+    pub fn adopt(tx: Sender<AcqCommand>, join: JoinHandle<()>) -> Self {
+        Self {
+            tx,
+            join: Some(join),
+        }
+    }
+
     pub fn sender(&self) -> Sender<AcqCommand> {
         self.tx.clone()
     }

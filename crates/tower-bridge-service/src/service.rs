@@ -38,6 +38,8 @@ pub struct ServiceConfig {
     pub program: String,
     pub version: String,
     pub observer: Arc<dyn Observer>,
+    /// Follow a remote bridge when the settings say so (the desktop app).
+    pub remote_bridge: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -166,6 +168,8 @@ impl Service {
             program: config.program,
             version: config.version,
             source: Mutex::new(None),
+            remote_settings: RwLock::new(None),
+            remote_bridge: config.remote_bridge,
             hub_tx: hub_tx.clone(),
             observer: config.observer,
             api_server: ApiController::default(),
@@ -293,6 +297,7 @@ mod tests {
             program: "test".into(),
             version: "0".into(),
             observer: Arc::new(Silent),
+            remote_bridge: false,
         }
     }
 

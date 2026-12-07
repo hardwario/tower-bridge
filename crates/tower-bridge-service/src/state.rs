@@ -18,8 +18,10 @@ use crate::api::ApiController;
 use crate::hub::HubMsg;
 use crate::observer::Observer;
 use crate::paths::Paths;
+use crate::remote::Client;
 use crate::service::Mode;
-use crate::settings::Settings;
+use crate::settings::{BridgeMode, Settings};
+use crate::source::{self, RemoteSettings};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -83,8 +85,11 @@ pub struct ServiceState {
     /// Program name and version, for the API and the lock file.
     pub program: String,
     pub version: String,
-    /// The acquisition thread and the hub's event sender.
+    /// The acquisition thread or the remote follower, and the hub's event sender.
     pub(crate) source: Mutex<Option<(Acquisition, Sender<AcqEvent>)>>,
+    /// The remote bridge's alert limits and interval, once it answered.
+    pub(crate) remote_settings: RwLock<Option<RemoteSettings>>,
+    pub(crate) remote_bridge: bool,
     pub(crate) hub_tx: Sender<HubMsg>,
     pub(crate) observer: Arc<dyn Observer>,
     pub(crate) api_server: ApiController,
@@ -116,11 +121,36 @@ impl ServiceState {
         let _ = self.events.send(e);
     }
 
+    pub fn is_remote(&self, settings: &Settings) -> bool {
+        self.remote_bridge && settings.bridge.mode == BridgeMode::Remote
+    }
+
+    /// The remote bridge's API, when the settings follow one.
+    pub fn remote(&self) -> Option<Client> {
+        let settings = self.settings();
+        self.is_remote(&settings)
+            .then(|| Client::new(&settings.bridge.address, &settings.bridge.token))
+    }
+
+    /// Whether the change needs another source.
+    pub(crate) fn source_changed(&self, old: &Settings, new: &Settings) -> bool {
+        self.is_remote(old) != self.is_remote(new)
+            || (self.is_remote(new)
+                && (old.bridge.address != new.bridge.address
+                    || old.bridge.token != new.bridge.token))
+    }
+
     pub(crate) fn spawn_source(
         &self,
         settings: &Settings,
         events: Sender<AcqEvent>,
     ) -> std::io::Result<()> {
+        if self.is_remote(settings) {
+            let client = Client::new(&settings.bridge.address, &settings.bridge.token);
+            let acq = source::spawn_remote(client, self.me.clone(), events.clone())?;
+            *self.source.lock() = Some((acq, events));
+            return Ok(());
+        }
         let opener = if self.simulated {
             acquisition::simulated_opener()
         } else {

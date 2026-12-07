@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::AcqEvent;
-use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
+use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent};
 use tower_bridge_core::api::ApiEvent;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
@@ -33,6 +33,8 @@ pub enum HubMsg {
         old: Arc<Settings>,
         new: Arc<Settings>,
     },
+    RemoteAlerts(Vec<ActiveAlert>),
+    RemoteAlert(AlertEvent),
     Shutdown,
 }
 
@@ -186,6 +188,8 @@ impl Hub {
                 recv(hub_rx) -> msg => match msg {
                     Ok(HubMsg::Init) => self.on_init(),
                     Ok(HubMsg::SettingsChanged { old, new }) => self.on_settings(&old, &new),
+                    Ok(HubMsg::RemoteAlerts(active)) => self.set_active_alerts(active),
+                    Ok(HubMsg::RemoteAlert(ev)) => self.state.observer().alert(&self.state, &ev),
                     Ok(HubMsg::Shutdown) => {
                         stopping = true;
                         break;
@@ -232,23 +236,27 @@ impl Hub {
 
     fn on_reading(&mut self, mut r: Reading) {
         let settings = self.state.settings();
-        r.altitude = r
-            .values
-            .pressure
-            .map(|p| altitude(p, settings.sea_level_pressure_pa));
+        // A remote bridge's readings come complete, and it records and
+        // evaluates them itself.
+        if !self.state.is_remote(&settings) {
+            r.altitude = r
+                .values
+                .pressure
+                .map(|p| altitude(p, settings.sea_level_pressure_pa));
 
-        if let Some(store) = self.store.as_mut()
-            && let Err(e) = store.insert(&r)
-        {
-            error!("cannot store reading: {e}");
-        }
+            if let Some(store) = self.store.as_mut()
+                && let Err(e) = store.insert(&r)
+            {
+                error!("cannot store reading: {e}");
+            }
 
-        let events = self.engine.evaluate(r.ts, r.channel, &r.values);
-        for ev in &events {
-            self.on_alert(ev);
+            let events = self.engine.evaluate(r.ts, r.channel, &r.values);
+            for ev in &events {
+                self.on_alert(ev);
+            }
+            // Also while alerts stay active: their values follow the readings.
+            self.publish_active_alerts();
         }
-        // Also while alerts stay active: their values follow the readings.
-        self.publish_active_alerts();
 
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_reading(&r)
@@ -272,9 +280,12 @@ impl Hub {
         self.state.emit(ApiEvent::Alert(ev.clone()));
     }
 
-    /// Store and announce the active alerts when they changed.
     fn publish_active_alerts(&self) {
-        let active = self.engine.active();
+        self.set_active_alerts(self.engine.active());
+    }
+
+    /// Store and announce the active alerts when they changed.
+    fn set_active_alerts(&self, active: Vec<ActiveAlert>) {
         if *self.state.alerts.read() == active {
             return;
         }
@@ -484,6 +495,11 @@ impl Hub {
     }
 
     fn on_settings(&mut self, old: &Settings, new: &Settings) {
+        let source_changed = self.state.source_changed(old, new);
+        if source_changed {
+            self.engine = AlertEngine::new(new.alerts.clone());
+            self.set_active_alerts(Vec::new());
+        }
         if old.alerts != new.alerts {
             self.engine.set_rules(new.alerts.clone());
             let active = self.engine.active();
@@ -494,10 +510,10 @@ impl Hub {
         if old.retention_days != new.retention_days {
             self.run_retention(new);
         }
-        if old.mqtt != new.mqtt {
+        if old.mqtt != new.mqtt || source_changed {
             self.apply_mqtt(new);
         }
-        if old.sea_level_pressure_pa != new.sea_level_pressure_pa {
+        if old.sea_level_pressure_pa != new.sea_level_pressure_pa && !self.state.is_remote(new) {
             // Recompute the altitude of the latest readings.
             let latest = {
                 let mut guard = self.state.latest.write();
@@ -525,7 +541,7 @@ impl Hub {
 
     fn apply_mqtt(&mut self, settings: &Settings) {
         let m = &settings.mqtt;
-        if !m.enabled || self.state.mode != Mode::Full {
+        if !m.enabled || self.state.mode != Mode::Full || self.state.is_remote(settings) {
             self.stop_mqtt();
             self.set_mqtt_state(MqttState::Disabled);
             return;

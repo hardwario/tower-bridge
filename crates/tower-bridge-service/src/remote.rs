@@ -1,5 +1,6 @@
 //! Another TOWER Bridge instance, reached through its API server: the CLI
-//! next to the running app or `tower-bridge-cli run`.
+//! next to the running app or `tower-bridge-cli run`, and the desktop app
+//! following a remote bridge.
 
 use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -8,11 +9,11 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tower_bridge_core::acquisition::RescanOutcome;
-use tower_bridge_core::alerts::ActiveAlert;
+use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
+use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{Body, read_body, send};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Reading};
+use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::History;
@@ -58,6 +59,11 @@ pub struct Status {
     pub mqtt: Option<MqttState>,
     pub sample_interval_ms: u64,
     pub active_alerts: Vec<ActiveAlert>,
+}
+
+#[derive(Deserialize)]
+struct Alerts {
+    rules: AlertRules,
 }
 
 #[derive(Deserialize)]
@@ -215,5 +221,40 @@ impl Client {
 
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo, RemoteError> {
         self.call("PUT", "/api/v1/nfc", Some(json!({ "url": url })))
+    }
+
+    pub fn alert_rules(&self) -> Result<AlertRules, RemoteError> {
+        Ok(self.call::<Alerts>("GET", "/api/v1/alerts", None)?.rules)
+    }
+
+    /// Replace one alert rule; returns the rule as saved.
+    pub fn set_alert_rule(
+        &self,
+        metric: Metric,
+        rule: &AlertRule,
+    ) -> Result<AlertRule, RemoteError> {
+        self.call(
+            "PUT",
+            &format!("/api/v1/alerts/{}", metric.as_str()),
+            Some(serde_json::to_value(rule)?),
+        )
+    }
+
+    /// Open the live events (Server-Sent Events) on `stream`.
+    pub fn events(&self, stream: TcpStream) -> Result<Body, RemoteError> {
+        self.open(stream, "GET", "/api/v1/events", None)
+    }
+}
+
+impl From<RemoteError> for AcqError {
+    fn from(e: RemoteError) -> Self {
+        match e {
+            RemoteError::Status { code, .. } if code == "no_relay" => AcqError::NoRelay,
+            RemoteError::Status { code, .. } if code == "no_nfc" => AcqError::NoNfc,
+            RemoteError::Io(_) | RemoteError::Status { status: 503, .. } => AcqError::NotConnected,
+            RemoteError::Status { status: 403, .. } => AcqError::ControlDisabled,
+            RemoteError::Status { message, .. } => AcqError::Bus(message),
+            RemoteError::Invalid(e) => AcqError::Bus(e.to_string()),
+        }
     }
 }

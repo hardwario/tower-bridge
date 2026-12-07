@@ -43,7 +43,7 @@ impl ServiceState {
     /// and control switches are read live and need no restart.
     pub(crate) fn apply_api(&self) {
         let settings = self.settings();
-        let serve = settings.api.enabled && self.mode == Mode::Full;
+        let serve = settings.api.enabled && self.mode == Mode::Full && !self.is_remote(&settings);
         let desired = serve.then(|| bind_addr(&settings));
         let mut guard = self.api_server.server.lock();
         let current = guard.as_ref().map(|(addr, _)| *addr);
