@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::{LcdInfo, Trigger};
+use tower_bridge_core::lcd::{Action, LcdInfo, Trigger};
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
@@ -342,12 +342,54 @@ impl Hub {
         if self.state.mode != Mode::Full {
             return;
         }
+        let settings = self.state.settings();
+        let action = settings
+            .lcd
+            .actions
+            .get(&trigger)
+            .copied()
+            .unwrap_or(Action::None);
         let (button, press) = trigger.names();
-        info!("LCD Module on I2C channel {channel}: {button} button {press}");
+        let name = serde_json::to_value(action).unwrap_or_default();
+        info!(
+            "LCD Module on I2C channel {channel}: {button} button {press}, action {}",
+            name.as_str().unwrap_or_default()
+        );
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_trigger(channel, trigger)
         {
             warn!("MQTT publish failed: {e}");
+        }
+        let relay = match action {
+            Action::None => None,
+            Action::RelayTrue | Action::RelayFalse => {
+                Some(AcqCommand::SetRelay(action == Action::RelayTrue, None))
+            }
+            Action::RelayPulseTrue | Action::RelayPulseFalse => Some(AcqCommand::PulseRelay {
+                state: Some(action == Action::RelayPulseTrue),
+                duration: Duration::from_millis(settings.relay.pulse_duration_ms),
+                reply: None,
+            }),
+            Action::AcknowledgeAlerts => {
+                self.engine.acknowledge();
+                self.signal_alerts(&settings);
+                None
+            }
+            Action::Mark => {
+                if let Some(store) = self.store.as_mut()
+                    && let Err(e) = store.add_mark(tower_bridge_core::acquisition::unix_ms())
+                {
+                    error!("cannot store mark: {e}");
+                }
+                None
+            }
+        };
+        if let Some(cmd) = relay {
+            if self.state.relay.read().is_none() {
+                warn!("no TOWER Relay Module for the button's action");
+            } else {
+                let _ = self.state.acq_tx.send(cmd);
+            }
         }
     }
 

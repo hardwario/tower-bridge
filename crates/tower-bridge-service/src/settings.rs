@@ -1,11 +1,13 @@
 //! Persistent user settings (`settings.json` in the data directory).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tower_bridge_core::alerts::AlertRules;
 use tower_bridge_core::bus::discovery::BackendPref;
 use tower_bridge_core::climate::ChannelMode;
+use tower_bridge_core::lcd::{Action, Trigger};
 use tower_bridge_core::model::{Metric, STANDARD_SEA_LEVEL_PA};
 use tracing::warn;
 
@@ -306,12 +308,30 @@ impl Default for RelaySettings {
 #[serde(default, rename_all = "snake_case")]
 pub struct LcdSettings {
     pub led_alert: bool,
+    #[serde(deserialize_with = "all_actions")]
+    pub actions: BTreeMap<Trigger, Action>,
 }
 
 impl Default for LcdSettings {
     fn default() -> Self {
-        Self { led_alert: true }
+        let triggers = [
+            Trigger::LeftClick,
+            Trigger::LeftHold,
+            Trigger::RightClick,
+            Trigger::RightHold,
+        ];
+        Self {
+            led_alert: true,
+            actions: triggers.map(|t| (t, Action::None)).into(),
+        }
     }
+}
+
+// Every trigger stays listed, so `config set` and the settings page find each one.
+fn all_actions<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<Trigger, Action>, D::Error> {
+    let mut actions = LcdSettings::default().actions;
+    actions.extend(BTreeMap::<Trigger, Action>::deserialize(d)?);
+    Ok(actions)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

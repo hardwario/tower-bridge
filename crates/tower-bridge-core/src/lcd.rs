@@ -27,7 +27,7 @@ const RIGHT: u8 = 1 << 1;
 pub const POLL: Duration = Duration::from_millis(100);
 const HOLD: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
     LeftClick,
@@ -45,6 +45,18 @@ impl Trigger {
             Trigger::RightHold => ("right", "hold"),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    None,
+    RelayTrue,
+    RelayFalse,
+    RelayPulseTrue,
+    RelayPulseFalse,
+    AcknowledgeAlerts,
+    Mark,
 }
 
 #[derive(Default)]
