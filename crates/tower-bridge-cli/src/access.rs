@@ -16,6 +16,7 @@ use serde::Serialize;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedState};
 use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -101,6 +102,7 @@ pub struct Snapshot {
     pub relay: Option<RelayInfo>,
     pub nfc: Option<NfcInfo>,
     pub gps: Option<GpsInfo>,
+    pub lcd: Option<LcdInfo>,
     pub active_alerts: Vec<ActiveAlert>,
     /// `None` when not known (a short session publishes nothing).
     pub mqtt: Option<MqttState>,
@@ -175,6 +177,7 @@ impl Access {
                     relay: *s.relay.read(),
                     nfc: s.nfc.read().clone(),
                     gps: s.gps.read().clone(),
+                    lcd: *s.lcd.read(),
                     active_alerts: s.alerts.read().clone(),
                     mqtt: (s.mode == Mode::Full).then(|| s.mqtt.read().clone()),
                     sample_interval_ms: settings.sample_interval_ms,
@@ -191,6 +194,7 @@ impl Access {
                     relay: status.relay,
                     nfc: status.nfc,
                     gps: r.gps()?,
+                    lcd: status.lcd,
                     active_alerts: status.active_alerts,
                     mqtt: status.mqtt,
                     sample_interval_ms: status.sample_interval_ms,
@@ -286,6 +290,13 @@ impl Access {
                 .pulse_relay(state, ms.map(Duration::from_millis))
                 .map_err(acq),
             Access::Remote(r) => r.pulse_relay(state, ms),
+        }
+    }
+
+    pub fn set_led(&self, led: LedState) -> Result<LcdInfo> {
+        match self {
+            Access::Local(s) => s.set_led(led).map_err(acq),
+            Access::Remote(r) => r.set_led(led),
         }
     }
 

@@ -1,13 +1,14 @@
-//! `relay`, `gps` and `nfc`.
+//! `relay`, `gps`, `lcd` and `nfc`.
 
 use std::time::Duration;
 
 use anyhow::Result;
+use tower_bridge_core::lcd::{LcdInfo, LedColor, LedState};
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
 
-use super::status::{gps_summary, relay_text, session};
+use super::status::{gps_summary, led_text, relay_text, session};
 use super::{Out, line};
 use crate::access::{Access, Ctx, device_failure};
 use crate::cli::{NfcAction, RelayAction, RelayState};
@@ -135,6 +136,46 @@ pub fn gps(ctx: &Ctx, out: Out) -> Result<()> {
         line(out, "  Satellite time", &output::time(t));
     }
     Ok(())
+}
+
+fn print_lcd(out: Out, l: &LcdInfo) -> Result<()> {
+    if out.json {
+        return output::json(l);
+    }
+    line(out, "TOWER LCD Module", &led_text(l));
+    line(
+        out,
+        "  Place",
+        &format!("I²C channel {}, address 0x{:02X}", l.channel, l.address),
+    );
+    Ok(())
+}
+
+pub fn lcd(ctx: &Ctx, out: Out, color: Option<LedColor>, blink: bool) -> Result<()> {
+    let (access, snap) = session(ctx)?;
+    let result = (|| {
+        if let Some(f) = device_failure(&snap.device) {
+            return Err(f);
+        }
+        let Some(info) = snap.lcd else {
+            return Err(crate::failure(
+                exit::NOT_FOUND,
+                "no TOWER LCD Module is connected",
+                None,
+            ));
+        };
+        let Some(color) = color else {
+            return print_lcd(out, &info);
+        };
+        print_lcd(out, &access.set_led(LedState { color, blink })?)?;
+        if matches!(access, Access::Local(_)) && color != LedColor::Off {
+            eprintln!("hint: the LED goes off when this command ends; Ctrl+C ends it");
+            let _ = crate::stop::receiver().recv();
+        }
+        Ok(())
+    })();
+    access.close();
+    result
 }
 
 fn print_nfc(out: Out, n: &NfcInfo) -> Result<()> {

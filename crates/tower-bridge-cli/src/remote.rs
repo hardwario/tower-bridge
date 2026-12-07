@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::api::request;
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedState};
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -39,6 +40,8 @@ pub struct Status {
     pub relay: Option<RelayInfo>,
     #[serde(default)]
     pub nfc: Option<NfcInfo>,
+    #[serde(default)]
+    pub lcd: Option<LcdInfo>,
     #[serde(default)]
     pub mqtt: Option<MqttState>,
     pub sample_interval_ms: u64,
@@ -194,6 +197,10 @@ impl Remote {
             "/api/v1/relay/pulse",
             json!({ "state": state, "duration_ms": duration_ms }),
         )
+    }
+
+    pub fn set_led(&self, led: LedState) -> Result<LcdInfo> {
+        self.send("PUT", "/api/v1/lcd", json!(led))
     }
 
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo> {
