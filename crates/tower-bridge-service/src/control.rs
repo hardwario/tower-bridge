@@ -39,14 +39,12 @@ impl ServiceState {
         new.save(&self.paths.settings_file())?;
         let old = std::mem::replace(&mut *self.settings.write(), new.clone());
         if old.sample_interval_ms != new.sample_interval_ms {
-            let _ = self
-                .acq_tx
-                .send(AcqCommand::SetInterval(Duration::from_millis(
-                    new.sample_interval_ms,
-                )));
+            let _ = self.send(AcqCommand::SetInterval(Duration::from_millis(
+                new.sample_interval_ms,
+            )));
         }
         if old.i2c_channel != new.i2c_channel {
-            let _ = self.acq_tx.send(AcqCommand::SetChannel(new.i2c_channel));
+            let _ = self.send(AcqCommand::SetChannel(new.i2c_channel));
         }
         let _ = self.hub_tx.send(HubMsg::SettingsChanged {
             old: old.clone(),
@@ -59,6 +57,16 @@ impl ServiceState {
         Ok(new)
     }
 
+    fn send(&self, cmd: AcqCommand) -> Result<(), AcqError> {
+        match &*self.source.lock() {
+            Some((acq, _)) => acq
+                .sender()
+                .send(cmd)
+                .map_err(|e| AcqError::Bus(e.to_string())),
+            None => Err(AcqError::NotConnected),
+        }
+    }
+
     /// Send a command to the acquisition thread and wait for its reply.
     fn request<T>(
         &self,
@@ -66,9 +74,7 @@ impl ServiceState {
         timeout: Duration,
     ) -> Result<T, AcqError> {
         let (reply, done) = crossbeam_channel::bounded(1);
-        self.acq_tx
-            .send(make(reply))
-            .map_err(|e| AcqError::Bus(e.to_string()))?;
+        self.send(make(reply))?;
         done.recv_timeout(timeout)
             .map_err(|_| AcqError::Bus("no response from the measurement thread".into()))?
     }

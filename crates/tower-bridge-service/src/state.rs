@@ -5,9 +5,10 @@ use std::sync::{Arc, Weak};
 use crossbeam_channel::Sender;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use tower_bridge_core::acquisition::AcqCommand;
+use tower_bridge_core::acquisition::{self, AcqConfig, AcqEvent, Acquisition};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::api::{ApiEvent, broadcast};
+use tower_bridge_core::bus::SystemClock;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
@@ -82,7 +83,8 @@ pub struct ServiceState {
     /// Program name and version, for the API and the lock file.
     pub program: String,
     pub version: String,
-    pub(crate) acq_tx: Sender<AcqCommand>,
+    /// The acquisition thread and the hub's event sender.
+    pub(crate) source: Mutex<Option<(Acquisition, Sender<AcqEvent>)>>,
     pub(crate) hub_tx: Sender<HubMsg>,
     pub(crate) observer: Arc<dyn Observer>,
     pub(crate) api_server: ApiController,
@@ -112,5 +114,29 @@ impl ServiceState {
     pub(crate) fn emit(&self, e: ApiEvent) {
         // An error only means that no stream is open.
         let _ = self.events.send(e);
+    }
+
+    pub(crate) fn spawn_source(
+        &self,
+        settings: &Settings,
+        events: Sender<AcqEvent>,
+    ) -> std::io::Result<()> {
+        let opener = if self.simulated {
+            acquisition::simulated_opener()
+        } else {
+            acquisition::hardware_opener(settings.backend)
+        };
+        let acq = Acquisition::spawn(
+            AcqConfig {
+                interval: std::time::Duration::from_millis(settings.sample_interval_ms),
+                channel: settings.i2c_channel,
+                state_dir: Some(self.paths.data_dir.clone()),
+            },
+            opener,
+            Box::new(SystemClock::new()),
+            events.clone(),
+        )?;
+        *self.source.lock() = Some((acq, events));
+        Ok(())
     }
 }

@@ -7,8 +7,6 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
-use tower_bridge_core::acquisition::{self, AcqConfig, Acquisition};
-use tower_bridge_core::bus::SystemClock;
 use tower_bridge_core::model::DeviceState;
 use tower_bridge_core::store::Store;
 use tracing::{error, info, warn};
@@ -55,7 +53,6 @@ pub enum StartError {
 /// The running service; stopped by `shutdown` (or when dropped, briefly).
 pub struct Service {
     state: Arc<ServiceState>,
-    acquisition: Mutex<Option<Acquisition>>,
     hub: Mutex<Option<JoinHandle<()>>>,
     /// Settings were created on this start.
     pub first_run: bool,
@@ -151,21 +148,6 @@ impl Service {
         let (acq_tx, acq_rx) = crossbeam_channel::unbounded();
         let (hub_tx, hub_rx) = crossbeam_channel::unbounded();
         let (mqtt_cmd_tx, mqtt_cmd_rx) = crossbeam_channel::unbounded();
-        let opener = if config.simulated {
-            acquisition::simulated_opener()
-        } else {
-            acquisition::hardware_opener(settings.backend)
-        };
-        let acq = Acquisition::spawn(
-            AcqConfig {
-                interval: Duration::from_millis(settings.sample_interval_ms),
-                channel: settings.i2c_channel,
-                state_dir: Some(paths.data_dir.clone()),
-            },
-            opener,
-            Box::new(SystemClock::new()),
-            acq_tx,
-        )?;
 
         let state = Arc::new_cyclic(|me| ServiceState {
             settings: RwLock::new(settings.clone()),
@@ -183,20 +165,20 @@ impl Service {
             simulated: config.simulated,
             program: config.program,
             version: config.version,
-            acq_tx: acq.sender(),
+            source: Mutex::new(None),
             hub_tx: hub_tx.clone(),
             observer: config.observer,
             api_server: ApiController::default(),
             events: tower_bridge_core::api::broadcast::channel(256).0,
             me: me.clone(),
         });
+        state.spawn_source(&settings, acq_tx)?;
         state.apply_api();
         crate::control::spawn_mqtt_commands(state.clone(), mqtt_cmd_rx)?;
         let hub = hub::spawn(state.clone(), acq_rx, hub_rx, store, mqtt_cmd_tx)?;
         let _ = hub_tx.send(HubMsg::Init);
         Ok(Self {
             state,
-            acquisition: Mutex::new(Some(acq)),
             hub: Mutex::new(Some(hub)),
             first_run,
             _lock: lock,
@@ -212,7 +194,11 @@ impl Service {
     pub fn shutdown(&self, timeout: Duration) {
         let _ = self.state.hub_tx.send(HubMsg::Shutdown);
         self.state.stop_api();
-        if let Some(acq) = self.acquisition.lock().take() {
+        // The hub waits for the source's last events until every sender
+        // is gone.
+        let source = self.state.source.lock().take();
+        if let Some((acq, events)) = source {
+            drop(events);
             acq.shutdown(timeout);
         }
         if let Some(hub) = self.hub.lock().take() {
@@ -227,7 +213,7 @@ impl Service {
 
 impl Drop for Service {
     fn drop(&mut self) {
-        if self.acquisition.lock().is_some() {
+        if self.state.source.lock().is_some() {
             self.shutdown(Duration::from_secs(1));
         }
     }
