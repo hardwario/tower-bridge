@@ -19,13 +19,19 @@ use crate::remote::Remote;
 use crate::{exit, output};
 
 fn reader(ctx: &Ctx) -> Result<store::Connection> {
-    let db = ctx.paths()?.db_file();
+    let paths = ctx.paths()?;
+    let db = paths.db_file();
     if !db.exists() {
         return Err(crate::failure(
             exit::NOT_FOUND,
             format!("no history yet: {} does not exist", db.display()),
             Some("`tower-bridge-cli run` or the desktop app records it"),
         ));
+    }
+    // A database of an older version needs this version's columns first; a
+    // running app, maybe an older one, keeps its database as it is.
+    if InstanceLock::holder(&paths.lock_file()).is_none() {
+        store::Store::open(&db).with_context(|| format!("updating {}", db.display()))?;
     }
     store::open_reader(&db).with_context(|| format!("opening {}", db.display()))
 }
