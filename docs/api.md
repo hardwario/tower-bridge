@@ -162,7 +162,9 @@ Other clients: add an HTTP / Streamable HTTP MCP server with the URL
 
 These clients start the server as a local process. The TOWER Bridge executable
 acts as a bridge when started with `--mcp-stdio`. It needs the app running with
-the API server enabled, and reads the port and token from the app's settings.
+the API server enabled, and reads the token from the app's settings and the
+port from `api-port.txt` in its data folder, which the app writes while its
+server listens.
 The settings page shows the exact snippet. On macOS:
 
 ```json

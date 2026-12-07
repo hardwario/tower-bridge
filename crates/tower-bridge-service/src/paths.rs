@@ -74,6 +74,10 @@ impl Paths {
         self.data_dir.join("tower-bridge.lock")
     }
 
+    pub fn api_port_file(&self) -> PathBuf {
+        self.data_dir.join("api-port.txt")
+    }
+
     /// A WebView profile of its own, in portable mode and for development
     /// instances (which would otherwise share the real one's local storage).
     pub fn webview_dir(&self) -> Option<PathBuf> {
