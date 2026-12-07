@@ -5,6 +5,7 @@
 //! behaviour closely enough to exercise the real drivers.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,6 +41,7 @@ pub struct MockBus {
     /// Errors to inject, consumed one per transaction.
     pub inject: Vec<BusError>,
     pub led: bool,
+    pub p7: Option<Arc<AtomicBool>>,
 }
 
 impl MockBus {
@@ -57,6 +59,7 @@ impl MockBus {
             log: Vec::new(),
             inject: Vec::new(),
             led: false,
+            p7: None,
         }
     }
 
@@ -159,6 +162,10 @@ impl I2cBus for MockBus {
     fn set_led(&mut self, on: bool) -> Result<(), BusError> {
         self.led = on;
         Ok(())
+    }
+
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        Ok(self.p7.as_ref().map(|p| p.load(Ordering::Relaxed)))
     }
 
     fn info(&self) -> &DeviceInfo {
@@ -961,6 +968,7 @@ impl SimulatedBridge {
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
+        bus.p7 = Some(Arc::new(AtomicBool::new(true)));
         let mut s = Self {
             bus,
             env,
@@ -1074,6 +1082,10 @@ impl I2cBus for SimulatedBridge {
 
     fn set_led(&mut self, on: bool) -> Result<(), BusError> {
         self.bus.set_led(on)
+    }
+
+    fn header_p7(&mut self) -> Result<Option<bool>, BusError> {
+        self.bus.header_p7()
     }
 
     fn info(&self) -> &DeviceInfo {

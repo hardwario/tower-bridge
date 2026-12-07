@@ -65,9 +65,10 @@ tower-bridge-cli --json watch | jq .  # the same as NDJSON
 tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
-tower-bridge-cli io                   # the Sensor Module's outputs
+tower-bridge-cli io                   # the Sensor Module's outputs and input C (high, low, off or unsupported)
 tower-bridge-cli io vdd true          # the supply on terminal VDD on (or false)
 tower-bridge-cli io a 4k7             # the pull-up of terminal A: off, 4k7 or 56r (b the same)
+tower-bridge-cli config set io.read_input_c true  # read input C (off by default: it floats when unconnected)
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge

@@ -213,6 +213,17 @@ and B reach the module connector's P4 and P5, which the Bridge Module leaves
 unconnected, so they cannot be read (digital, analog or 1-Wire); that needs a
 Core Module.
 
+Input C is the one input the Bridge Module carries: the connector's P7 runs
+through R7 (0 Ω) to the FT260's DIO2 (GPIOE), with no pull resistor on either
+module. On the Sensor Module R1.1, terminal 4 (C, between VDD and B) is tied to
+GND by R20 (0 Ω) and reaches P7 only through R21, which is not fitted, so P7 is
+open unless something is wired to it. The FT260's GPIOs are floating inputs
+after power-up (FTDI AN_394, section 4.4.5.4), and pull resistors can only be
+set in its eFUSE or EEPROM with FT_PROG, for GPIO0 to GPIO5. The app therefore
+reads input C only while the setting `io.read_input_c` is on (the switch on the
+card). The LED writes (GPIOH) keep GPIOE an input. With the Linux
+`hid_ft260` driver the pin cannot be read (see [linux.md](linux.md)).
+
 ## TOWER NFC Tag
 
 An NXP NT3H2111 (NTAG I²C plus, 1k) with its antenna (schematic rev 1.3). The

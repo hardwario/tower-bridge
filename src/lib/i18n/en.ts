@@ -159,6 +159,13 @@ export const en = {
       "Reading terminals A and B (digital, analog, 1-Wire) needs a Core Module: the Bridge Module does not connect them.",
     failed: "Switching failed: {error}",
     gone: "The Sensor Module does not respond.",
+    inputC: "Input C",
+    high: "High",
+    low: "Low",
+    inputCOff:
+      "Switch reading on only when something drives input C (header pin P7), such as a sensor with a pull-up. Unconnected, the input floats and changes at random.",
+    inputCUnsupported:
+      "Linux has the bridge open through its hid_ft260 driver, which cannot read input C. Run sudo modprobe -r hid_ft260 in a terminal, then unplug the bridge and plug it in again (this lasts until the computer restarts).",
   },
   data: {
     title: "Data",

@@ -33,6 +33,7 @@ const LABELS = [
   "relay.pulseDuration",
   "relay.unknown",
   "io.title",
+  "io.inputC",
   "data.exportCsv",
   "data.exportXlsx",
   "alerts.below",

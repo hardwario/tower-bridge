@@ -165,7 +165,7 @@ pub(crate) mod testing {
     use super::*;
     use crate::alerts::Bound;
     use crate::model::{Backend, DeviceInfo, ModuleKind, SensorSource, Values};
-    use crate::sensor_module::{IoChange, Pull, SensorModuleInfo};
+    use crate::sensor_module::{InputStatus, IoChange, Pull, SensorModuleInfo};
     use crate::store::Series;
 
     /// Backend with fixed data for tests.
@@ -209,6 +209,8 @@ pub(crate) mod testing {
                     vdd: false,
                     a: Pull::Off,
                     b: Pull::Off,
+                    c: None,
+                    c_status: InputStatus::Disabled,
                 })),
             }
         }

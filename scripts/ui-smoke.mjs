@@ -104,6 +104,8 @@ CASES.push([
     ["click", ".card.io .seg button:nth-child(2)"],
   ],
 ]);
+// Input C switched on: the level shows.
+CASES.push(["lang=pl&io=1&theme=dark", [["click", ".card.io .input-c button[role='switch']"]]]);
 CASES.push([
   "lang=en&co2=1&gps=fix",
   [

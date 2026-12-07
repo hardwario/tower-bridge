@@ -7,7 +7,7 @@ use std::time::Duration;
 use anyhow::Result;
 use serde_json::json;
 use tower_bridge_core::model::{DeviceState, Metric};
-use tower_bridge_core::sensor_module::SensorModuleInfo;
+use tower_bridge_core::sensor_module::{InputStatus, SensorModuleInfo};
 use tower_bridge_service::{Mode, MqttState, Silent};
 
 use super::{Out, line};
@@ -162,10 +162,17 @@ pub fn relay_text(out: Out, state: Option<bool>) -> String {
     }
 }
 
-/// For example "VDD on, A 4k7, B off": the same words the `io` command accepts.
+/// For example "VDD on, A 4k7, B off, C high"; outputs use the words of the `io` command.
 pub fn io_text(io: &SensorModuleInfo) -> String {
     let vdd = if io.vdd { "on" } else { "off" };
-    format!("VDD {vdd}, A {}, B {}", io.a.as_str(), io.b.as_str())
+    let c = match (io.c_status, io.c) {
+        (InputStatus::Disabled, _) => ", C off",
+        (InputStatus::Unsupported, _) => ", C unsupported",
+        (InputStatus::Ok, Some(true)) => ", C high",
+        (InputStatus::Ok, Some(false)) => ", C low",
+        (InputStatus::Ok, None) => "",
+    };
+    format!("VDD {vdd}, A {}, B {}{c}", io.a.as_str(), io.b.as_str())
 }
 
 pub fn gps_summary(g: &tower_bridge_core::gps::GpsInfo) -> String {

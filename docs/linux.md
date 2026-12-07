@@ -46,6 +46,12 @@ To always use direct HID access instead, blacklist the kernel driver:
 echo "blacklist hid_ft260" | sudo tee /etc/modprobe.d/blacklist-hid-ft260.conf
 ```
 
+The kernel driver gives no access to the FT260's GPIO pins, so input C of the
+TOWER Sensor Module cannot be read through it; once reading is on, the Inputs
+and outputs card says so. To read it, unload the driver
+(`sudo modprobe -r hid_ft260`) and plug the bridge in again, or blacklist it
+as above.
+
 ## AppImage
 
 The AppImage needs glibc 2.35 or newer and FUSE 2 (`libfuse2` on Ubuntu 22.04,

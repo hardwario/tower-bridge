@@ -93,6 +93,8 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 Die Karte erscheint, wenn ein TOWER Sensor Module angeschlossen ist. Der Schalter **VDD** schaltet die Versorgung an der Klemme VDD ein und aus. **A** und **B** wählen den Pull-up-Widerstand jeder Klemme: **Aus**, 4,7 kΩ oder 56 Ω. Die Ausgänge bleiben, wie sie sind, wenn die App beendet wird. Ein Modul, das seine Versorgung verloren hat oder neu eingesteckt wurde, beginnt mit allem ausgeschaltet. Das Bridge Module verbindet die Klemmen A und B nicht, daher lassen sie sich nicht lesen; dafür braucht es ein Core Module.
 
+**Eingang C** liest Pin P7 der Stiftleiste des Moduls, den einzigen Eingang, den das Bridge Module verbindet. Schalten Sie ihn nur ein, wenn etwas den Pin treibt, etwa ein Sensor mit Pull-up: Auf dem Sensor Module R1.1 liegt die Klemme C an Masse und P7 ist offen, und ein offener Eingang springt zufällig. Die Karte zeigt dann binnen Sekundenbruchteilen **Hoch** oder **Niedrig**. Unter Linux kann der Kerneltreiber hid_ft260 ihn nicht lesen: Entladen Sie den Treiber mit `sudo modprobe -r hid_ft260` und stecken Sie das Bridge Module neu ein.
+
 ### CO₂ und VOC {#air}
 
 CO₂- und VOC-Panels erscheinen, wenn ein TOWER CO2 Module oder ein VOC-LP Tag angeschlossen ist.

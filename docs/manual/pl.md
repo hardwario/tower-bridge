@@ -93,6 +93,8 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 Karta pojawia się, gdy podłączony jest TOWER Sensor Module. Przełącznik **VDD** włącza i wyłącza zasilanie na zacisku VDD. **A** i **B** ustawiają rezystor pull-up każdego zacisku: **Wyłączone**, 4,7 kΩ lub 56 Ω. Wyjścia pozostają bez zmian po zamknięciu aplikacji. Moduł, który stracił zasilanie, lub ponownie podłączony zaczyna ze wszystkim wyłączonym. Bridge Module nie łączy zacisków A i B, więc nie można ich odczytać; do tego potrzebny jest Core Module.
 
+**Wejście C** odczytuje pin P7 złącza modułu, jedyne wejście, które łączy Bridge Module. Włącz je tylko wtedy, gdy coś steruje tym pinem, na przykład czujnik z rezystorem podciągającym: w Sensor Module R1.1 zacisk C jest połączony z masą, a P7 pozostaje wolny, a wolne wejście zmienia się losowo. Karta pokazuje wtedy w ułamku sekundy **Wysoki** lub **Niski**. W Linuksie sterownik jądra hid_ft260 nie potrafi go odczytać: usuń sterownik poleceniem `sudo modprobe -r hid_ft260` i ponownie podłącz Bridge Module.
+
 ### CO₂ i VOC {#air}
 
 Panele CO₂ i VOC pojawiają się, gdy podłączony jest TOWER CO2 Module lub VOC-LP Tag.

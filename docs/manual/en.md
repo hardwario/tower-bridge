@@ -93,6 +93,8 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 The card appears when a TOWER Sensor Module is connected. The **VDD** switch turns the supply on terminal VDD on and off. **A** and **B** set the pull-up resistor of each terminal: **Off**, 4.7 kΩ or 56 Ω. The outputs stay as they are when the app quits. A module that lost its power, or one plugged in again, starts with everything off. The Bridge Module does not connect terminals A and B, so they cannot be read; that needs a Core Module.
 
+**Input C** reads pin P7 of the module header, the only input the Bridge Module connects. Switch it on only when something drives the pin, such as a sensor with a pull-up: on the Sensor Module R1.1 terminal C is tied to ground and P7 is left open, and an open input jumps at random. The card then shows **High** or **Low** within a fraction of a second. On Linux the kernel driver hid_ft260 cannot read it: unload the driver with `sudo modprobe -r hid_ft260` and plug the Bridge Module in again.
+
 ### CO₂ and VOC {#air}
 
 CO₂ and VOC panels appear when a TOWER CO2 Module or a VOC-LP Tag is connected.

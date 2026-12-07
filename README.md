@@ -36,7 +36,7 @@ TOWER modules on the bridge, plug it into your computer, and the app:
 - shows the current value in the menu bar or tray, and every reading in its menu;
 - records the history and draws interactive charts;
 - notifies you when a value leaves its range;
-- switches a relay and the outputs of a Sensor Module, shows a GPS position on a map and writes a URL to an NFC tag;
+- switches a relay and the outputs of a Sensor Module, reads its input C, shows a GPS position on a map and writes a URL to an NFC tag;
 - shares the readings over MQTT, a REST API, Prometheus metrics and MCP.
 
 It runs on Windows, macOS and Linux. `tower-bridge-cli`, its headless sibling,

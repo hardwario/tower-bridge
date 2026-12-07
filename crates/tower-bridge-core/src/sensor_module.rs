@@ -2,9 +2,12 @@
 //! VDD and the pull-ups of terminals A and B. See docs/hardware.md for what
 //! works through the Bridge Module.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
+use crate::acquisition::IDLE_SLICE;
 use crate::bus::{BusError, I2cBus};
 use crate::climate::select_channel;
 use crate::relay::absent_on_nack;
@@ -76,6 +79,15 @@ impl Pull {
     }
 }
 
+/// Whether input C is read; `Unsupported` with the Linux `hid_ft260` driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputStatus {
+    Disabled,
+    Unsupported,
+    Ok,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SensorModuleInfo {
@@ -85,6 +97,9 @@ pub struct SensorModuleInfo {
     pub vdd: bool,
     pub a: Pull,
     pub b: Pull,
+    /// Level of input C, once two reads in a row agree.
+    pub c: Option<bool>,
+    pub c_status: InputStatus,
 }
 
 /// Outputs to change; `None` keeps the current state.
@@ -117,6 +132,10 @@ pub struct SensorModule {
     vdd: bool,
     a: Pull,
     b: Pull,
+    c_status: InputStatus,
+    c: Option<bool>,
+    c_last: Option<bool>,
+    next_c: Duration,
 }
 
 fn read(bus: &mut dyn I2cBus, reg: u8) -> Result<u8, BusError> {
@@ -139,6 +158,10 @@ impl SensorModule {
             vdd: out & VDD == 0,
             a: Pull::from_output(out, A_4K7, A_56R),
             b: Pull::from_output(out, B_4K7, B_56R),
+            c_status: InputStatus::Disabled,
+            c: None,
+            c_last: None,
+            next_c: Duration::ZERO,
         }
     }
 
@@ -174,7 +197,42 @@ impl SensorModule {
             vdd: self.vdd,
             a: self.a,
             b: self.b,
+            c: self.c,
+            c_status: self.c_status,
         }
+    }
+
+    pub fn set_read_c(&mut self, on: bool) {
+        self.c_status = if on {
+            InputStatus::Ok
+        } else {
+            InputStatus::Disabled
+        };
+        (self.c, self.c_last, self.next_c) = (None, None, Duration::ZERO);
+    }
+
+    /// Clock time of the next read of input C, if it is read.
+    pub fn next(&self) -> Option<Duration> {
+        (self.c_status == InputStatus::Ok).then_some(self.next_c)
+    }
+
+    /// Read input C; `true` when [`Self::info`] changed.
+    pub fn poll_c(&mut self, bus: &mut dyn I2cBus, now: Duration) -> Result<bool, BusError> {
+        self.next_c = now + IDLE_SLICE;
+        let Some(level) = bus.header_p7()? else {
+            self.c_status = InputStatus::Unsupported;
+            self.c = None;
+            return Ok(true);
+        };
+        if self.c_last.replace(level) != Some(level) || self.c == Some(level) {
+            return Ok(false);
+        }
+        self.c = Some(level);
+        info!(
+            "Sensor Module input C {}",
+            if level { "high" } else { "low" }
+        );
+        Ok(true)
     }
 
     pub fn set(&mut self, bus: &mut dyn I2cBus, change: &IoChange) -> Result<(), BusError> {
@@ -210,7 +268,7 @@ impl SensorModule {
             }
         }
         reset(bus)?;
-        *self = Self::new(self.channel, ALL_OFF);
+        (self.vdd, self.a, self.b) = (false, Pull::Off, Pull::Off);
         info!(
             "Sensor Module on I2C channel {} lost its configuration, every output off",
             self.channel

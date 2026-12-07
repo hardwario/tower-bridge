@@ -40,7 +40,7 @@ const PULSE_RETRY: Duration = Duration::from_secs(1);
 const PULSE_RETRIES: u8 = 5;
 /// How often relay commands are checked while a measurement waits for its
 /// sensors.
-const IDLE_SLICE: Duration = Duration::from_millis(25);
+pub(crate) const IDLE_SLICE: Duration = Duration::from_millis(25);
 
 /// Why a command could not be carried out.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Serialize)]
@@ -97,6 +97,7 @@ pub enum AcqCommand {
     /// Change the Sensor Module's outputs (between measurements); replies
     /// with its state.
     SetIo(IoChange, Option<Reply<SensorModuleInfo>>),
+    SetReadInputC(bool),
     Shutdown,
 }
 
@@ -139,6 +140,7 @@ pub struct AcqConfig {
     /// Where sensors keep state between runs (the LP8 sensor state, the
     /// SGPC3 baseline); none keeps nothing.
     pub state_dir: Option<std::path::PathBuf>,
+    pub read_input_c: bool,
 }
 
 impl Default for AcqConfig {
@@ -147,6 +149,7 @@ impl Default for AcqConfig {
             interval: Duration::from_secs(10),
             channel: ChannelMode::Auto,
             state_dir: None,
+            read_input_c: false,
         }
     }
 }
@@ -499,6 +502,7 @@ impl Worker {
         let clock = Arc::clone(&self.clock);
         // Only transport failures come back; sensor failures are counted.
         s.sensors.service(&mut *s.bus, clock.as_ref())?;
+        self.poll_input_c(&mut *s.bus, s.io)?;
         let Some(module) = s.gps.as_mut() else {
             return Ok(());
         };
@@ -539,10 +543,11 @@ impl Worker {
     /// Clock time of the next background job.
     fn background_due(s: &Session<'_>) -> Option<Duration> {
         let gps = s.gps.as_ref().map(GpsModule::next);
-        match (s.sensors.next_service(), gps) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        let input_c = s.io.as_ref().and_then(SensorModule::next);
+        [s.sensors.next_service(), gps, input_c]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Look for the NFC Tag again; it also catches a URL a phone wrote.
@@ -577,7 +582,31 @@ impl Worker {
         io: &mut Option<SensorModule>,
     ) -> Result<(), BusError> {
         *io = SensorModule::detect(bus, &RELAY_CHANNELS)?;
+        if let Some(module) = io.as_mut() {
+            module.set_read_c(self.config.read_input_c);
+        }
         self.emit_io(io.as_ref().map(SensorModule::info));
+        Ok(())
+    }
+
+    fn poll_input_c(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        io: &mut Option<SensorModule>,
+    ) -> Result<(), BusError> {
+        let now = self.clock.now();
+        let Some(module) = io
+            .as_mut()
+            .filter(|m| m.next().is_some_and(|next| now >= next))
+        else {
+            return Ok(());
+        };
+        match module.poll_c(bus, now) {
+            Ok(true) => self.emit_io(Some(module.info())),
+            Ok(false) => {}
+            Err(e) if e.is_fatal() => return Err(e),
+            Err(e) => debug!("Sensor Module input C: {e}"),
+        }
         Ok(())
     }
 
@@ -807,11 +836,13 @@ impl Worker {
     }
 
     /// While a measurement waits for its sensors (until `until`, clock time),
-    /// keep the relay responsive: switch on request and end pulses on time.
+    /// keep the relay responsive (switch on request and end pulses on time)
+    /// and read input C.
     fn measure_idle(
         &mut self,
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
+        io: &mut Option<SensorModule>,
         until: Duration,
     ) -> bool {
         let mut used = false;
@@ -823,6 +854,8 @@ impl Worker {
             while let Ok(cmd) = self.rx.try_recv() {
                 used |= self.relay_command(bus, relay, cmd);
             }
+            // A lost bridge fails the measurement's next transfer.
+            let _ = self.poll_input_c(bus, io);
             let now = self.clock.now();
             if now >= until {
                 return used;
@@ -1048,7 +1081,7 @@ impl Worker {
             let ts = unix_ms();
             let clock = Arc::clone(&self.clock);
             let measured = sensors.measure_with(bus, clock.as_ref(), &mut |bus, until| {
-                self.measure_idle(bus, &mut relay, until)
+                self.measure_idle(bus, &mut relay, &mut io, until)
             });
             match measured {
                 Ok(reports) => {
@@ -1247,6 +1280,13 @@ impl Worker {
                     };
                     if let Some(reply) = reply {
                         let _ = reply.send(result);
+                    }
+                }
+                AcqCommand::SetReadInputC(on) => {
+                    self.config.read_input_c = on;
+                    if let Some(module) = target.as_mut().and_then(|s| s.io.as_mut()) {
+                        module.set_read_c(on);
+                        self.emit_io(Some(module.info()));
                     }
                 }
                 // Served above while connected.
@@ -1703,6 +1743,42 @@ mod tests {
         assert!(matches!(set, Ok(Ok(SensorModuleInfo { vdd: true, .. }))));
         let event = recv_until(&rx, |e| matches!(e, AcqEvent::Io(Some(i)) if i.vdd));
         assert!(event.is_some());
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    #[test]
+    fn reads_input_c() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let p7 = Arc::new(AtomicBool::new(true));
+        let level = p7.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, Arc::default());
+            let module = Box::new(crate::bus::mock::SimTca9534a::new());
+            bus.attach(0, crate::sensor_module::ADDRESS, module);
+            bus.p7 = Some(level.clone());
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let config = AcqConfig {
+            interval: Duration::from_secs(2),
+            read_input_c: true,
+            ..AcqConfig::default()
+        };
+        let acq = match Acquisition::spawn(config, opener, fast(100), tx) {
+            Ok(a) => a,
+            Err(e) => panic!("spawn failed: {e}"),
+        };
+        let high = recv_until(&rx, |e| {
+            matches!(e, AcqEvent::Io(Some(i)) if i.c == Some(true)
+                && i.c_status == crate::sensor_module::InputStatus::Ok)
+        });
+        assert!(high.is_some(), "input C high reported");
+        p7.store(false, Ordering::Relaxed);
+        let low = recv_until(
+            &rx,
+            |e| matches!(e, AcqEvent::Io(Some(i)) if i.c == Some(false)),
+        );
+        assert!(low.is_some(), "input C low reported");
         acq.shutdown(Duration::from_secs(2));
     }
 

@@ -302,6 +302,13 @@ impl Default for RelaySettings {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct IoSettings {
+    /// Off by default: input C floats unless something drives it.
+    pub read_input_c: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
 pub struct ApiSettings {
@@ -370,6 +377,7 @@ pub struct Settings {
     pub mqtt: MqttSettings,
     pub api: ApiSettings,
     pub relay: RelaySettings,
+    pub io: IoSettings,
     pub charts: ChartStyles,
 }
 
@@ -395,6 +403,7 @@ impl Default for Settings {
             mqtt: MqttSettings::default(),
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
+            io: IoSettings::default(),
             charts: ChartStyles::default(),
         }
     }

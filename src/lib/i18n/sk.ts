@@ -164,6 +164,13 @@ export const sk: Messages = {
     limits: "Čítanie svoriek A a B (digitálne, analógovo, 1-Wire) potrebuje Core Module: Bridge Module ich neprepája.",
     failed: "Prepnutie zlyhalo: {error}",
     gone: "Sensor Module neodpovedá.",
+    inputC: "Vstup C",
+    high: "Vysoká",
+    low: "Nízka",
+    inputCOff:
+      "Čítanie zapnite, len keď vstup C (pin P7 hlavičky) niečo riadi, napríklad senzor s pull-upom. Nezapojený vstup pláva a náhodne sa mení.",
+    inputCUnsupported:
+      "Linux má most otvorený cez ovládač hid_ft260, ktorý vstup C čítať nevie. V termináli spustite sudo modprobe -r hid_ft260, potom most odpojte a znova zapojte (platí do reštartu počítača).",
   },
   data: {
     title: "Dáta",
