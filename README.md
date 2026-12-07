@@ -104,7 +104,8 @@ and a chart of the chosen span.
 - **GPS Module:** fix, position on an offline map (with a link to
   OpenStreetMap), altitude and satellites
 - **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag
-- **LCD Module:** set the LED's colour or let it blink; it blinks red while an alert is active
+- **LCD Module:** set the LED's colour or let it blink; it blinks red while an alert is active.
+  Its buttons can switch the relay, silence the LED's alert signal or set a mark in the charts
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/manual/images/en/relay.dark.webp">
