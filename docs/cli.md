@@ -5,7 +5,8 @@ does everything the app does without a window:
 
 - shows the values in a terminal dashboard;
 - prints them for scripts, as text or JSON;
-- switches the TOWER Relay Module and writes the TOWER NFC Tag;
+- switches the TOWER Relay Module, sets the LED of the TOWER LCD Module and
+  writes the TOWER NFC Tag;
 - exports the history;
 - runs as a service on a computer without a desktop, such as a Raspberry Pi
   next to the bridge. The service records the history, checks the alert
@@ -64,6 +65,7 @@ tower-bridge-cli --json watch | jq .  # the same as NDJSON
 tower-bridge-cli relay                # the Relay Module's state
 tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
+tower-bridge-cli lcd red --blink      # the LED of the LCD Module (or off); without a running app it stays lit until Ctrl+C
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli identify             # blink the LED on the bridge
@@ -252,8 +254,8 @@ the running instance's API server, which needs `api.enabled` and `api.mcp`
 With `--json`:
 
 - `status` prints `{"via": ..., "status": {"device", "latest", "relay", "nfc",
-  "gps", "active_alerts", "mqtt", "sample_interval_ms"}}`;
-- `relay`, `gps` and `nfc` print their objects as in the REST API
+  "gps", "lcd", "active_alerts", "mqtt", "sample_interval_ms"}}`;
+- `relay`, `lcd`, `gps` and `nfc` print their objects as in the REST API
   ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md));
 - `watch` prints one object per line. Readings have `"type": "reading"`;
   changes of the bridge, the relay, the NFC Tag and alerts have `"type":

@@ -160,6 +160,23 @@ export const pl: Messages = {
     failed: "Przełączenie nie powiodło się: {error}",
     gone: "Relay Module nie odpowiada.",
   },
+  lcd: {
+    title: "LED",
+    colors: {
+      off: "Wyłączony",
+      red: "Czerwony",
+      green: "Zielony",
+      blue: "Niebieski",
+      yellow: "Żółty",
+      cyan: "Błękitny",
+      magenta: "Purpurowy",
+      white: "Biały",
+    },
+    blink: "Migać",
+    alertSignal: "Dioda LED sygnalizuje aktywny alarm.",
+    failed: "Ustawienie diody LED nie powiodło się: {error}",
+    gone: "LCD Module nie odpowiada.",
+  },
   data: {
     title: "Dane",
     range: "Zakres czasu",
@@ -261,6 +278,11 @@ export const pl: Messages = {
     channelHint: "Gdzie szukać Climate Module i tagów czujników; opcja „Automatycznie” używa obu kanałów.",
     channelAuto: "Automatycznie",
     channelN: "Kanał {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Sygnalizuj alarmy diodą LED",
+      ledAlertHint: "Miga na czerwono, dopóki alarm jest aktywny.",
+    },
     mqtt: {
       title: "MQTT",
       description:

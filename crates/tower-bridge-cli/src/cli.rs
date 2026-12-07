@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 
+use tower_bridge_core::lcd::LedColor;
+
 use crate::cmd::toolbox::ToolboxArgs;
 
 const AFTER_HELP: &str = "\
@@ -71,6 +73,15 @@ pub enum Command {
     },
     /// Show the GPS position and fix.
     Gps,
+    /// Show the LED of the LCD Module, or set it; without a running app it stays lit until Ctrl+C.
+    Lcd {
+        /// A colour such as red, or off.
+        #[arg(id = "led", value_name = "COLOR", value_parser = led_color)]
+        color: Option<LedColor>,
+        /// Blink once a second.
+        #[arg(long, requires = "led")]
+        blink: bool,
+    },
     /// Show the URL on the NFC Tag, or write a new one.
     Nfc {
         #[command(subcommand)]
@@ -97,6 +108,10 @@ pub enum Command {
     Mcp,
     /// Low-level tools for bringing up hardware; they open the bridge directly.
     Toolbox(ToolboxArgs),
+}
+
+fn led_color(s: &str) -> Result<LedColor, String> {
+    serde_json::from_value(serde_json::Value::String(s.into())).map_err(|e| e.to_string())
 }
 
 #[derive(Subcommand)]

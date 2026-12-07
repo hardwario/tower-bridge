@@ -111,6 +111,17 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
             ),
         );
     }
+    if let Some(l) = &snap.lcd {
+        line(
+            out,
+            "LED",
+            &format!(
+                "{}  {}",
+                led_text(l),
+                s.dim(&format!("I²C channel {}, 0x{:02X}", l.channel, l.address))
+            ),
+        );
+    }
     if let Some(m) = &snap.mqtt {
         line(out, "MQTT", &mqtt_text(out, m));
     }
@@ -148,6 +159,20 @@ pub fn relay_text(out: Out, state: Option<bool>) -> String {
         Some(false) => out.style.bad(text),
         None => out.style.dim(text),
     }
+}
+
+pub fn led_text(l: &tower_bridge_core::lcd::LcdInfo) -> String {
+    let mut text = serde_json::to_value(l.led.color)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default();
+    if l.led.blink {
+        text += ", blinking";
+    }
+    if l.alert_signal {
+        text += " (signals an alert)";
+    }
+    text
 }
 
 pub fn gps_summary(g: &tower_bridge_core::gps::GpsInfo) -> String {

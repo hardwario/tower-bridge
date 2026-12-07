@@ -7,6 +7,7 @@
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
+//                   &lcd=1|signal (an LCD Module on channel 0; signal: its LED signals an active alert)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 
@@ -21,6 +22,8 @@ import type {
   DeviceState,
   GpsInfo,
   History,
+  LcdInfo,
+  LedState,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -239,6 +242,7 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
+  lcd: { led_alert: true },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
@@ -301,6 +305,13 @@ let nfc: NfcInfo | null =
         formatted: nfcParam !== "unformatted",
       };
 
+// ?lcd=1|signal shows an LCD Module on channel 0.
+const lcdParam = params.get("lcd");
+let lcd: LcdInfo | null =
+  lcdParam === null
+    ? null
+    : { channel: 0, address: 0x3c, led: { color: "green", blink: false }, alert_signal: lcdParam === "signal" };
+
 // ?gps=fix|nofix shows a GPS Module on channel 0.
 const gpsParam = params.get("gps");
 const gps: GpsInfo | null =
@@ -333,6 +344,7 @@ const snapshot: Snapshot = {
   relay,
   nfc,
   gps,
+  lcd,
   latest,
   settings,
   open_at_login: true,
@@ -441,6 +453,13 @@ mockIPC(
         }, ms);
         return new Promise((resolve) => setTimeout(() => resolve(relay), 300));
       }
+      case "set_led":
+        return new Promise((resolve, reject) =>
+          setTimeout(() => {
+            if (!lcd) return reject({ code: "no_lcd", message: "TOWER LCD Module not found" });
+            resolve((lcd = { ...lcd, led: a.led as LedState }));
+          }, 200),
+        );
       case "open_map":
         return null;
       case "write_nfc_url":

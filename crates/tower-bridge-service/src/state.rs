@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tower_bridge_core::acquisition::AcqCommand;
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -72,6 +73,7 @@ pub struct ServiceState {
     pub relay: RwLock<Option<RelayInfo>>,
     pub nfc: RwLock<Option<NfcInfo>>,
     pub gps: RwLock<Option<GpsInfo>>,
+    pub lcd: RwLock<Option<LcdInfo>>,
     pub alerts: RwLock<Vec<ActiveAlert>>,
     pub mqtt: RwLock<MqttState>,
     pub api: RwLock<ApiState>,

@@ -159,6 +159,23 @@ export const cs: Messages = {
     failed: "Přepnutí selhalo: {error}",
     gone: "Relay Module neodpovídá.",
   },
+  lcd: {
+    title: "LED",
+    colors: {
+      off: "Vypnuto",
+      red: "Červená",
+      green: "Zelená",
+      blue: "Modrá",
+      yellow: "Žlutá",
+      cyan: "Azurová",
+      magenta: "Purpurová",
+      white: "Bílá",
+    },
+    blink: "Blikat",
+    alertSignal: "LED signalizuje aktivní alert.",
+    failed: "Nastavení LED selhalo: {error}",
+    gone: "LCD Module neodpovídá.",
+  },
   data: {
     title: "Data",
     range: "Časový rozsah",
@@ -260,6 +277,11 @@ export const cs: Messages = {
     channelHint: "Kde hledat Climate Module a senzorové tagy; volba „Automaticky“ používá oba kanály.",
     channelAuto: "Automaticky",
     channelN: "Kanál {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signalizovat alerty LED",
+      ledAlertHint: "Bliká červeně, dokud je alert aktivní.",
+    },
     mqtt: {
       title: "MQTT",
       description:

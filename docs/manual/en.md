@@ -87,6 +87,14 @@ The relay is latching, so it keeps its position without power. Its state is **TR
 
 ![A pulse to TRUE](diagrams/relay-pulse.svg)
 
+### LED {#lcd}
+
+![The LED card](images/en/lcd.webp)
+
+The TOWER LCD Module has an RGB LED. The **LED** card appears when the module is connected. Click a colour to light the LED, or **Off** to switch it off; **Blink** makes it blink once a second. While an alert is active the LED blinks red instead and the card says so; the colour you chose comes back when the last alert ends ([Alerts](#alerts)). You can turn this off with **Signal alerts with the LED** in Settings. The LED goes off when the app quits.
+
+The module's display and buttons cannot be used through the Bridge Module.
+
 ### CO₂ and VOC {#air}
 
 CO₂ and VOC panels appear when a TOWER CO2 Module or a VOC-LP Tag is connected.
@@ -137,6 +145,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 - **General:** appearance (system, light, dark), language, date format, time format, decimal separator (a point or a comma; Automatic follows the language), temperature unit, the value shown next to the menu bar or tray icon, and open at login.
 - **Measurement:** the sea-level pressure for the altitude estimate, and the I²C channels to look for sensors on (Automatic uses both).
+- **LCD Module:** **Signal alerts with the LED** makes the LED blink red while an alert is active ([LED](#lcd)).
 - **Data:** how long readings are kept and where the data folder is.
 - **About:** the version, and whether a newer one is out ([Updates](#updates)).
 

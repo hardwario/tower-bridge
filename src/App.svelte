@@ -57,7 +57,7 @@
 
   /** Every module, one per line, without the brand (too long here), A to Z (the user, 2026-10-18). */
   const devices = $derived(
-    moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps)
+    moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps, live.lcd)
       .map((m) => ({
         key: `${m.channel}:${m.product}`,
         channel: m.channel,

@@ -153,6 +153,23 @@ export const en = {
     failed: "Switching failed: {error}",
     gone: "The Relay Module does not respond.",
   },
+  lcd: {
+    title: "LED",
+    colors: {
+      off: "Off",
+      red: "Red",
+      green: "Green",
+      blue: "Blue",
+      yellow: "Yellow",
+      cyan: "Cyan",
+      magenta: "Magenta",
+      white: "White",
+    },
+    blink: "Blink",
+    alertSignal: "The LED signals an active alert.",
+    failed: "Setting the LED failed: {error}",
+    gone: "The LCD Module does not respond.",
+  },
   data: {
     title: "Data",
     range: "Time range",
@@ -249,6 +266,11 @@ export const en = {
     channelHint: "Where to look for the Climate Module and sensor tags; Automatic uses both channels.",
     channelAuto: "Automatic",
     channelN: "Channel {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signal alerts with the LED",
+      ledAlertHint: "Blinks red while an alert is active.",
+    },
     mqtt: {
       title: "MQTT",
       description:

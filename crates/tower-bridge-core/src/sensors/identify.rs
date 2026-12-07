@@ -81,10 +81,14 @@ pub fn scan(bus: &mut dyn I2cBus) -> Result<Vec<Found>, BusError> {
             add(address, part);
         }
     }
-    // The expanders of the Relay, CO2 and GPS Modules; reading the
+    let apds = id8(bus, crate::lcd::APDS, crate::lcd::APDS_ID_REG)? == Some(crate::lcd::APDS_ID);
+    if apds {
+        add(crate::lcd::APDS, "APDS-9960");
+    }
+    // The expanders of the Relay, CO2, GPS and LCD Modules; reading the
     // direction register leaves the outputs alone.
     for address in (0x20..=0x27).chain(0x38..=0x3F) {
-        if id8(bus, address, 0x03)?.is_some() {
+        if !(apds && address == crate::lcd::APDS) && id8(bus, address, 0x03)?.is_some() {
             add(
                 address,
                 if address >= 0x38 {

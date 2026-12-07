@@ -219,6 +219,29 @@ impl SimDevice for SimTca9534a {
     }
 }
 
+#[derive(Default)]
+pub struct SimApds9960 {
+    pointer: u8,
+}
+
+impl SimDevice for SimApds9960 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        if let Some(&reg) = data.first() {
+            self.pointer = reg;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        buf.fill(if self.pointer == crate::lcd::APDS_ID_REG {
+            crate::lcd::APDS_ID
+        } else {
+            0
+        });
+        Ok(())
+    }
+}
+
 /// The TOWER CO2 Module as the driver sees it: its TCA9534A at 0x38 (supply,
 /// enable, RDY on P7) and the SC16IS740 UART at 0x4D in front of a Senseair
 /// LP8. The LP8 answers a write frame with its acknowledgement and RDY high,
@@ -933,9 +956,9 @@ impl SimDevice for SimMpl3115a2 {
 
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2, a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter and
-/// Barometer Tags (somewhere a bit cooler and brighter) and a GPS Module with
-/// a fix on channel 1.
+/// VOC-LP Tag, an NFC Tag and an LCD Module on channel 0, and the Humidity,
+/// Lux Meter and Barometer Tags (somewhere a bit cooler and brighter) and a GPS
+/// Module with a fix on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -952,6 +975,8 @@ impl SimulatedBridge {
         let tags: SharedEnv = Arc::new(Mutex::new(Values::default()));
         let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env.clone());
         bus.attach(0, crate::relay::ADDR_DEFAULT, Box::new(SimTca9534a::new()));
+        bus.attach(0, crate::lcd::EXPANDER, Box::new(SimTca9534a::new()));
+        bus.attach(0, crate::lcd::APDS, Box::new(SimApds9960::default()));
         bus.attach(1, 0x40, Box::new(SimSht20::new(tags.clone())));
         bus.attach(1, 0x44, Box::new(SimOpt3001::new(tags.clone())));
         bus.attach(1, 0x60, Box::new(SimMpl3115a2::new(tags.clone())));

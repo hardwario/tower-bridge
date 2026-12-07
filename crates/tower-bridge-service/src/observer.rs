@@ -8,6 +8,7 @@
 
 use tower_bridge_core::alerts::{ActiveAlert, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -25,6 +26,7 @@ pub trait Observer: Send + Sync + 'static {
     fn relay(&self, state: &ServiceState, relay: Option<&RelayInfo>) {}
     fn nfc(&self, state: &ServiceState, nfc: Option<&NfcInfo>) {}
     fn gps(&self, state: &ServiceState, gps: Option<&GpsInfo>) {}
+    fn lcd(&self, state: &ServiceState, lcd: Option<&LcdInfo>) {}
     /// An alert started or ended; `event.notify` says whether to tell the
     /// user (not within the repeat interval).
     fn alert(&self, state: &ServiceState, event: &AlertEvent) {}

@@ -123,6 +123,25 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
 }
 
 #[test]
+fn lcd_on_the_simulated_bridge() {
+    let d = data();
+    cli(&d)
+        .args(["--simulate", "lcd"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("TOWER LCD Module"));
+    let json = cli(&d)
+        .args(["--simulate", "--json", "lcd", "off"])
+        .assert()
+        .success();
+    let v: serde_json::Value =
+        serde_json::from_slice(&json.get_output().stdout).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(v["led"]["color"], "off");
+    cli(&d).args(["lcd", "purple"]).assert().code(2);
+    cli(&d).args(["lcd", "--blink"]).assert().code(2);
+}
+
+#[test]
 fn watch_prints_ndjson() {
     let d = data();
     let out = cli(&d)

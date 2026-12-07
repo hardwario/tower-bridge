@@ -61,6 +61,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Command::Watch { count } => watch::watch(&ctx, out, count),
         Command::Relay { action } => devices::relay(&ctx, out, action),
         Command::Gps => devices::gps(&ctx, out),
+        Command::Lcd { color, blink } => devices::lcd(&ctx, out, color, blink),
         Command::Nfc { action } => devices::nfc(&ctx, out, action),
         Command::Identify => status::identify(&ctx, out),
         Command::Rescan => status::rescan(&ctx, out),

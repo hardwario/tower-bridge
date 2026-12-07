@@ -7,6 +7,7 @@ describe("dashboard layout", () => {
     // panel too: the new panels go to their default places, the card is dropped.
     const saved = ["temperature", "relay", "humidity", "illuminance", "pressure", "device", "nfc"] as never[];
     expect(mergeOrder(saved)).toEqual([
+      "lcd",
       "temperature",
       "relay",
       "humidity",
@@ -22,6 +23,7 @@ describe("dashboard layout", () => {
   it("starts from the defaults and drops what it does not know", () => {
     expect(mergeOrder([])).toEqual([
       "relay",
+      "lcd",
       "temperature",
       "humidity",
       "illuminance",
@@ -33,6 +35,7 @@ describe("dashboard layout", () => {
     ]);
     expect(mergeOrder(["device" as never, "bogus" as never, "relay", "relay"])).toEqual([
       "relay",
+      "lcd",
       "temperature",
       "humidity",
       "illuminance",

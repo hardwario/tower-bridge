@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crossbeam_channel::Receiver;
 use tower_bridge_core::acquisition::{AcqCommand, AcqError, Reply, RescanOutcome};
+use tower_bridge_core::lcd::{LcdInfo, LedState};
 use tower_bridge_core::mqtt::{MqttCommand, warn_rarely};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -89,6 +90,10 @@ impl ServiceState {
             |r| AcqCommand::SetRelay(state, Some(r)),
             Duration::from_secs(5),
         )
+    }
+
+    pub fn set_led(&self, led: LedState) -> Result<LcdInfo, AcqError> {
+        self.request(|r| AcqCommand::SetLed(led, Some(r)), Duration::from_secs(5))
     }
 
     /// Timed relay pulse; the length defaults to the setting. Returns once

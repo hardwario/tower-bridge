@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{ApiBackend, ApiError, ApiInfo, ApiServer, Policy, stdio};
+use tower_bridge_core::lcd::{LcdInfo, LedState};
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
 use tower_bridge_core::relay::RelayInfo;
@@ -232,6 +233,14 @@ impl ApiBackend for Backend {
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
+    fn lcd(&self) -> Option<LcdInfo> {
+        self.state.upgrade().and_then(|s| *s.lcd.read())
+    }
+
+    fn set_led(&self, led: LedState) -> Result<LcdInfo, ApiError> {
+        self.state()?.set_led(led).map_err(api_error)
+    }
+
     fn mqtt(&self) -> serde_json::Value {
         self.state
             .upgrade()
@@ -256,7 +265,7 @@ impl ApiBackend for Backend {
 
 fn api_error(e: AcqError) -> ApiError {
     match e {
-        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc => {
+        AcqError::NotConnected | AcqError::NoRelay | AcqError::NoNfc | AcqError::NoLcd => {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),

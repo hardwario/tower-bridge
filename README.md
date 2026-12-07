@@ -77,7 +77,8 @@ Windows and macOS need no driver. On Linux, install the udev rule (see
 </table>
 
 Also supported: the **TOWER VOC-LP Tag** (TVOC, humidity compensated) and the
-**TOWER NFC Tag** (a URL that phones open when they touch it).
+**TOWER NFC Tag** (a URL that phones open when they touch it) and the LED of
+the **TOWER LCD Module**.
 
 ## Features
 
@@ -96,13 +97,14 @@ and a chart of the chosen span.
   <img src="docs/manual/images/en/chart.webp" width="460" alt="A temperature panel with two sensors, min, average and max lines, and the alert band">
 </picture>
 
-### Relay, GPS and NFC
+### Relay, GPS, NFC and LED
 
 - **Relay Module:** switch it to TRUE or FALSE, or pulse it for a set time, from
   the dashboard, REST, MCP or MQTT
 - **GPS Module:** fix, position on an offline map (with a link to
   OpenStreetMap), altitude and satellites
 - **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag
+- **LCD Module:** set the LED's colour or let it blink; it blinks red while an alert is active
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/manual/images/en/relay.dark.webp">

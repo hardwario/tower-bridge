@@ -8,9 +8,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
-use tower_bridge_core::acquisition::AcqEvent;
+use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::LcdInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
@@ -180,6 +181,7 @@ impl Hub {
                     Ok(AcqEvent::Relay(r)) => self.on_relay(r),
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
+                    Ok(AcqEvent::Lcd(l)) => self.on_lcd(l),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -277,6 +279,12 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
+        self.signal_alerts(&self.state.settings());
+    }
+
+    fn signal_alerts(&self, settings: &Settings) {
+        let on = settings.lcd.led_alert && !self.state.alerts.read().is_empty();
+        let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -322,6 +330,11 @@ impl Hub {
     fn on_nfc(&mut self, nfc: Option<NfcInfo>) {
         *self.state.nfc.write() = nfc.clone();
         self.state.observer().nfc(&self.state, nfc.as_ref());
+    }
+
+    fn on_lcd(&mut self, lcd: Option<LcdInfo>) {
+        *self.state.lcd.write() = lcd;
+        self.state.observer().lcd(&self.state, lcd.as_ref());
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {
@@ -481,6 +494,9 @@ impl Hub {
             let active = self.engine.active();
             *self.state.alerts.write() = active.clone();
             self.state.observer().alerts_active(&self.state, &active);
+        }
+        if old.alerts != new.alerts || old.lcd != new.lcd {
+            self.signal_alerts(new);
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);

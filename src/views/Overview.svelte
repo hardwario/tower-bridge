@@ -7,6 +7,7 @@
   import MetricCard, { type PanelLine } from "../lib/components/MetricCard.svelte";
   import RelayCard from "../lib/components/RelayCard.svelte";
   import NfcCard from "../lib/components/NfcCard.svelte";
+  import LcdCard from "../lib/components/LcdCard.svelte";
   import GpsCard from "../lib/components/GpsCard.svelte";
   import SegmentedControl from "../lib/components/SegmentedControl.svelte";
   import { NO_VALUE, fmtDateTime, fmtDuration, fmtNumber } from "../lib/format";
@@ -126,13 +127,14 @@
         )
       : [],
   );
-  const modules = $derived(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps));
+  const modules = $derived(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps, live.lcd));
   /** Measurement intervals offered in the header, in milliseconds (other values set through the API also show). */
   const INTERVALS = [5_000, 10_000, 20_000, 60_000, 180_000];
 
   const panels = $derived(
     layout.order.filter((id) => {
       if (id === "relay") return !!live.relay;
+      if (id === "lcd") return !!live.lcd;
       if (id === "nfc") return !!live.nfc;
       if (id === "gps") return !!live.gps;
       // A measurement nothing connected measures has no panel.
@@ -267,7 +269,7 @@
       <div
         class="panel"
         style:order={2 * i}
-        class:wide={id === "relay" || id === "nfc" || id === "gps" || layout.maximized === id}
+        class:wide={id === "relay" || id === "lcd" || id === "nfc" || id === "gps" || layout.maximized === id}
         class:dragging={layout.dragging === id}
         data-panel={id}
         animate:flip={{ duration: 220 }}
@@ -275,6 +277,8 @@
         <div class="lift">
           {#if id === "relay"}
             {#if live.relay}<RelayCard relay={live.relay} ondragstart={(e) => layout.startDrag(e, "relay")} />{/if}
+          {:else if id === "lcd"}
+            {#if live.lcd}<LcdCard lcd={live.lcd} ondragstart={(e) => layout.startDrag(e, "lcd")} />{/if}
           {:else if id === "nfc"}
             {#if live.nfc}<NfcCard nfc={live.nfc} ondragstart={(e) => layout.startDrag(e, "nfc")} />{/if}
           {:else if id === "gps"}

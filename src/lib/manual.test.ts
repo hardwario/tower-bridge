@@ -32,6 +32,8 @@ const LABELS = [
   "relay.pulseFalse",
   "relay.pulseDuration",
   "relay.unknown",
+  "lcd.blink",
+  "settings.lcd.ledAlert",
   "data.exportCsv",
   "data.exportXlsx",
   "alerts.below",

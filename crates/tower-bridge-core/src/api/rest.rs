@@ -18,6 +18,7 @@ use super::mcp::{self, McpServer, RpcError};
 use super::security::{self, Access};
 use super::{ApiBackend, ApiError, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
+use crate::lcd::{LcdInfo, LedState};
 use crate::model::{Metric, Reading};
 use crate::relay::{RelayInfo, pulse_from_ms};
 
@@ -123,6 +124,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
+        .route("/api/v1/lcd", get(lcd).put(set_led))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/metrics", get(metrics))
@@ -178,6 +180,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "relay": "/api/v1/relay",
             "gps": "/api/v1/gps",
             "nfc": "/api/v1/nfc",
+            "lcd": "/api/v1/lcd",
             "metrics": "/metrics",
             "openapi": "/api/v1/openapi.json",
             "mcp": if policy.mcp { Some("/mcp") } else { None },
@@ -195,6 +198,7 @@ async fn status(State(ctx): State<Ctx>) -> Json<Value> {
         "device": ctx.backend.device(),
         "relay": ctx.backend.relay(),
         "nfc": ctx.backend.nfc(),
+        "lcd": ctx.backend.lcd(),
         "mqtt": ctx.backend.mqtt(),
         "latest_ts": ctx.backend.latest().iter().map(|r| r.ts).max(),
         "sample_interval_ms": ctx.backend.sample_interval_ms(),
@@ -517,6 +521,33 @@ async fn write_nfc(
     }
     let backend = ctx.backend.clone();
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
+}
+
+fn no_lcd() -> HttpError {
+    HttpError::new(
+        StatusCode::NOT_FOUND,
+        "no_lcd",
+        "no LCD Module is connected",
+    )
+}
+
+async fn lcd(State(ctx): State<Ctx>) -> HttpResult<Json<LcdInfo>> {
+    ctx.backend.lcd().map(Json).ok_or_else(no_lcd)
+}
+
+async fn set_led(
+    State(ctx): State<Ctx>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> HttpResult<Json<LcdInfo>> {
+    require_control(&ctx)?;
+    let Json(body) = body?;
+    let led: LedState =
+        serde_json::from_value(body).map_err(|e| HttpError::bad_request(e.to_string()))?;
+    if ctx.backend.lcd().is_none() {
+        return Err(no_lcd());
+    }
+    let backend = ctx.backend.clone();
+    Ok(Json(blocking(move || backend.set_led(led)).await?))
 }
 
 async fn relay(State(ctx): State<Ctx>) -> HttpResult<Json<RelayInfo>> {

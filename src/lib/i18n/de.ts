@@ -157,6 +157,23 @@ export const de: Messages = {
     failed: "Schalten fehlgeschlagen: {error}",
     gone: "Das Relay Module antwortet nicht.",
   },
+  lcd: {
+    title: "LED",
+    colors: {
+      off: "Aus",
+      red: "Rot",
+      green: "Grün",
+      blue: "Blau",
+      yellow: "Gelb",
+      cyan: "Cyan",
+      magenta: "Magenta",
+      white: "Weiß",
+    },
+    blink: "Blinken",
+    alertSignal: "Die LED signalisiert einen aktiven Alarm.",
+    failed: "Einstellen der LED fehlgeschlagen: {error}",
+    gone: "Das LCD Module antwortet nicht.",
+  },
   data: {
     title: "Daten",
     range: "Zeitraum",
@@ -254,6 +271,11 @@ export const de: Messages = {
     channelHint: "Wo nach dem Climate Module und Sensor-Tags gesucht wird; „Automatisch“ nutzt beide Kanäle.",
     channelAuto: "Automatisch",
     channelN: "Kanal {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Alarme mit der LED anzeigen",
+      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv ist.",
+    },
     mqtt: {
       title: "MQTT",
       description:

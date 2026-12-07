@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::{ApiBackend, ApiError, ApiInfo, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
+use crate::lcd::LedState;
 use crate::model::{DeviceErrorKind, DeviceState, Metric, SensorSource};
 use crate::relay::{RelayInfo, pulse_from_ms};
 
@@ -175,7 +176,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "description": "Connection state of the TOWER Bridge Module, the modules and sensors found on \
         each I2C channel, the measurement interval, the Relay Module state (true, false, or null when \
         unknown), the GPS position (fix, latitude, longitude, altitude, satellites) when a GPS Module \
-        is connected, and the URL on the TOWER NFC Tag when one is connected.",
+        is connected, the URL on the TOWER NFC Tag when one is connected, and the LED of the TOWER LCD \
+        Module (color, blink, alert_signal) when one is connected.",
             "inputSchema": empty_schema(),
             "annotations": read_only,
         }),
@@ -237,6 +239,23 @@ or extends a running pulse. Returns once the relay has switched over.",
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+        }));
+        tools.push(json!({
+            "name": "set_led",
+            "title": "Set the LED",
+            "description": "Set the RGB LED of the TOWER LCD Module to a colour or off, steady or blinking (once a second). \
+While an alert is active and alert signalling is on, the LED blinks red and shows this colour once the alerts end. \
+Fails when no LCD Module is connected.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "color": { "type": "string", "enum": ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"] },
+                    "blink": { "type": "boolean" }
+                },
+                "required": ["color"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
         }));
         tools.push(json!({
             "name": "identify_device",
@@ -522,7 +541,7 @@ impl McpServer {
             "get_history" => self.history(&args),
             "get_alerts" => self.alerts(),
             "get_device_status" => Ok(self.device_status()),
-            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay"
+            "set_alert_threshold" | "identify_device" | "set_relay" | "pulse_relay" | "set_led"
                 if !allow_control =>
             {
                 Err(
@@ -532,6 +551,7 @@ impl McpServer {
             }
             "set_relay" => self.set_relay(&args),
             "pulse_relay" => self.pulse_relay(&args),
+            "set_led" => self.set_led(args),
             "set_alert_threshold" => self.set_alert_threshold(&args),
             "identify_device" => self
                 .backend
@@ -817,6 +837,7 @@ impl McpServer {
         }
         out["relay"] = self.backend.relay().map_or(Value::Null, |r| relay_json(&r));
         out["gps"] = self.backend.gps().map_or(Value::Null, |g| json!(g));
+        out["lcd"] = self.backend.lcd().map_or(Value::Null, |l| json!(l));
         out["nfc"] = self.backend.nfc().map_or(Value::Null, |n| {
             json!({ "url": n.url, "i2c_channel": n.channel, "i2c_address": format!("0x{:02X}", n.address) })
         });
@@ -830,6 +851,12 @@ impl McpServer {
             .ok_or("'state' must be true or false")?;
         let r = self.backend.set_relay(state).map_err(api_err)?;
         Ok(relay_json(&r))
+    }
+
+    fn set_led(&self, args: Value) -> Result<Value, String> {
+        let led: LedState = serde_json::from_value(args).map_err(|e| e.to_string())?;
+        let l = self.backend.set_led(led).map_err(api_err)?;
+        Ok(json!(l))
     }
 
     fn pulse_relay(&self, args: &Value) -> Result<Value, String> {

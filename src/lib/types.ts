@@ -121,6 +121,10 @@ export interface RelaySettings {
   pulse_duration_ms: number;
 }
 
+export interface LcdSettings {
+  led_alert: boolean;
+}
+
 export interface ApiSettings {
   enabled: boolean;
   port: number;
@@ -151,6 +155,7 @@ export interface Settings {
   mqtt: MqttSettings;
   api: ApiSettings;
   relay: RelaySettings;
+  lcd: LcdSettings;
   charts: Record<Metric, ChartStyle>;
 }
 
@@ -239,6 +244,21 @@ export interface RelayInfo {
   pulse_until: number | null;
 }
 
+export type LedColor = "off" | "red" | "green" | "blue" | "yellow" | "cyan" | "magenta" | "white";
+
+export interface LedState {
+  color: LedColor;
+  blink: boolean;
+}
+
+export interface LcdInfo {
+  channel: number;
+  address: number;
+  /** The colour set by the user; while alert_signal is on, the LED blinks red instead. */
+  led: LedState;
+  alert_signal: boolean;
+}
+
 /** What the GPS Module knows. */
 export interface GpsInfo {
   channel: number;
@@ -284,6 +304,7 @@ export interface Snapshot {
   relay: RelayInfo | null;
   nfc: NfcInfo | null;
   gps: GpsInfo | null;
+  lcd: LcdInfo | null;
   /** The latest reading of each I²C channel, in channel order. */
   latest: Reading[];
   settings: Settings;

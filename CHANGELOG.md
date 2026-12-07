@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- TOWER LCD Module: the app finds it and sets its RGB LED to one of seven
+  colours or off, steady or blinking, from the Dashboard's new LED card, the
+  CLI (`lcd`), REST (`/api/v1/lcd`) and MCP (`set_led`). While an alert is
+  active the LED blinks red (Settings, LCD Module). It goes off when the
+  program ends. The display, buttons and the APDS-9960 sensor are not used.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the

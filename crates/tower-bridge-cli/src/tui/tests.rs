@@ -80,6 +80,7 @@ fn snapshot() -> Snapshot {
             formatted: true,
         }),
         gps: None,
+        lcd: None,
         active_alerts: Vec::new(),
         mqtt: Some(MqttState::Connected {
             address: "broker:1883".into(),

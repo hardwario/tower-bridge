@@ -562,6 +562,42 @@ mod tests {
     }
 
     #[test]
+    fn lcd_endpoints() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        let addr = server.local_addr();
+        let ct = [("Content-Type", "application/json")];
+        let put = |body: &[u8]| {
+            request(
+                addr,
+                "PUT",
+                "/api/v1/lcd",
+                &ct,
+                body,
+                Duration::from_secs(5),
+            )
+        };
+
+        assert_eq!(get(&server, "/api/v1/lcd", &[])?.status, 404);
+        if let Ok(mut l) = backend.lcd.lock() {
+            *l = Some(crate::lcd::LcdInfo {
+                channel: 0,
+                address: 0x3C,
+                led: crate::lcd::LedState::default(),
+                alert_signal: false,
+            });
+        }
+        assert_eq!(put(br#"{"color":"red"}"#)?.status, 403);
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let r = put(br#"{"color":"red","blink":true}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert_eq!(json_body(&r)["led"], json!({"color": "red", "blink": true}));
+        assert_eq!(put(br#"{"color":"purple"}"#)?.status, 400);
+        Ok(())
+    }
+
+    #[test]
     fn relay_endpoints() -> std::io::Result<()> {
         let (server, backend) = start(open_policy())?;
         let addr = server.local_addr();

@@ -87,6 +87,14 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
+### LED {#lcd}
+
+![Karta LED](images/sk/lcd.webp)
+
+TOWER LCD Module má RGB LED. Karta **LED** sa zobrazí, keď je modul pripojený. Kliknutím na farbu LED rozsvietite, tlačidlom **Vypnuté** ju zhasnete; prepínač **Blikať** ju rozbliká raz za sekundu. Kým je aktívne upozornenie, LED namiesto toho bliká načerveno a karta to oznámi; zvolená farba sa vráti, keď skončí posledné upozornenie ([Upozornenia](#alerts)). Vypnúť to môžete voľbou **Signalizovať upozornenia LED** v Nastaveniach. Pri ukončení aplikácie LED zhasne.
+
+Displej a tlačidlá modulu cez Bridge Module používať nemožno.
+
 ### CO₂ a VOC {#air}
 
 Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module alebo VOC-LP Tag.
@@ -137,6 +145,7 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 
 - **Všeobecné:** vzhľad (podľa systému, svetlý, tmavý), jazyk, formát dátumu, formát času, desatinný oddeľovač (bodka alebo čiarka; voľba „Automaticky“ sa riadi jazykom), jednotka teploty, hodnota vedľa ikony v lište ponúk alebo oblasti oznámení a spúšťanie po prihlásení.
 - **Meranie:** tlak na hladine mora pre odhad nadmorskej výšky a kanály I²C, na ktorých sa hľadajú senzory (voľba „Automaticky“ používa oba).
+- **LCD Module:** **Signalizovať upozornenia LED** rozbliká LED načerveno, kým je aktívne upozornenie ([LED](#lcd)).
 - **Dáta:** ako dlho sa hodnoty uchovávajú a kde je priečinok s dátami.
 - **O aplikácii:** verzia a či vyšla novšia ([Aktualizácie](#updates)).
 

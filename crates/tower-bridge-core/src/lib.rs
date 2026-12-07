@@ -10,6 +10,7 @@ pub mod bus;
 pub mod climate;
 pub mod co2;
 pub mod gps;
+pub mod lcd;
 pub mod model;
 pub mod nfc;
 pub mod relay;
