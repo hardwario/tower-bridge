@@ -968,6 +968,7 @@ impl SimulatedBridge {
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgpc3(&mut bus, 0);
         let gps = attach_gps_module(&mut bus, 1);
+        bus.p7 = Some(Arc::new(AtomicBool::new(true)));
         let mut s = Self {
             bus,
             env,

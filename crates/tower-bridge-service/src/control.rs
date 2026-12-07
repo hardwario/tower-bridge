@@ -49,6 +49,11 @@ impl ServiceState {
         if old.i2c_channel != new.i2c_channel {
             let _ = self.acq_tx.send(AcqCommand::SetChannel(new.i2c_channel));
         }
+        if old.io != new.io {
+            let _ = self
+                .acq_tx
+                .send(AcqCommand::SetReadInputC(new.io.read_input_c));
+        }
         let _ = self.hub_tx.send(HubMsg::SettingsChanged {
             old: old.clone(),
             new: new.clone(),

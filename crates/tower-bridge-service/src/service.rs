@@ -161,7 +161,7 @@ impl Service {
                 interval: Duration::from_millis(settings.sample_interval_ms),
                 channel: settings.i2c_channel,
                 state_dir: Some(paths.data_dir.clone()),
-                read_input_c: false,
+                read_input_c: settings.io.read_input_c,
             },
             opener,
             Box::new(SystemClock::new()),
