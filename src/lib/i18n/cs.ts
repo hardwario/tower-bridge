@@ -159,6 +159,23 @@ export const cs: Messages = {
     failed: "Přepnutí selhalo: {error}",
     gone: "Relay Module neodpovídá.",
   },
+  lcd: {
+    title: "LED",
+    colors: {
+      off: "Vypnuto",
+      red: "Červená",
+      green: "Zelená",
+      blue: "Modrá",
+      yellow: "Žlutá",
+      cyan: "Azurová",
+      magenta: "Purpurová",
+      white: "Bílá",
+    },
+    blink: "Blikat",
+    alertSignal: "LED signalizuje aktivní alert.",
+    failed: "Nastavení LED selhalo: {error}",
+    gone: "LCD Module neodpovídá.",
+  },
   data: {
     title: "Data",
     range: "Časový rozsah",
