@@ -86,10 +86,10 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   alerts.rs                 pure alert engine (limits, hysteresis, repeat interval)
   store/                    SQLite schema, bucketed history, retention, CSV and XLSX export
   mqtt.rs                   client of the user's broker (rumqttc), publishing, relay commands
-  api/                      REST, OpenAPI, MCP (HTTP and stdio), security
+  api/                      REST, OpenAPI, live events (SSE), MCP (HTTP and stdio), security
 crates/tower-bridge-service/ the service the app and the CLI share; no Tauri dependency
   service.rs                start and stop: instance lock, settings, store, acquisition, hub, API (Mode::Full or Session)
-  hub.rs                    fans out acquisition events to the store, alerts, MQTT and the Observer
+  hub.rs                    fans out acquisition events to the store, alerts, MQTT, the Observer and the API's event stream
   observer.rs               what the service reports to its front end (app: webview, tray, notifications)
   control.rs                actions shared by the front ends, REST, MCP and MQTT; settings changes
   state.rs, api.rs          shared state; the API server and its backend; the MCP stdio bridge
@@ -127,6 +127,7 @@ FT260 ─USB HID─> bus ─> acquisition thread ──AcqEvent──> hub threa
                           ▲                                          ├─> SQLite writer
                           │ AcqCommand                               ├─> alert engine
                           │                                          ├─> MQTT publisher
+                          │                                          ├─> API event stream (/api/v1/events)
   front ends / REST / MCP / MQTT ─> control.rs                       └─> Observer: app (webview events,
                                                                          tray, notifications) or CLI
                                                                          (dashboard, log lines)
