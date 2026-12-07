@@ -72,7 +72,9 @@ pub fn document(info: &ApiInfo) -> Value {
                         "address": { "type": "integer", "description": "I2C address of the expander" },
                         "vdd": { "type": "boolean", "description": "Supply on terminal VDD" },
                         "a": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up of terminal A: off, 4.7 kΩ or 56 Ω" },
-                        "b": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up of terminal B" }
+                        "b": { "type": "string", "enum": ["off", "4k7", "56r"], "description": "Pull-up of terminal B" },
+                        "c": { "type": ["boolean", "null"], "description": "Level of input C (true high); null unless c_status is ok and two reads agree" },
+                        "c_status": { "type": "string", "enum": ["disabled", "unsupported", "ok"], "description": "Whether input C is read; unsupported with the Linux hid_ft260 driver" }
                     }
                 },
                 "IoChange": {
