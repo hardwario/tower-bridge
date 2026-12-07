@@ -334,6 +334,9 @@ fn acq(e: AcqError) -> anyhow::Error {
             crate::failure(exit::NOT_FOUND, "no TOWER Relay Module is connected", None)
         }
         AcqError::NoNfc => crate::failure(exit::NOT_FOUND, "no TOWER NFC Tag is connected", None),
+        AcqError::NoLcd => {
+            crate::failure(exit::NOT_FOUND, "no TOWER LCD Module is connected", None)
+        }
         AcqError::Nfc(m) | AcqError::Bus(m) => anyhow::anyhow!(m),
     }
 }
