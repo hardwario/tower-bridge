@@ -43,6 +43,7 @@ const AIR = params.get("co2") === "1";
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
   co2: number | null;
   voc: number | null;
+  eco2: number | null;
 };
 
 function values(ts: number, channel = 0): Mocked {
@@ -56,6 +57,7 @@ function values(ts: number, channel = 0): Mocked {
       pressure: v.pressure + 12,
       co2: null,
       voc: null,
+      eco2: null,
     };
   }
   const wall = ts / 1000;
@@ -71,6 +73,7 @@ function values(ts: number, channel = 0): Mocked {
     // People in the room during the day.
     co2: AIR ? Math.round(620 + 380 * Math.max(0, Math.sin(day - 2.2)) + 40 * drift + 8 * n()) : null,
     voc: AIR ? Math.round(110 + 90 * Math.max(0, Math.sin(day - 2.4)) + 20 * drift + 5 * n()) : null,
+    eco2: null,
   };
 }
 
@@ -98,6 +101,7 @@ function history(from: number, to: number, maxPoints = 900): History {
     pressure: empty(),
     co2: empty(),
     voc: empty(),
+    eco2: empty(),
   };
   for (let b = Math.floor(Math.max(from, first) / bucket) * bucket; b < Math.min(to, Date.now()); b += bucket) {
     h.t.push((b + bucket / 2) / 1000);
@@ -224,6 +228,7 @@ const settings: Settings = {
     pressure: { enabled: false, min: null, max: null, hysteresis: 100, cooldown_ms: 900_000, notify_recovery: true },
     co2: { enabled: true, min: null, max: 1200, hysteresis: 50, cooldown_ms: 900_000, notify_recovery: true },
     voc: { enabled: false, min: null, max: 500, hysteresis: 25, cooldown_ms: 900_000, notify_recovery: true },
+    eco2: { enabled: false, min: null, max: 1200, hysteresis: 50, cooldown_ms: 900_000, notify_recovery: true },
   },
   notify_device_lost: true,
   check_for_updates: true,
@@ -246,6 +251,7 @@ const settings: Settings = {
     pressure: { colors: ["violet", "green"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
     co2: { colors: ["green", "pink"], show_min: false, show_avg: true, show_max: true, hidden_channels: [] },
     voc: { colors: ["teal", "orange"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
+    eco2: { colors: ["blue", "gold"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
   },
   api: {
     enabled: true,

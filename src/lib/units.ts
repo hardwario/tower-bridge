@@ -51,11 +51,13 @@ export function unitLabel(metric: Metric, unit: TemperatureUnit): string {
       return "ppm";
     case "voc":
       return "ppb";
+    case "eco2":
+      return "ppm";
   }
 }
 
 export function decimals(metric: Metric): number {
-  return metric === "illuminance" || metric === "co2" || metric === "voc" ? 0 : 1;
+  return metric === "illuminance" || metric === "co2" || metric === "voc" || metric === "eco2" ? 0 : 1;
 }
 
 /** Barometric altitude in metres. */
