@@ -8,7 +8,9 @@ use std::sync::{Arc, Weak};
 use parking_lot::Mutex;
 use tower_bridge_core::acquisition::AcqError;
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
-use tower_bridge_core::api::{ApiBackend, ApiError, ApiInfo, ApiServer, Policy, stdio};
+use tower_bridge_core::api::{
+    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio,
+};
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
 use tower_bridge_core::relay::RelayInfo;
@@ -237,6 +239,10 @@ impl ApiBackend for Backend {
             .upgrade()
             .and_then(|s| serde_json::to_value(&*s.mqtt.read()).ok())
             .unwrap_or_default()
+    }
+
+    fn subscribe(&self) -> Option<broadcast::Receiver<ApiEvent>> {
+        self.state.upgrade().map(|s| s.events.subscribe())
     }
 
     fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {

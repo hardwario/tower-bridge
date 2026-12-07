@@ -22,6 +22,7 @@ pub mod stdio;
 
 pub use http_client::{HttpResponse, request};
 pub use server::ApiServer;
+pub use tokio::sync::broadcast;
 
 use std::time::Duration;
 
@@ -41,6 +42,14 @@ pub struct Policy {
     pub allow_control: bool,
     /// Serve the MCP endpoint.
     pub mcp: bool,
+}
+
+/// A change streamed to the clients of `/api/v1/events`.
+#[derive(Clone, Debug)]
+pub enum ApiEvent {
+    Reading(Reading),
+    Device(DeviceState),
+    Alerts(Vec<ActiveAlert>),
 }
 
 /// Identity reported by the API and the MCP server.
@@ -108,6 +117,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn mqtt(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
+    /// Live changes; `None` when the backend has none to stream.
+    fn subscribe(&self) -> Option<broadcast::Receiver<ApiEvent>> {
+        None
+    }
     /// Switch the relay to `true` or `false`.
     fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError>;
     /// Timed pulse; `None` fields take the app's defaults (opposite of the
@@ -164,6 +177,7 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub events: broadcast::Sender<ApiEvent>,
     }
 
     impl FakeBackend {
@@ -187,6 +201,7 @@ pub(crate) mod testing {
                     url: None,
                     formatted: true,
                 })),
+                events: broadcast::channel(16).0,
             }
         }
 
@@ -350,6 +365,9 @@ pub(crate) mod testing {
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })
+        }
+        fn subscribe(&self) -> Option<broadcast::Receiver<ApiEvent>> {
+            Some(self.events.subscribe())
         }
         fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {
             self.update_relay(|r| {
