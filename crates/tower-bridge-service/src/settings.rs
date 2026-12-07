@@ -304,6 +304,18 @@ impl Default for RelaySettings {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
+pub struct LcdSettings {
+    pub led_alert: bool,
+}
+
+impl Default for LcdSettings {
+    fn default() -> Self {
+        Self { led_alert: true }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
 pub struct ApiSettings {
     /// Run the local HTTP server (REST, metrics, MCP).
     pub enabled: bool,
@@ -370,6 +382,7 @@ pub struct Settings {
     pub mqtt: MqttSettings,
     pub api: ApiSettings,
     pub relay: RelaySettings,
+    pub lcd: LcdSettings,
     pub charts: ChartStyles,
 }
 
@@ -395,6 +408,7 @@ impl Default for Settings {
             mqtt: MqttSettings::default(),
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
+            lcd: LcdSettings::default(),
             charts: ChartStyles::default(),
         }
     }

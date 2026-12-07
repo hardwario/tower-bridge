@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
-use tower_bridge_core::acquisition::AcqEvent;
+use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::lcd::LcdInfo;
@@ -279,6 +279,12 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
+        self.signal_alerts(&self.state.settings());
+    }
+
+    fn signal_alerts(&self, settings: &Settings) {
+        let on = settings.lcd.led_alert && !self.state.alerts.read().is_empty();
+        let _ = self.state.acq_tx.send(AcqCommand::SetLedSignal(on));
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -488,6 +494,9 @@ impl Hub {
             let active = self.engine.active();
             *self.state.alerts.write() = active.clone();
             self.state.observer().alerts_active(&self.state, &active);
+        }
+        if old.alerts != new.alerts || old.lcd != new.lcd {
+            self.signal_alerts(new);
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
