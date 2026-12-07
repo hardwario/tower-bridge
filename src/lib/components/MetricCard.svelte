@@ -37,6 +37,7 @@
     lines,
     unit,
     history,
+    marks = [],
     group,
     rule,
     alerts = [],
@@ -53,6 +54,8 @@
     lines: PanelLine[];
     unit: TemperatureUnit;
     history: History | null;
+    /** Unix ms. */
+    marks?: number[];
     group: ChartGroup;
     rule?: AlertRule;
     /** Active alerts of this metric, on any channel. */
@@ -155,6 +158,7 @@
     <TimeChart
       {metric}
       {history}
+      {marks}
       {unit}
       {group}
       {rule}

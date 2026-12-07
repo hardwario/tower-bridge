@@ -21,6 +21,7 @@
   let {
     metric,
     history,
+    marks = [],
     unit,
     group,
     rule,
@@ -31,6 +32,8 @@
   }: {
     metric: Metric;
     history: History;
+    /** Unix ms. */
+    marks?: number[];
     unit: TemperatureUnit;
     group: ChartGroup;
     rule?: AlertRule;
@@ -119,6 +122,24 @@
       if (y < bottom) ctx.fillRect(left, y, w, bottom - y);
       edge(at(limits.min));
     }
+    ctx.restore();
+  }
+
+  function drawMarks(u: uPlot, th: ChartTheme) {
+    const ctx = u.ctx;
+    const { left, top, width: w, height: h } = u.bbox;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = th.muted;
+    ctx.lineWidth = uPlot.pxRatio;
+    ctx.beginPath();
+    for (const ts of marks) {
+      const x = Math.round(u.valToPos(ts / 1000, "x", true)) + 0.5;
+      if (x < left || x > left + w) continue;
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, top + h);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -417,6 +438,7 @@
         drawAxes: [
           (u) => {
             if (!noData) drawLimits(u, th, limits);
+            drawMarks(u, th);
           },
         ],
         draw: [(u) => drawOverlays(u, th)],
@@ -457,6 +479,12 @@
       fontsReady,
     ];
     untrack(build);
+  });
+
+  // A zoomed chart gets no new data with new marks, so nothing else redraws it.
+  $effect(() => {
+    void marks;
+    plot?.redraw(false);
   });
 
   /** The limits drawn; a settings save gives a new rule object, which is no change. */
