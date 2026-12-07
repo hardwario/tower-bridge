@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    adduser --system --group --home /var/lib/tower-bridge --no-create-home --quiet tower-bridge
+    # Without /run/udev (a chroot or a container) there is no udev to ask.
+    if [ -d /run/udev ]; then
+        udevadm control --reload || true
+        udevadm trigger --action=add --subsystem-match=hidraw --subsystem-match=i2c-dev || true
+    fi
+fi
+
+#DEBHELPER#
