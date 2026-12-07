@@ -6,6 +6,11 @@
   on terminal VDD and the pull-ups of terminals A and B (off, 4.7 kΩ or 56 Ω);
   `tower-bridge-cli io` and `GET`/`PUT /api/v1/io` do the same. Terminals A
   and B cannot be read through the Bridge Module, which does not connect them.
+- TOWER Sensor Module: the Inputs and outputs card reads input C (High or Low)
+  once its switch is on. It is off by default, since the input floats unless
+  something drives it. `GET /api/v1/io` reports it as `c` and `c_status`,
+  `tower-bridge-cli status` and `io` show it, and every change is logged. The
+  Linux `hid_ft260` driver cannot read it.
 
 ## 1.1.1 (2026-11-10)
 
