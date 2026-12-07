@@ -120,6 +120,13 @@ pub fn document(info: &ApiInfo) -> Value {
                 "responses": guarded(json!({ "200": { "description": "CSV, streamed", "content": { "text/csv": {} } },
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
             } },
+            "/api/v1/events": { "get": {
+                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts), then reading (one Reading \
+    without time), device (as in status) and alerts (all active alerts) as they change. After a disconnect, connect again \
+    for a new snapshot; a client that falls behind gets one too. A comment after 15 s without events keeps the connection open.",
+                "responses": guarded(json!({ "200": { "description": "Event stream", "content": { "text/event-stream": {} } },
+                    "503": { "description": "Too many streams open (code too_many_streams)", "content": error["content"].clone() } }))
+            } },
             "/api/v1/alerts": { "get": { "summary": "Alert rules and active alerts", "responses": guarded(json!({ "200": { "description": "Alerts" } })) } },
             "/api/v1/alerts/log": { "get": {
                 "summary": "Recent alert events",

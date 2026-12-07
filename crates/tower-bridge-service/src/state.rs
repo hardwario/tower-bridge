@@ -7,6 +7,7 @@ use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use tower_bridge_core::acquisition::AcqCommand;
 use tower_bridge_core::alerts::ActiveAlert;
+use tower_bridge_core::api::{ApiEvent, broadcast};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
@@ -85,6 +86,7 @@ pub struct ServiceState {
     pub(crate) hub_tx: Sender<HubMsg>,
     pub(crate) observer: Arc<dyn Observer>,
     pub(crate) api_server: ApiController,
+    pub(crate) events: broadcast::Sender<ApiEvent>,
     /// This state itself, for the API server's backend.
     pub(crate) me: Weak<ServiceState>,
 }
@@ -105,5 +107,10 @@ impl ServiceState {
 
     pub(crate) fn observer(&self) -> &dyn Observer {
         self.observer.as_ref()
+    }
+
+    pub(crate) fn emit(&self, e: ApiEvent) {
+        // An error only means that no stream is open.
+        let _ = self.events.send(e);
     }
 }
