@@ -4,8 +4,8 @@ TOWER Bridge talks to the HARDWARIO **TOWER Bridge Module** over USB HID and
 reads the sensors of the **TOWER Climate Module**, the TOWER sensor tags
 (Humidity, Temperature, Lux Meter and Barometer Tag), the **TOWER CO2 Module**
 and the VOC-LP Tag over I2C, on both channels of the bridge's I2C switch. It
-also switches the **TOWER Relay Module**, reads the **TOWER GPS Module** and
-writes the **TOWER NFC Tag**. The protocol was
+also switches the **TOWER Relay Module**, reads the **TOWER GPS Module**,
+writes the **TOWER NFC Tag** and sets the LED of the **TOWER LCD Module**. The protocol was
 ported from [hardwario/enmon](https://github.com/hardwario/enmon) (MIT) and the
 Climate Module layout from
 [hardwario/twr-sdk](https://github.com/hardwario/twr-sdk)
@@ -312,6 +312,41 @@ receiver acknowledges within about a second but leaves NAV-PVT polls
 unanswered for 10 s to more than 2 minutes (seen on a real module indoors), so
 the module is shown as searching from the acknowledgement on.
 
+## TOWER LCD Module
+
+A TCA9534A at `0x3C` and an APDS-9960 at `0x39` (schematic rev 2.4). The
+`0x38` in the schematic is out of date. The app looks on both switch channels,
+on connect, on *Rescan* and every minute, as for the Relay Module. Detection
+needs both chips: the expander answers a read of its configuration register
+and the APDS-9960 reads `0xAB` from its ID register `0x92`. An expander at
+`0x3C` alone is not taken for the module (an OLED display answers there too),
+and nothing is written to it.
+
+| Pin | Function | Level |
+|---|---|---|
+| P0 | backlight | 1 = off |
+| P1, P3 | buttons | inputs, not used yet |
+| P2 | DISP_ON of the display | kept low |
+| P4, P5, P6 | LED green, red, blue | active low |
+| P7 | DISP_CS | kept high |
+
+The display is a Sharp memory LCD on SPI, which the Bridge Module does not
+connect, so the app keeps it and the backlight off. The six RGB LEDs share the
+three colour lines: seven colours and off, no brightness. The app writes the
+output register `0xF1` with the colour's lines cleared (red `0xD1`, blue
+`0xB1`) and then the configuration `0x0A`, at once and again every minute, so
+a module that lost power gets its colour back within a minute. A write that
+is not acknowledged means the module is gone.
+
+Blinking is 500 ms lit and 500 ms dark, timed by the app between
+measurements; during a measurement (about 1 s per channel) the LED stays in
+one phase. With *Signal alerts with the LED* on, an active alert makes the LED
+blink red instead of the colour set, which comes back when the last alert
+ends. The colour set is kept by the app until it quits, also across *Rescan*
+and a replugged module. The LED goes off when the program ends (also on
+SIGTERM). A program killed hard leaves the expander as it was, so the LED
+stays lit until the next start finds the module and switches it off.
+
 ## Diagnostics CLI
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app
@@ -333,6 +368,7 @@ cargo run -p tower-bridge-cli -- toolbox i2c-read 0x38 0x03 --len 1   # write a 
 cargo run -p tower-bridge-cli -- toolbox --channel 1 i2c-write 0x38 0x03 0xff   # write bytes (channel 0 by default)
 cargo run -p tower-bridge-cli -- relay true                # the Relay Module, through the service (see cli.md)
 cargo run -p tower-bridge-cli -- nfc write hardwario.com   # a URL on the TOWER NFC Tag
+cargo run -p tower-bridge-cli -- lcd red --blink           # the LED of the TOWER LCD Module
 ```
 
 `toolbox probe` prints the same lines as enmon (`@SENSOR: "Temperature",27.20`).

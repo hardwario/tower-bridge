@@ -19,7 +19,7 @@ moved to another port at any time; no restart is needed.
 | *Allow network access* off (default) | Listens on `127.0.0.1` only. Local clients need no token. |
 | *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
 | *Allow changes* off (default) | Read-only. |
-| *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
+| *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay, set the LED of the LCD Module and write the URL on the NFC Tag (which phones then open). |
 
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
@@ -55,7 +55,7 @@ alerts carry their `channel`.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
+| GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the LCD Module (`lcd`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
 | GET | `/api/v1/readings/latest` | Latest reading of each channel (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
 | GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
@@ -69,6 +69,8 @@ alerts carry their `channel`.
 | PUT | `/api/v1/relay` | `{"state": true}` or `false`; ends a running pulse *(changes)* |
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
+| GET | `/api/v1/lcd` | TOWER LCD Module: `{"channel": 0, "address": 60, "led": {"color": "red", "blink": false}, "alert_signal": false}`; `led` is the colour set, `alert_signal` is `true` while the LED blinks red for an active alert instead; 404 `no_lcd` without the module |
+| PUT | `/api/v1/lcd` | `{"color": "green", "blink": true}`: the LED's colour, one of `off`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta`, `white`; `blink` is optional (`false`) *(changes)* |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; 409 `not_formatted` when the tag is not NDEF formatted (format it with a phone app, for example NXP TagWriter) *(changes)* |
 | GET | `/metrics` | Prometheus text format |
@@ -136,11 +138,12 @@ The tools use friendly units (°C, %, lx, **hPa**, ppm, ppb):
 | `get_current_readings` | Latest values of each channel with the module that measured them, measurement time, active alerts |
 | `get_history` | Averaged points and min/avg/max per channel for `hours` back or a `from`/`to` range |
 | `get_alerts` | Alert limits, active alerts, recent events (with the channel) |
-| `get_device_status` | Bridge status, the modules and sensors on each channel with their I²C addresses, interval, relay state, GPS position, the URL on the NFC Tag |
+| `get_device_status` | Bridge status, the modules and sensors on each channel with their I²C addresses, interval, relay state, LED of the LCD Module, GPS position, the URL on the NFC Tag |
 | `set_alert_threshold` | Change one metric's limits *(only with "Allow changes")* |
 | `identify_device` | Blink the bridge LED *(only with "Allow changes")* |
 | `set_relay` | Switch the Relay Module: `state` `true` or `false` *(only with "Allow changes")* |
 | `pulse_relay` | Pulse the relay, optional `state` and `duration_ms` *(only with "Allow changes")* |
+| `set_led` | Set the LED of the LCD Module: `color` and optional `blink` *(only with "Allow changes")* |
 
 Supported protocol versions:
 - `2026-07-28`: stateless; per-request `_meta`, `server/discover`, Streamable HTTP header validation.
