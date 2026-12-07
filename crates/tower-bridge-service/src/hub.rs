@@ -344,6 +344,11 @@ impl Hub {
         }
         let (button, press) = trigger.names();
         info!("LCD Module on I2C channel {channel}: {button} button {press}");
+        if let Some(publisher) = self.publisher()
+            && let Err(e) = publisher.publish_trigger(channel, trigger)
+        {
+            warn!("MQTT publish failed: {e}");
+        }
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {
