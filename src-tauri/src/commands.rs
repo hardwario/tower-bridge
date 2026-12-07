@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::lcd::{LcdInfo, LedState};
 use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -71,6 +72,7 @@ pub struct Snapshot {
     relay: Option<RelayInfo>,
     nfc: Option<NfcInfo>,
     gps: Option<GpsInfo>,
+    lcd: Option<LcdInfo>,
     /// The latest reading of each I2C channel.
     latest: Vec<Reading>,
     settings: Settings,
@@ -89,6 +91,7 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         relay: *state.relay.read(),
         nfc: state.nfc.read().clone(),
         gps: state.gps.read().clone(),
+        lcd: *state.lcd.read(),
         latest: state.latest.read().clone(),
         settings: (*state.settings()).clone(),
         open_at_login: crate::autostart::is_enabled(&app),
@@ -338,6 +341,13 @@ pub async fn identify_device(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn set_relay(app: AppHandle, state: bool) -> CmdResult<RelayInfo> {
     tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_relay(state))
+        .await?
+        .map_err(acq_error)
+}
+
+#[tauri::command]
+pub async fn set_led(app: AppHandle, led: LedState) -> CmdResult<LcdInfo> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().set_led(led))
         .await?
         .map_err(acq_error)
 }

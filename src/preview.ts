@@ -333,6 +333,7 @@ const snapshot: Snapshot = {
   relay,
   nfc,
   gps,
+  lcd: null,
   latest,
   settings,
   open_at_login: true,

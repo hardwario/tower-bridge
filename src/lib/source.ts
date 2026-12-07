@@ -4,6 +4,7 @@ import type {
   DeviceState,
   GpsInfo,
   History,
+  LcdInfo,
   Metric,
   ModuleKind,
   NfcInfo,
@@ -107,17 +108,19 @@ export function productName(kind: ModuleKind): string {
 export const RELAY_PRODUCT = "TOWER Relay Module";
 export const NFC_PRODUCT = "TOWER NFC Tag";
 export const GPS_PRODUCT = "TOWER GPS Module";
+export const LCD_PRODUCT = "TOWER LCD Module";
 
 /**
  * Every module once, by channel and A to Z within a channel (the user,
- * 2026-10-18). The Relay Module, NFC Tag and GPS Module measure nothing, so
- * they are not among the sources and come as arguments.
+ * 2026-10-18). The Relay Module, NFC Tag, GPS Module and LCD Module measure
+ * nothing, so they are not among the sources and come as arguments.
  */
 export function moduleLines(
   sources: SensorSource[],
   relay: RelayInfo | null,
   nfc: NfcInfo | null = null,
   gps: GpsInfo | null = null,
+  lcd: LcdInfo | null = null,
 ): ModuleLine[] {
   const out: ModuleLine[] = [];
   for (const s of sources) {
@@ -127,6 +130,7 @@ export function moduleLines(
   if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
   if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
   if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
+  if (lcd) out.push({ channel: lcd.channel, product: LCD_PRODUCT, revision: null });
   return out.sort((a, b) => a.channel - b.channel || a.product.localeCompare(b.product));
 }
 
@@ -250,6 +254,17 @@ export function relaySource(device: DeviceState, relay: RelayInfo): Source | nul
     address: relay.address,
     // The expander's address tells which variant is fitted.
     part: relay.address >= 0x38 ? "TCA9534A" : "TCA9534",
+  };
+}
+
+export function lcdSource(device: DeviceState, lcd: LcdInfo): Source | null {
+  if (device.status !== "ready" && device.status !== "no_module") return null;
+  return {
+    module: LCD_PRODUCT,
+    backend: device.device.backend,
+    channel: lcd.channel,
+    address: lcd.address,
+    part: "TCA9534A",
   };
 }
 
