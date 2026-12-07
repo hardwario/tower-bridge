@@ -202,7 +202,7 @@ The manual is part of the product. It ships inside the app (the Manual tab) and 
 - **Respect the user's running copy.** The user runs TOWER Bridge from `/Applications` or from `./target/debug/tower-bridge` with their real data, and it holds the bridge and the data folder's lock.
   - Never kill or restart it unless the user asks.
   - Test with `--simulate` or `TOWER_BRIDGE_DATA_DIR=<temp dir>` (the CLI also takes `--data-dir`), and stop test instances by PID. A CLI command on the real data folder goes through the user's app (its API server) or refuses with exit code 3.
-- **Only one program can open the FT260 at a time.** While the user's app holds it, CLI commands on the real data folder go through its API server or refuse (exit 3), and `toolbox` refuses. Ask before freeing it.
+- **Only one program may use the FT260 at a time.** On Linux a second program opens it too, and the I²C transfers of both get mixed up. While the user's app holds it, CLI commands on the real data folder go through its API server or refuse (exit 3), and `toolbox` refuses. Ask before freeing it.
 - **Keep TODO.md current.** List what is in progress, what comes next and what waits on hardware or a decision, so the next person can continue without a handover.
 - **Record key learnings.** When you find a hardware quirk, a library pitfall, or a decision whose reason is not obvious from the code, add a dated bullet below in the same change.
 - **Update the docs with the code:** README, `docs/*.md`, CHANGELOG and the manual.
@@ -212,7 +212,7 @@ The manual is part of the product. It ships inside the app (the Manual tab) and 
 
 Newest at the end. One bullet per learning, with the date and the reason.
 
-- 2026-10-17. FT260 output and feature reports are padded to 64 bytes; macOS accepts this, as Windows requires. hidapi opens the device exclusively, so enmon, HARDWARIO Playground and this app exclude each other.
+- 2026-10-17. FT260 output and feature reports are padded to 64 bytes; macOS accepts this, as Windows requires. On macOS hidapi opens the device exclusively, so enmon, HARDWARIO Playground and this app exclude each other there; on Linux it opens hidraw without locking it (seen 2026-12-07: a second CLI opened the bridge next to the service, and both got I²C errors).
 - 2026-10-17. Climate Module R1 is SHT20 (0x40) + TMP112 (0x48) + OPT3001 (0x44) + MPL3115A2 (0x60). R2 replaces SHT20 and TMP112 with SHT30 (0x45). Revision detection uses command writes (soft reset), not read probes.
 - 2026-10-17. The Relay Module uses a TCA9534A at 0x38 to 0x3F (0x3B, 0x3F on the module) or a TCA9534 at 0x20 to 0x27 (0x23, 0x27). Probe both.
 - 2026-10-17. The relay's left and right markings are swapped in hardware, so the states are named `true` and `false`, never left and right.
@@ -299,3 +299,4 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-11-10. uPlot passes the tick step to an axis's `values` callback (fifth argument, in the scale's unit: seconds on the time axis). A window over two days with ticks hours apart used to repeat the date on every tick.
 - 2026-11-10. Two listeners for Escape on `window`: the one attached later (a popover) runs after the Dashboard's. The colour palette listens in the capture phase and calls `preventDefault()`, and the Dashboard ignores a handled key.
 - 2026-11-10. Repository settings that guard the signing (set with `gh api`, the user's decision): the `signing` environment needs the approval of its reviewer, the person who releases (no admin bypass), the ruleset "Release tags" lets only admins create, move or delete `refs/tags/v*`, the ruleset "main" forbids force pushes and deleting `main`, the default workflow token is read-only, Actions cannot approve pull requests, and every action must be pinned to a full commit SHA (`sha_pinning_required`). A ruleset can let a role or a team through, not a single user: the role id of admin is 5 (`current_user_can_bypass` on the ruleset confirms it).
+- 2026-12-06. cargo-deb's `$auto` depends run `dpkg-shlibdeps`, which cannot read an ARM binary on the amd64 runner, so the `depends` of the Debian package (`crates/tower-bridge-cli/Cargo.toml`) are written by hand from `readelf -d` (libudev, libgcc_s, libm, libc; `libgcc1` is the Debian 10 name of `libgcc-s1`). Check them when a dependency adds a shared library. `deluser --system` on purge removes the user's group too, and `systemd-analyze verify` of the unit fails where `/usr/bin/tower-bridge-cli` is missing, so verify it where the package is installed.

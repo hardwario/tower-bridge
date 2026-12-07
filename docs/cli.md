@@ -46,7 +46,48 @@ Put the binary somewhere on your `PATH`.
   Apple online; offline, clear the quarantine flag once:
   `xattr -d com.apple.quarantine tower-bridge-cli`.
 
-From source (Rust 1.99 or newer; on Linux also `libudev-dev`):
+### Raspberry Pi OS: Debian package
+
+On Raspberry Pi OS, install the Debian package from the release instead of
+the archive: `tower-bridge-cli_<version>-1_arm64.deb` for 64-bit,
+`tower-bridge-cli_<version>-1_armhf.deb` for 32-bit (a Raspberry Pi 2 or
+newer, not a Pi 1, Zero or Zero W).
+
+```sh
+sudo apt install ./tower-bridge-cli_<version>-1_arm64.deb
+```
+
+It installs the binary, the udev rule and a system service `tower-bridge`,
+which starts at once and at every boot. The service runs
+`tower-bridge-cli run` as the user `tower-bridge`, with its data in
+`/var/lib/tower-bridge`; nobody needs to be logged in.
+
+```sh
+systemctl status tower-bridge
+journalctl -u tower-bridge -f
+```
+
+The data folder belongs to that user, so run other commands as that user with
+that folder. As yourself, with your own data folder, a command would not see
+the service and would use the bridge at the same time, which mixes up both
+programs' I²C transfers. Change the settings while the service is stopped,
+since `config set` refuses while it runs:
+
+```sh
+sudo systemctl stop tower-bridge
+sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge config set api.enabled true
+sudo systemctl start tower-bridge
+sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge status
+```
+
+`sudo apt remove tower-bridge-cli` stops the service and keeps the data and
+the user, and says so. `sudo apt purge tower-bridge-cli` also deletes
+`/var/lib/tower-bridge`, with the whole history and the settings, and the
+user.
+
+### From source
+
+Rust 1.99 or newer; on Linux also `libudev-dev`:
 
 ```sh
 cargo install --locked --path crates/tower-bridge-cli
@@ -184,6 +225,11 @@ tower-bridge-cli config set api.allow_control true    # switching the relay, wri
 ```
 
 ### systemd (Linux, Raspberry Pi)
+
+The Debian package brings a system service of its own (see
+[Install](#raspberry-pi-os-debian-package)); do not run this user service next
+to it, since both would use the bridge at once and mix up their I²C
+transfers.
 
 A user service, which runs while you are logged in (or always, after
 `loginctl enable-linger $USER`). Put this in

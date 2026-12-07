@@ -43,6 +43,7 @@ it signs too, but still publishes nothing.
 | `tower-bridge-cli-<version>-x86_64-pc-windows-msvc.zip` | `cli`, the exe inside signed by `sign` |
 | `tower-bridge-cli-<version>-universal-apple-darwin.tar.gz` | `cli`, the binary inside signed and notarized by `sign-macos` |
 | `tower-bridge-cli-<version>-<target>.tar.gz` (Linux x86_64, aarch64 and armv7) | `cli` |
+| `tower-bridge-cli_<version>-1_arm64.deb`, `tower-bridge-cli_<version>-1_armhf.deb` | `cli` (aarch64 and armv7), cargo-deb |
 
 ## Windows signing
 

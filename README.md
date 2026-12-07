@@ -199,6 +199,7 @@ Get the [latest release](https://github.com/hardwario/tower-bridge/releases/late
 | macOS 11+ with Safari 16.2+ (Apple silicon and Intel) | `tower-bridge-<version>-macos-universal.dmg` |
 | Linux (x86_64) | `tower-bridge-<version>-linux-x86_64.AppImage` |
 | Command line, every platform (Linux also on 64-bit and 32-bit ARM) | `tower-bridge-cli-<version>-<target>.tar.gz` (`.zip` on Windows), see [docs/cli.md](docs/cli.md) |
+| Raspberry Pi OS (64-bit, and 32-bit on a Raspberry Pi 2 or newer), the command line as a service | `tower-bridge-cli_<version>-1_arm64.deb` (`_armhf.deb` for 32-bit), see [docs/cli.md](docs/cli.md#raspberry-pi-os-debian-package) |
 
 ### First run
 

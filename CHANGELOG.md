@@ -12,6 +12,10 @@
   tag cannot change what they are built in.
 - `tower-bridge-cli` for 32-bit Raspberry Pi OS
   (`armv7-unknown-linux-gnueabihf`, a Raspberry Pi 2 or newer).
+- Debian packages of `tower-bridge-cli` for Raspberry Pi OS (`arm64` and
+  `armhf`). They install the udev rule and a system service that runs
+  `tower-bridge-cli run` as the user `tower-bridge`, with its data in
+  `/var/lib/tower-bridge`.
 
 ## 1.1.1 (2026-11-10)
 
