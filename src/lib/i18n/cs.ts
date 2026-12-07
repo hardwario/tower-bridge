@@ -277,6 +277,11 @@ export const cs: Messages = {
     channelHint: "Kde hledat Climate Module a senzorové tagy; volba „Automaticky“ používá oba kanály.",
     channelAuto: "Automaticky",
     channelN: "Kanál {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Signalizovat alerty LED",
+      ledAlertHint: "Bliká červeně, dokud je alert aktivní.",
+    },
     mqtt: {
       title: "MQTT",
       description:

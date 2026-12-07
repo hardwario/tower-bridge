@@ -271,6 +271,11 @@ export const de: Messages = {
     channelHint: "Wo nach dem Climate Module und Sensor-Tags gesucht wird; „Automatisch“ nutzt beide Kanäle.",
     channelAuto: "Automatisch",
     channelN: "Kanal {n}",
+    lcd: {
+      title: "LCD Module",
+      ledAlert: "Alarme mit der LED anzeigen",
+      ledAlertHint: "Blinkt rot, solange ein Alarm aktiv ist.",
+    },
     mqtt: {
       title: "MQTT",
       description:
