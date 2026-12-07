@@ -95,6 +95,8 @@ Das TOWER LCD Module hat eine RGB-LED. Die Karte **LED** erscheint, wenn das Mod
 
 Das Display des Moduls lässt sich über das Bridge Module nicht nutzen.
 
+Der Lichtsensor des Moduls misst die Beleuchtungsstärke, aber nur ungefähr. Neben einem Climate Module oder Lux Meter Tag ist er ein weiterer Sensor des Kanals, allein liefert er die Beleuchtungsstärke des Kanals.
+
 ### Tasten des LCD Module {#lcd-buttons}
 
 Das TOWER LCD Module hat zwei Tasten, und jede kann bei kurzem Druck das eine tun und, eine Sekunde oder länger gehalten, etwas anderes. Gewählt wird das in den Einstellungen, LCD Module, unter **Linke Taste, kurz gedrückt** und den drei Menüs darunter: das Relais auf TRUE oder FALSE schalten, einen Impuls für die **Impulsdauer** geben, **Alarmsignal der LED stummschalten** (die LED blinkt nicht mehr rot, bis der Alarm endet oder ein neuer beginnt) oder **Markierung in den Diagrammen**, eine dünne senkrechte Linie zu diesem Zeitpunkt in allen Diagrammen des Dashboards. Die Relaisaktionen funktionieren auch, wenn die Relaissteuerung für MQTT und die API aus ist. Jeder Druck wird außerdem per MQTT als `click` oder `hold` auf `tower/button/0/left` oder `tower/button/0/right` veröffentlicht, ohne Retain.

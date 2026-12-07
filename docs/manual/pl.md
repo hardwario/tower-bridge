@@ -95,6 +95,8 @@ TOWER LCD Module ma diodę RGB LED. Karta **LED** pojawia się, gdy moduł jest 
 
 Wyświetlacza modułu nie można używać przez Bridge Module.
 
+Czujnik światła modułu mierzy oświetlenie, ale tylko w przybliżeniu. Obok Climate Module lub Lux Meter Tag jest dodatkowym czujnikiem kanału, a sam podaje oświetlenie kanału.
+
 ### Przyciski LCD Module {#lcd-buttons}
 
 TOWER LCD Module ma dwa przyciski i każdy może robić jedno przy krótkim naciśnięciu, a co innego, gdy przytrzymasz go sekundę lub dłużej. Wybierzesz to w Ustawieniach, LCD Module, w menu **Lewy przycisk, krótkie naciśnięcie** i trzech poniżej: przełączyć przekaźnik na TRUE lub FALSE, dać impuls na **Czas impulsu**, **Wycisz sygnalizację alarmu diodą LED** (dioda przestaje migać na czerwono, aż alarm się skończy lub zacznie się nowy) albo **Znacznik na wykresach**, cienka pionowa linia w tej chwili na wszystkich wykresach pulpitu. Akcje przekaźnika działają, nawet gdy sterowanie przekaźnikiem przez MQTT i API jest wyłączone. Każde naciśnięcie jest też publikowane przez MQTT jako `click` lub `hold` na `tower/button/0/left` lub `tower/button/0/right`, bez retain.

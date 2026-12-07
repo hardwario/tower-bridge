@@ -95,6 +95,8 @@ TOWER LCD Module má RGB LED. Karta **LED** se objeví, když je modul připojen
 
 Displej modulu přes Bridge Module používat nelze.
 
+Čidlo světla na modulu měří osvětlení, ale jen přibližně. Vedle Climate Module nebo Lux Meter Tag je dalším senzorem kanálu, samo dává osvětlení kanálu.
+
 ### Tlačítka LCD Module {#lcd-buttons}
 
 TOWER LCD Module má dvě tlačítka a každé může dělat jednu věc při krátkém stisku a jinou, když ho podržíte sekundu nebo déle. Vyberete je v Nastavení, LCD Module, v menu **Levé tlačítko, krátký stisk** a třech pod ním: přepnout relé na TRUE nebo FALSE, dát impulz na **Délka impulzu**, **Ztlumit signalizaci alertu LED** (LED přestane blikat červeně, dokud alert neskončí nebo nezačne nový), nebo **Značka v grafech**, tenká svislá čára v tom okamžiku ve všech grafech Nástěnky. Akce relé fungují, i když je ovládání relé přes MQTT a API vypnuté. Každý stisk se také publikuje na MQTT jako `click` nebo `hold` v `tower/button/0/left` nebo `tower/button/0/right`, bez retain.

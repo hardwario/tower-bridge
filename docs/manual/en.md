@@ -95,6 +95,8 @@ The TOWER LCD Module has an RGB LED. The **LED** card appears when the module is
 
 The module's display cannot be used through the Bridge Module.
 
+The module's light sensor measures the illuminance, but only approximately. Next to a Climate Module or a Lux Meter Tag it is a further sensor of the channel; alone, it gives the channel's illuminance.
+
 ### LCD Module buttons {#lcd-buttons}
 
 The TOWER LCD Module has two buttons, and each can do one thing on a short press and another when held for a second or longer. Choose them in Settings, LCD Module, under **Left button, short press** and the three menus below it: switch the relay to TRUE or FALSE, pulse it for the **Pulse duration**, **Silence the LED alert signal** (the LED stops blinking red until the alert ends or a new one starts), or **Mark in the charts**, a thin vertical line at that moment in every chart of the Dashboard. The relay actions work even when relay control is off for MQTT and the API. Every press is also published on MQTT as `click` or `hold` on `tower/button/0/left` or `tower/button/0/right`, not retained.
