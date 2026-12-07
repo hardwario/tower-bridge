@@ -27,6 +27,23 @@ pub fn document(info: &ApiInfo) -> Value {
         responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, or changes not allowed" });
         responses
     };
+    let led = json!({
+        "type": "object", "required": ["color"], "additionalProperties": false,
+        "properties": {
+            "color": { "type": "string", "enum": ["off", "red", "green", "blue", "yellow", "cyan", "magenta", "white"] },
+            "blink": { "type": "boolean", "default": false, "description": "On for 500 ms, off for 500 ms" }
+        }
+    });
+    let lcd = json!({
+        "type": "object",
+        "properties": {
+            "channel": { "type": "integer", "description": "I2C switch channel" },
+            "address": { "type": "integer", "description": "I2C address of the expander" },
+            "led": { "$ref": "#/components/schemas/Led" },
+            "alert_signal": { "type": "boolean",
+                "description": "An alert is active: the LED blinks red instead of the colour set" }
+        }
+    });
     let unavailable = json!({ "description": "The bridge is not connected or failed", "content": error["content"].clone() });
     json!({
         "openapi": "3.1.0",
@@ -41,6 +58,8 @@ pub fn document(info: &ApiInfo) -> Value {
         "components": {
             "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
             "schemas": {
+                "Led": led,
+                "Lcd": lcd,
                 "Relay": {
                     "type": "object",
                     "properties": {
@@ -95,7 +114,7 @@ pub fn document(info: &ApiInfo) -> Value {
             "/api/v1/openapi.json": { "get": { "summary": "This document", "responses": guarded(json!({ "200": { "description": "OpenAPI 3.1" } })) } },
             "/api/v1/status": { "get": {
                 "summary": "App and device status: version, device state with the module, sensor and address behind each value, \
-    the relay, the NFC Tag, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
+    the relay, the NFC Tag, the LCD Module, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
     (sample_interval_ms), last reading time, active alerts, whether MCP and changes are on",
                 "responses": guarded(json!({ "200": { "description": "Status" } })) } },
             "/api/v1/readings/latest": { "get": {
@@ -182,6 +201,17 @@ pub fn document(info: &ApiInfo) -> Value {
                     "responses": guarded(json!({ "200": { "description": "New state" },
                         "400": { "description": "Invalid state", "content": error["content"].clone() },
                         "404": { "description": "No Relay Module connected", "content": error["content"].clone() },
+                        "503": unavailable.clone() })) }
+            },
+            "/api/v1/lcd": {
+                "get": { "summary": "TOWER LCD Module and its LED",
+                    "responses": guarded(json!({ "200": { "description": "LCD Module", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Lcd" } } } },
+                        "404": { "description": "No LCD Module connected (code no_lcd)", "content": error["content"].clone() } })) },
+                "put": { "summary": "Set the LED to a colour or off, steady or blinking", "description": control,
+                    "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Led" } } } },
+                    "responses": guarded(json!({ "200": { "description": "LCD Module", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Lcd" } } } },
+                        "400": { "description": "Invalid colour or field", "content": error["content"].clone() },
+                        "404": { "description": "No LCD Module connected (code no_lcd)", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
             "/api/v1/relay/pulse": { "post": {

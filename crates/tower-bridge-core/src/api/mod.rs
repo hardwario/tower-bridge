@@ -28,6 +28,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
+use crate::lcd::{LcdInfo, LedState};
 use crate::model::{DeviceState, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
@@ -103,6 +104,13 @@ pub trait ApiBackend: Send + Sync + 'static {
         let _ = url;
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
     }
+    fn lcd(&self) -> Option<LcdInfo> {
+        None
+    }
+    fn set_led(&self, led: LedState) -> Result<LcdInfo, ApiError> {
+        let _ = led;
+        Err(ApiError::Unavailable("no LCD Module is connected".into()))
+    }
     /// The connection to the MQTT broker, as the front ends show it
     /// (`{"status": "connected", "address": ...}`); `null` when unknown.
     fn mqtt(&self) -> serde_json::Value {
@@ -164,6 +172,7 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub lcd: Mutex<Option<LcdInfo>>,
     }
 
     impl FakeBackend {
@@ -187,6 +196,7 @@ pub(crate) mod testing {
                     url: None,
                     formatted: true,
                 })),
+                lcd: Mutex::new(None),
             }
         }
 
@@ -350,6 +360,20 @@ pub(crate) mod testing {
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })
+        }
+        fn lcd(&self) -> Option<LcdInfo> {
+            self.lcd.lock().ok().and_then(|l| *l)
+        }
+        fn set_led(&self, led: LedState) -> Result<LcdInfo, ApiError> {
+            let mut lcd = self
+                .lcd
+                .lock()
+                .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            let l = lcd
+                .as_mut()
+                .ok_or_else(|| ApiError::Unavailable("no LCD Module".into()))?;
+            l.led = led;
+            Ok(*l)
         }
         fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {
             self.update_relay(|r| {
