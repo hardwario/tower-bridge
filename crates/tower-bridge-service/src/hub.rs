@@ -11,7 +11,7 @@ use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::lcd::LcdInfo;
+use tower_bridge_core::lcd::{LcdInfo, Trigger};
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
@@ -182,6 +182,7 @@ impl Hub {
                     Ok(AcqEvent::Nfc(n)) => self.on_nfc(n),
                     Ok(AcqEvent::Gps(g)) => self.on_gps(g),
                     Ok(AcqEvent::Lcd(l)) => self.on_lcd(l),
+                    Ok(AcqEvent::Trigger(channel, trigger)) => self.on_trigger(channel, trigger),
                     Err(_) => break,
                 },
                 recv(hub_rx) -> msg => match msg {
@@ -335,6 +336,14 @@ impl Hub {
     fn on_lcd(&mut self, lcd: Option<LcdInfo>) {
         *self.state.lcd.write() = lcd;
         self.state.observer().lcd(&self.state, lcd.as_ref());
+    }
+
+    fn on_trigger(&mut self, channel: u8, trigger: Trigger) {
+        if self.state.mode != Mode::Full {
+            return;
+        }
+        let (button, press) = trigger.names();
+        info!("LCD Module on I2C channel {channel}: {button} button {press}");
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {

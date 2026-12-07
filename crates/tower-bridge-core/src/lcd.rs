@@ -164,8 +164,20 @@ impl LcdModule {
         bus.write(EXPANDER, &[REG_CONFIG, CONFIG])
     }
 
-    pub fn next(&self) -> Option<Duration> {
-        self.next
+    pub fn next(&self) -> Duration {
+        self.next.map_or(self.next_poll, |t| t.min(self.next_poll))
+    }
+
+    pub fn blink_due(&self, now: Duration) -> bool {
+        self.next.is_some_and(|t| now >= t)
+    }
+
+    pub fn poll_due(&self, now: Duration) -> bool {
+        now >= self.next_poll
+    }
+
+    pub fn channel(&self) -> u8 {
+        self.channel
     }
 
     pub fn poll(&mut self, bus: &mut dyn I2cBus, now: Duration) -> Result<Vec<Trigger>, BusError> {
@@ -278,7 +290,7 @@ mod tests {
             .map(|w| w[1])
             .collect();
         assert_eq!(outputs, [0xD1, 0xD1, OUT_IDLE, 0xD1]);
-        assert_eq!(lcd.next(), Some(Duration::from_millis(1500)));
+        assert!(lcd.blink_due(Duration::from_millis(1500)));
         Ok(())
     }
 
