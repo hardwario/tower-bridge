@@ -17,6 +17,7 @@
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
 //! tower/status           online | offline (also the client's last will)
+//! tower/button/0/left    click | hold, not retained; also right; LCD Module
 //! ```
 //!
 //! A further sensor of a metric on the same channel gets one more level,
@@ -39,6 +40,7 @@ use crossbeam_channel::Sender;
 use tracing::{info, warn};
 
 use crate::gps::GpsInfo;
+use crate::lcd::Trigger;
 use crate::model::{Metric, Reading, SensorSource};
 use crate::relay::{RelayInfo, parse_state, pulse_from_ms};
 
@@ -163,6 +165,7 @@ fn command_filter(prefix: &str) -> String {
 /// What carries the app's messages (a seam for tests).
 trait Link: Send {
     fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError>;
+    fn send(&mut self, topic: String, payload: String) -> Result<(), MqttError>;
 }
 
 /// Hand a message on a command topic to `commands`. Brokers replay retained
@@ -271,6 +274,12 @@ impl Link for ClientLink {
     fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
         self.client
             .try_publish(topic, rumqttc::QoS::AtMostOnce, true, payload.into_bytes())
+            .map_err(|e| MqttError::Link(e.to_string()))
+    }
+
+    fn send(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
+        self.client
+            .try_publish(topic, rumqttc::QoS::AtMostOnce, false, payload.into_bytes())
             .map_err(|e| MqttError::Link(e.to_string()))
     }
 }
@@ -534,6 +543,13 @@ impl Publisher {
         }
         Ok(())
     }
+
+    /// Not retained: a press is an event, not a state.
+    pub fn publish_trigger(&mut self, channel: u8, trigger: Trigger) -> Result<(), MqttError> {
+        let (button, press) = trigger.names();
+        let topic = format!("{}/button/{channel}/{button}", self.prefix);
+        self.link.send(topic, press.into())
+    }
 }
 
 /// Make a topic prefix safe: no wildcards or spaces, no empty levels, no
@@ -685,6 +701,10 @@ mod tests {
                 v.push(format!("{topic}={payload}"));
             }
             Ok(())
+        }
+
+        fn send(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
+            self.publish(topic, payload)
         }
     }
 
@@ -975,6 +995,24 @@ mod tests {
         let text = String::from_utf8_lossy(c);
         assert!(text.contains("tower-bridge-test"));
         assert!(text.contains("ext/status") && text.contains("offline"));
+        Ok(())
+    }
+
+    #[test]
+    fn button_presses_are_not_retained() -> Result<(), Box<dyn std::error::Error>> {
+        let broker = test_broker()?;
+        let (mut publisher, _received, events) = client(broker.port, "ext")?;
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(5))?,
+            LinkEvent::Connected
+        );
+        publisher.publish_trigger(1, Trigger::RightHold)?;
+        std::thread::sleep(Duration::from_millis(300));
+        let seen = broker.seen.lock().map_err(|_| "lock")?;
+        assert_eq!(
+            seen.published,
+            vec![("ext/button/1/right".into(), "hold".into(), false)]
+        );
         Ok(())
     }
 

@@ -107,6 +107,15 @@ The receiver is read every 5 s, and the topics are published again whenever
 something changed. Without a fix only `satellites` is updated, and the position
 keeps its last value. All four topics are cleared when the module disappears.
 
+With a TOWER LCD Module connected, each press of its buttons is published once
+on the topic of its channel, without the retain flag, so a new subscriber gets
+no old presses:
+
+| Topic | Payload |
+|---|---|
+| `tower/button/0/left` | `click` (a short press) or `hold` (1 s or longer) |
+| `tower/button/0/right` | `click` or `hold` |
+
 ## Relay control
 
 Turn on *Allow relay control* in the MQTT settings (off by default). Then:

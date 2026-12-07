@@ -16,7 +16,7 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
-use crate::lcd::{LcdInfo, LcdModule, LedColor, LedState};
+use crate::lcd::{LcdInfo, LcdModule, LedColor, LedState, Trigger};
 use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
@@ -41,6 +41,8 @@ const PULSE_RETRIES: u8 = 5;
 /// How often relay commands are checked while a measurement waits for its
 /// sensors.
 const IDLE_SLICE: Duration = Duration::from_millis(25);
+// Time left in a measurement's wait for a button read (about 50 ms over the FT260).
+const POLL_ROOM: Duration = Duration::from_millis(100);
 
 /// Why a command could not be carried out.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Serialize)]
@@ -129,6 +131,7 @@ pub enum AcqEvent {
     /// GPS Module found, its position or fix changed, or gone (`None`).
     Gps(Option<GpsInfo>),
     Lcd(Option<LcdInfo>),
+    Trigger(u8, Trigger),
 }
 
 #[derive(Clone, Debug)]
@@ -502,12 +505,11 @@ impl Worker {
         let clock = Arc::clone(&self.clock);
         // Only transport failures come back; sensor failures are counted.
         s.sensors.service(&mut *s.bus, clock.as_ref())?;
-        if s.lcd
-            .as_ref()
-            .and_then(LcdModule::next)
-            .is_some_and(|t| clock.now() >= t)
-        {
+        if s.lcd.as_ref().is_some_and(|m| m.blink_due(clock.now())) {
             self.show_lcd(&mut *s.bus, s.lcd)?;
+        }
+        if s.lcd.as_ref().is_some_and(|m| m.poll_due(clock.now())) {
+            self.poll_lcd(&mut *s.bus, s.lcd)?;
         }
         let Some(module) = s.gps.as_mut() else {
             return Ok(());
@@ -549,7 +551,7 @@ impl Worker {
     /// Clock time of the next background job.
     fn background_due(s: &Session<'_>) -> Option<Duration> {
         let gps = s.gps.as_ref().map(GpsModule::next);
-        let lcd = s.lcd.as_ref().and_then(LcdModule::next);
+        let lcd = s.lcd.as_ref().map(LcdModule::next);
         [s.sensors.next_service(), gps, lcd]
             .into_iter()
             .flatten()
@@ -616,6 +618,32 @@ impl Worker {
         }
         let info = lcd.as_ref().map(|m| m.info(self.led, self.led_signal));
         self.emit_lcd(info);
+        Ok(())
+    }
+
+    fn poll_lcd(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        lcd: &mut Option<LcdModule>,
+    ) -> Result<(), BusError> {
+        let Some(module) = lcd.as_mut() else {
+            return Ok(());
+        };
+        match module.poll(bus, self.clock.now()) {
+            Ok(triggers) => {
+                for trigger in triggers {
+                    let _ = self
+                        .events
+                        .send(AcqEvent::Trigger(module.channel(), trigger));
+                }
+            }
+            Err(e) if e.is_fatal() => return Err(e),
+            Err(e) => {
+                warn!("TOWER LCD Module gone: {e}");
+                *lcd = None;
+                self.emit_lcd(None);
+            }
+        }
         Ok(())
     }
 
@@ -815,6 +843,7 @@ impl Worker {
         bus: &mut dyn I2cBus,
         relay: &mut Option<RelayModule>,
         until: Duration,
+        lcd: &mut Option<LcdModule>,
     ) -> bool {
         let mut used = false;
         loop {
@@ -826,6 +855,14 @@ impl Worker {
                 used |= self.relay_command(bus, relay, cmd);
             }
             let now = self.clock.now();
+            if lcd.as_ref().is_some_and(|m| m.poll_due(now))
+                && until.saturating_sub(now) >= POLL_ROOM
+            {
+                // A lost bridge fails the measurement's next transfer.
+                let _ = self.poll_lcd(bus, lcd);
+                used = true;
+                continue;
+            }
             if now >= until {
                 return used;
             }
@@ -1064,7 +1101,7 @@ impl Worker {
             let ts = unix_ms();
             let clock = Arc::clone(&self.clock);
             let measured = sensors.measure_with(bus, clock.as_ref(), &mut |bus, until| {
-                self.measure_idle(bus, &mut relay, until)
+                self.measure_idle(bus, &mut relay, until, &mut lcd)
             });
             match measured {
                 Ok(reports) => {
@@ -1760,6 +1797,48 @@ mod tests {
             sim.read(&mut out)?;
         }
         assert_eq!(out, [0xB1]);
+        acq.shutdown(Duration::from_secs(2));
+        Ok(())
+    }
+
+    #[test]
+    fn reports_a_button_held_during_measurements() -> Result<(), BusError> {
+        let env = Arc::new(Mutex::new(Values::default()));
+        let expander = Arc::new(Mutex::new(SimTca9534a::new()));
+        // The simulated inputs all read 1; the polarity register (0x02) flips the released buttons to 0.
+        let press = |pressed: u8| -> Result<(), BusError> {
+            expander
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .write(&[0x02, !pressed])
+        };
+        press(0)?;
+        let shared = expander.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, env.clone());
+            bus.attach(1, crate::lcd::EXPANDER, Box::new(Shared(shared.clone())));
+            bus.attach(1, crate::lcd::APDS, Box::new(SimApds9960::default()));
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let config = AcqConfig {
+            interval: MIN_INTERVAL,
+            ..AcqConfig::default()
+        };
+        let Ok(acq) = Acquisition::spawn(config, opener, Box::new(MockClock::new()), tx) else {
+            panic!("spawn failed");
+        };
+        // Read released during the first measurement, then pressed.
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Reading(_))).is_some());
+        press(0x08)?;
+        // The hold builds up over two more cycles, 2 s apart.
+        let held = (0..2).any(|_| {
+            recv_until(&rx, |e| {
+                matches!(e, AcqEvent::Trigger(1, Trigger::LeftHold))
+            })
+            .is_some()
+        });
+        assert!(held);
         acq.shutdown(Duration::from_secs(2));
         Ok(())
     }

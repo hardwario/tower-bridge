@@ -20,6 +20,7 @@
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
+    type LcdAction,
     type Metric,
     type SensorSource,
     type TemperatureUnit,
@@ -27,6 +28,21 @@
   } from "../lib/types";
 
   const RETENTION = [7, 30, 90, 180, 365, 730, 1825];
+  const LCD_TRIGGERS = [
+    ["left_click", "leftClick"],
+    ["left_hold", "leftHold"],
+    ["right_click", "rightClick"],
+    ["right_hold", "rightHold"],
+  ] as const;
+  const LCD_ACTIONS = [
+    ["none", "none"],
+    ["relay_true", "relayTrue"],
+    ["relay_false", "relayFalse"],
+    ["relay_pulse_true", "relayPulseTrue"],
+    ["relay_pulse_false", "relayPulseFalse"],
+    ["acknowledge_alerts", "acknowledgeAlerts"],
+    ["mark", "mark"],
+  ] as const;
   let loginError = $state<string | null>(null);
   let showToken = $state(false);
   let tokenCopied = $state(false);
@@ -465,6 +481,22 @@
           onchange={(v) => live.save((x) => (x.lcd.led_alert = v))}
         />
       </Field>
+      {#each LCD_TRIGGERS as [trigger, label] (trigger)}
+        <Field label={st.lcd[label]}>
+          <select
+            class="select"
+            value={s.lcd.actions[trigger]}
+            onchange={(e) => {
+              const v = e.currentTarget.value as LcdAction;
+              live.save((x) => (x.lcd.actions[trigger] = v));
+            }}
+          >
+            {#each LCD_ACTIONS as [action, name] (action)}
+              <option value={action}>{st.lcd.action[name]}</option>
+            {/each}
+          </select>
+        </Field>
+      {/each}
     </Section>
 
     <Section title={st.data}>

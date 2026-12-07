@@ -215,6 +215,13 @@ impl Store {
         Ok(())
     }
 
+    pub fn add_mark(&mut self, ts: i64) -> Result<()> {
+        self.conn
+            .prepare_cached("INSERT OR IGNORE INTO marks (ts) VALUES (?1)")?
+            .execute(params![ts])?;
+        Ok(())
+    }
+
     /// Delete data older than `cutoff_ms`; returns deleted reading rows.
     pub fn purge_older_than(&mut self, cutoff_ms: i64) -> Result<usize> {
         purge_older_than(&self.conn, cutoff_ms)
@@ -305,6 +312,13 @@ pub fn alert_log(conn: &Connection, limit: usize) -> Result<Vec<AlertLogEntry>> 
             threshold: r.get(7)?,
         })
     })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub fn marks(conn: &Connection, from: i64, to: i64) -> Result<Vec<i64>> {
+    let mut stmt =
+        conn.prepare_cached("SELECT ts FROM marks WHERE ts >= ?1 AND ts < ?2 ORDER BY ts")?;
+    let rows = stmt.query_map(params![from, to], |r| r.get(0))?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
@@ -448,6 +462,18 @@ mod tests {
         let c = s.device_id("SN2", None)?;
         assert_eq!(a, b);
         assert_ne!(a, c);
+        Ok(())
+    }
+
+    #[test]
+    fn marks_are_kept_once_and_expire() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        for ts in [1_000, 2_000, 2_000, 3_000] {
+            s.add_mark(ts)?;
+        }
+        assert_eq!(marks(s.conn(), 0, 3_000)?, [1_000, 2_000]);
+        s.purge_older_than(2_000)?;
+        assert_eq!(marks(s.conn(), 0, i64::MAX)?, [2_000, 3_000]);
         Ok(())
     }
 

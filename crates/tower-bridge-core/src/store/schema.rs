@@ -98,6 +98,8 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (hour, channel, sensor_id)
     ) WITHOUT ROWID;
     ALTER TABLE alert_log ADD COLUMN sensor_id TEXT;",
+    // 6: marks in the charts (Unix ms), set with the LCD Module buttons.
+    "CREATE TABLE marks (ts INTEGER PRIMARY KEY);",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -191,7 +193,7 @@ mod tests {
                  VALUES (3600000, 'humidity', 'high', 'triggered', 80.0, 60.0, 1);",
         )?;
         migrate(&conn)?;
-        assert_eq!(version(&conn)?, 5);
+        assert_eq!(version(&conn)?, 6);
         let readings: i64 = conn.query_row("SELECT COUNT(*) FROM readings", [], |r| r.get(0))?;
         assert_eq!(readings, 2, "the channels' history is where it was");
         let sensor_id: Option<String> =

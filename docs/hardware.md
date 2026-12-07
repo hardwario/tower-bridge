@@ -338,7 +338,7 @@ and nothing is written to it.
 | Pin | Function | Level |
 |---|---|---|
 | P0 | backlight | 1 = off |
-| P1, P3 | buttons | inputs, not used yet |
+| P1, P3 | buttons right, left | inputs, 1 = pressed |
 | P2 | DISP_ON of the display | kept low |
 | P4, P5, P6 | LED green, red, blue | active low |
 | P7 | DISP_CS | kept high |
@@ -360,8 +360,22 @@ and a replugged module. The LED goes off when the program ends (also on
 SIGTERM). A program killed hard leaves the expander as it was, so the LED
 stays lit until the next start finds the module and switches it off.
 
+The buttons are read from the input register `0x00` every 100 ms. A pressed
+button reads 1, as twr-sdk reads them (idle state 0); twr-sdk also watches the
+Core Module's BUTTON line, which the Bridge Module does not connect. A click is
+reported on release, a hold once the button has been down for 1 s, and a
+button already down when the module is found reports nothing until it is
+released. A measurement reads them only while at least 100 ms of its wait is
+left, so taps shorter than 100 ms and presses during the minute's search for
+modules (about 1 s) can be missed. Without sensors the app looks for them
+every 2 s, which takes about half a second, so presses can be missed then too.
+What a press does is set in Settings, LCD Module (`lcd.actions`). A mark is
+stored with its time only, in the `marks` table.
+
 Checked on a real module (2026-12-07): detection, the colours, blinking, the
 alert signal, unplugging and plugging in again, and switching off at SIGTERM.
+The buttons on the same day: clicks, holds, their actions, a module unplugged
+and a button held during Rescan.
 
 ## Diagnostics CLI
 

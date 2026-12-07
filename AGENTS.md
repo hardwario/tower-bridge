@@ -82,7 +82,7 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   nfc.rs                    NFC Tag (NTAG I²C plus): NDEF URI read and write
   co2.rs                    CO2 Module: LP8 power cycle, capacitor, state kept between measurements and runs
   gps.rs                    GPS Module: UBX configuration, NAV-PVT polling
-  lcd.rs                    LCD Module (TCA9534A at 0x3C next to an APDS-9960): the RGB LED, blinking
+  lcd.rs                    LCD Module (TCA9534A at 0x3C next to an APDS-9960): the RGB LED, blinking, the buttons
   acquisition.rs            the thread that owns the device: reconnects, measures, runs commands
   alerts.rs                 pure alert engine (limits, hysteresis, repeat interval)
   store/                    SQLite schema, bucketed history, retention, CSV and XLSX export
@@ -302,3 +302,4 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-11-10. Repository settings that guard the signing (set with `gh api`, the user's decision): the `signing` environment needs the approval of its reviewer, the person who releases (no admin bypass), the ruleset "Release tags" lets only admins create, move or delete `refs/tags/v*`, the ruleset "main" forbids force pushes and deleting `main`, the default workflow token is read-only, Actions cannot approve pull requests, and every action must be pinned to a full commit SHA (`sha_pinning_required`). A ruleset can let a role or a team through, not a single user: the role id of admin is 5 (`current_user_can_bypass` on the ruleset confirms it).
 - 2026-12-06. The TOWER LCD Module's expander answers at 0x3C, not at the 0x38 of schematic rev 2.4. An OLED display also answers at 0x3C, so the module counts only when the APDS-9960 at 0x39 reads 0xAB from its ID register 0x92, and nothing is written to 0x3C before that.
 - 2026-12-07. Plugging a module into the stack while the app runs makes the FT260 drop off USB for a moment (`bridge lost: ENODEV`, reopened about 2 s later); seen three times when putting the LCD Module back. The app recovers on its own, so a module plugged in under power shows up through the reconnect.
+- 2026-12-07. The TOWER LCD Module's buttons are P3 (left) and P1 (right) of its expander, and a pressed button reads 1 (twr-sdk `twr_module_lcd.c`, idle state 0). Their presses go to MQTT through `Link::send`, without retain and outside `Publisher::published`, so no retained topic is left to clear and a new subscriber gets no old presses.

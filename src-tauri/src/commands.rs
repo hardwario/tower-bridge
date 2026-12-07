@@ -174,6 +174,17 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
 }
 
 #[tauri::command]
+pub async fn get_marks(app: AppHandle, from: i64, to: i64) -> CmdResult<Vec<i64>> {
+    let db = app.state::<AppState>().paths.db_file();
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = store::open_reader(&db)?;
+        store::marks(&conn, from, to)
+    })
+    .await?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings> {
     // Off the main thread: re-binding the API server waits for its requests.
     let saved = tauri::async_runtime::spawn_blocking(move || {

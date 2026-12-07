@@ -13,6 +13,7 @@ pub const APDS: u8 = 0x39;
 pub const APDS_ID_REG: u8 = 0x92;
 pub const APDS_ID: u8 = 0xAB;
 
+const REG_INPUT: u8 = 0x00;
 const REG_OUTPUT: u8 = 0x01;
 const REG_CONFIG: u8 = 0x03;
 // The buttons on P1 and P3 stay inputs.
@@ -20,6 +21,49 @@ const CONFIG: u8 = 0x0A;
 // P4 green, P5 red and P6 blue light when low; P0 backlight off, P2 DISP_ON low, P7 DISP_CS high.
 const OUT_IDLE: u8 = 0xF1;
 const BLINK_HALF: Duration = Duration::from_millis(500);
+// twr-sdk reads the buttons with idle state 0: a pressed button reads 1.
+const LEFT: u8 = 1 << 3;
+const RIGHT: u8 = 1 << 1;
+pub const POLL: Duration = Duration::from_millis(100);
+const HOLD: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trigger {
+    LeftClick,
+    LeftHold,
+    RightClick,
+    RightHold,
+}
+
+impl Trigger {
+    pub fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Trigger::LeftClick => ("left", "click"),
+            Trigger::LeftHold => ("left", "hold"),
+            Trigger::RightClick => ("right", "click"),
+            Trigger::RightHold => ("right", "hold"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    None,
+    RelayTrue,
+    RelayFalse,
+    RelayPulseTrue,
+    RelayPulseFalse,
+    AcknowledgeAlerts,
+    Mark,
+}
+
+#[derive(Default)]
+struct Button {
+    since: Option<Duration>,
+    done: bool,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +117,10 @@ pub struct LcdModule {
     channel: u8,
     lit: bool,
     next: Option<Duration>,
+    left: Button,
+    right: Button,
+    polled: bool,
+    next_poll: Duration,
 }
 
 impl LcdModule {
@@ -96,6 +144,10 @@ impl LcdModule {
                 channel,
                 lit: false,
                 next: None,
+                left: Button::default(),
+                right: Button::default(),
+                polled: false,
+                next_poll: Duration::ZERO,
             }));
         }
         Ok(None)
@@ -124,8 +176,59 @@ impl LcdModule {
         bus.write(EXPANDER, &[REG_CONFIG, CONFIG])
     }
 
-    pub fn next(&self) -> Option<Duration> {
-        self.next
+    pub fn next(&self) -> Duration {
+        self.next.map_or(self.next_poll, |t| t.min(self.next_poll))
+    }
+
+    pub fn blink_due(&self, now: Duration) -> bool {
+        self.next.is_some_and(|t| now >= t)
+    }
+
+    pub fn poll_due(&self, now: Duration) -> bool {
+        now >= self.next_poll
+    }
+
+    pub fn channel(&self) -> u8 {
+        self.channel
+    }
+
+    pub fn poll(&mut self, bus: &mut dyn I2cBus, now: Duration) -> Result<Vec<Trigger>, BusError> {
+        self.next_poll = now + POLL;
+        select_channel(bus, self.channel)?;
+        let mut input = [0u8];
+        bus.write_read(EXPANDER, &[REG_INPUT], &mut input)?;
+        let first = !self.polled;
+        self.polled = true;
+        let mut triggers = Vec::new();
+        for (button, line, click, hold) in [
+            (&mut self.left, LEFT, Trigger::LeftClick, Trigger::LeftHold),
+            (
+                &mut self.right,
+                RIGHT,
+                Trigger::RightClick,
+                Trigger::RightHold,
+            ),
+        ] {
+            let pressed = input[0] & line != 0;
+            match button.since {
+                None if pressed => {
+                    button.since = Some(now);
+                    button.done = first;
+                }
+                Some(_) if !pressed => {
+                    if !button.done {
+                        triggers.push(click);
+                    }
+                    *button = Button::default();
+                }
+                Some(since) if !button.done && now - since >= HOLD => {
+                    button.done = true;
+                    triggers.push(hold);
+                }
+                _ => {}
+            }
+        }
+        Ok(triggers)
     }
 
     pub fn off(&self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
@@ -199,7 +302,48 @@ mod tests {
             .map(|w| w[1])
             .collect();
         assert_eq!(outputs, [0xD1, 0xD1, OUT_IDLE, 0xD1]);
-        assert_eq!(lcd.next(), Some(Duration::from_millis(1500)));
+        assert!(lcd.blink_due(Duration::from_millis(1500)));
+        Ok(())
+    }
+
+    #[test]
+    fn reports_clicks_and_holds() -> Result<(), BusError> {
+        use Trigger::*;
+        let mut bus = MockBus::new();
+        bus.attach(0, EXPANDER, Box::new(SimTca9534a::new()));
+        bus.attach(0, APDS, Box::new(SimApds9960::default()));
+        let Some(mut lcd) = LcdModule::detect(&mut bus, &[0])? else {
+            panic!("LCD Module not detected");
+        };
+        // The simulated inputs all read 1; the polarity register (0x02) flips the released buttons to 0.
+        let mut reads = Vec::new();
+        let mut at = |ms: u64, pressed: u8| -> Result<(), BusError> {
+            bus.write(EXPANDER, &[0x02, !pressed])?;
+            reads.push(lcd.poll(&mut bus, Duration::from_millis(ms))?);
+            Ok(())
+        };
+        // Down when found, then released: nothing.
+        at(0, LEFT)?;
+        at(100, 0)?;
+        // Click.
+        at(200, LEFT)?;
+        at(300, LEFT)?;
+        at(400, 0)?;
+        // Hold, reported once and no click on release.
+        for ms in (500..=1600).step_by(100) {
+            at(ms, RIGHT)?;
+        }
+        at(1700, 0)?;
+        // A hold across a gap of a second.
+        at(1800, LEFT)?;
+        at(2800, LEFT)?;
+        at(2900, 0)?;
+        let triggers: Vec<(usize, Trigger)> = reads
+            .iter()
+            .enumerate()
+            .flat_map(|(i, t)| t.iter().map(move |&t| (i, t)))
+            .collect();
+        assert_eq!(triggers, [(4, LeftClick), (15, RightHold), (19, LeftHold)]);
         Ok(())
     }
 }

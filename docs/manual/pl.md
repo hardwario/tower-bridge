@@ -93,7 +93,13 @@ Przekaźnik jest bistabilny, więc utrzymuje położenie bez zasilania. Jego sta
 
 TOWER LCD Module ma diodę RGB LED. Karta **LED** pojawia się, gdy moduł jest podłączony. Kliknij kolor, aby zapalić diodę, lub **Wyłączony**, aby ją zgasić; **Migać** sprawia, że miga raz na sekundę. Dopóki alarm jest aktywny, dioda zamiast tego miga na czerwono, a karta to pokazuje; wybrany kolor wraca, gdy skończy się ostatni alarm ([Alarmy](#alerts)). Możesz to wyłączyć opcją **Sygnalizuj alarmy diodą LED** w Ustawieniach. Po zamknięciu aplikacji dioda gaśnie.
 
-Wyświetlacza i przycisków modułu nie można używać przez Bridge Module.
+Wyświetlacza modułu nie można używać przez Bridge Module.
+
+### Przyciski LCD Module {#lcd-buttons}
+
+TOWER LCD Module ma dwa przyciski i każdy może robić jedno przy krótkim naciśnięciu, a co innego, gdy przytrzymasz go sekundę lub dłużej. Wybierzesz to w Ustawieniach, LCD Module, w menu **Lewy przycisk, krótkie naciśnięcie** i trzech poniżej: przełączyć przekaźnik na TRUE lub FALSE, dać impuls na **Czas impulsu**, **Wycisz sygnalizację alarmu diodą LED** (dioda przestaje migać na czerwono, aż alarm się skończy lub zacznie się nowy) albo **Znacznik na wykresach**, cienka pionowa linia w tej chwili na wszystkich wykresach pulpitu. Akcje przekaźnika działają, nawet gdy sterowanie przekaźnikiem przez MQTT i API jest wyłączone. Każde naciśnięcie jest też publikowane przez MQTT jako `click` lub `hold` na `tower/button/0/left` lub `tower/button/0/right`, bez retain.
+
+Przyciski są odczytywane dziesięć razy na sekundę, więc bardzo krótkie stuknięcie (poniżej 0,1 s) może umknąć, podobnie jak naciśnięcie podczas wyszukiwania modułów przez aplikację, około sekundy raz na minutę lub pół sekundy co 2 s, dopóki nie jest podłączony żaden czujnik.
 
 ### CO₂ i VOC {#air}
 
@@ -145,7 +151,7 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 - **Ogólne:** wygląd (systemowy, jasny, ciemny), język, format daty, format czasu, separator dziesiętny (kropka lub przecinek; opcja „Automatycznie” zależy od języka), jednostka temperatury, wartość obok ikony na pasku menu lub w zasobniku oraz uruchamianie przy logowaniu.
 - **Pomiar:** ciśnienie na poziomie morza do szacowania wysokości oraz kanały I²C, na których szukane są czujniki (opcja „Automatycznie” używa obu).
-- **LCD Module:** **Sygnalizuj alarmy diodą LED** sprawia, że dioda miga na czerwono, dopóki alarm jest aktywny ([LED](#lcd)).
+- **LCD Module:** **Sygnalizuj alarmy diodą LED** sprawia, że dioda miga na czerwono, dopóki alarm jest aktywny ([LED](#lcd)). Menu poniżej wybierają, co robią przyciski ([Przyciski LCD Module](#lcd-buttons)).
 - **Dane:** jak długo przechowywane są odczyty i gdzie jest folder danych.
 - **O aplikacji:** wersja i informacja, czy ukazała się nowsza ([Aktualizacje](#updates)).
 

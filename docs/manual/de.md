@@ -93,7 +93,13 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 Das TOWER LCD Module hat eine RGB-LED. Die Karte **LED** erscheint, wenn das Modul angeschlossen ist. Ein Klick auf eine Farbe schaltet die LED ein, **Aus** schaltet sie aus; **Blinken** lässt sie einmal pro Sekunde blinken. Solange ein Alarm aktiv ist, blinkt die LED stattdessen rot und die Karte zeigt es an; die gewählte Farbe kehrt zurück, wenn der letzte Alarm endet ([Alarme](#alerts)). Abschalten lässt sich das mit **Alarme mit der LED anzeigen** in den Einstellungen. Beim Beenden der App geht die LED aus.
 
-Display und Tasten des Moduls lassen sich über das Bridge Module nicht nutzen.
+Das Display des Moduls lässt sich über das Bridge Module nicht nutzen.
+
+### Tasten des LCD Module {#lcd-buttons}
+
+Das TOWER LCD Module hat zwei Tasten, und jede kann bei kurzem Druck das eine tun und, eine Sekunde oder länger gehalten, etwas anderes. Gewählt wird das in den Einstellungen, LCD Module, unter **Linke Taste, kurz gedrückt** und den drei Menüs darunter: das Relais auf TRUE oder FALSE schalten, einen Impuls für die **Impulsdauer** geben, **Alarmsignal der LED stummschalten** (die LED blinkt nicht mehr rot, bis der Alarm endet oder ein neuer beginnt) oder **Markierung in den Diagrammen**, eine dünne senkrechte Linie zu diesem Zeitpunkt in allen Diagrammen des Dashboards. Die Relaisaktionen funktionieren auch, wenn die Relaissteuerung für MQTT und die API aus ist. Jeder Druck wird außerdem per MQTT als `click` oder `hold` auf `tower/button/0/left` oder `tower/button/0/right` veröffentlicht, ohne Retain.
+
+Die Tasten werden zehnmal pro Sekunde gelesen, daher kann ein sehr kurzes Tippen (unter 0,1 s) verloren gehen, ebenso ein Druck während der Modulsuche der App, etwa eine Sekunde einmal pro Minute, oder eine halbe Sekunde alle 2 s, solange kein Sensor angeschlossen ist.
 
 ### CO₂ und VOC {#air}
 
@@ -145,7 +151,7 @@ Im Diagramm steigt der Wert über die Grenze: Der Alarm beginnt und Sie erhalten
 
 - **Allgemein:** Erscheinungsbild (System, hell, dunkel), Sprache, Datumsformat, Zeitformat, Dezimaltrennzeichen (Punkt oder Komma; „Automatisch“ richtet sich nach der Sprache), Temperatureinheit, der Wert neben dem Symbol in der Menüleiste oder im Infobereich und das Öffnen bei Anmeldung.
 - **Messung:** der Luftdruck auf Meereshöhe für die Höhenschätzung und die I²C-Kanäle, auf denen nach Sensoren gesucht wird („Automatisch“ nutzt beide).
-- **LCD Module:** **Alarme mit der LED anzeigen** lässt die LED rot blinken, solange ein Alarm aktiv ist ([LED](#lcd)).
+- **LCD Module:** **Alarme mit der LED anzeigen** lässt die LED rot blinken, solange ein Alarm aktiv ist ([LED](#lcd)). Die Menüs darunter legen fest, was die Tasten tun ([Tasten des LCD Module](#lcd-buttons)).
 - **Daten:** wie lange Messwerte aufbewahrt werden und wo der Datenordner liegt.
 - **Info:** die Version und ob eine neuere erschienen ist ([Updates](#updates)).
 

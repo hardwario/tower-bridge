@@ -105,6 +105,7 @@ CASES.push([
   ],
 ]);
 CASES.push(["lang=en&lcd=signal", []]);
+CASES.push(["lang=en&theme=dark&marks=1", [["hover", "article.metric .u-over"]]]);
 CASES.push([
   "lang=en&co2=1&gps=fix",
   [

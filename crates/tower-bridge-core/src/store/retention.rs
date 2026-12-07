@@ -29,6 +29,7 @@ pub fn purge_older_than(conn: &Connection, cutoff_ms: i64) -> Result<usize> {
         super::hourly::purge_older_than(conn, table, cutoff_ms)?;
     }
     conn.execute("DELETE FROM alert_log WHERE ts < ?1", params![cutoff_ms])?;
+    conn.execute("DELETE FROM marks WHERE ts < ?1", params![cutoff_ms])?;
     // Each step of this pragma frees one page, and `execute_batch` steps
     // only once: step it to the end.
     let mut vacuum = conn.prepare("PRAGMA incremental_vacuum")?;
