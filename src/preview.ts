@@ -1,6 +1,7 @@
 // Development preview: runs the dashboard in a plain browser with a mocked
 // backend (no Tauri, no hardware). Open http://localhost:1420/preview.html
-// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission&action=identify|rescan
+// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission|unreachable|unauthorized
+//                   &action=identify|rescan
 //                   &theme=system|light|dark&lang=system|en|cs|sk|de|pl&date=auto|iso|dmy|dmy_slash|mdy&time=auto|h24|h12&decimal=auto|point|comma
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
@@ -9,6 +10,7 @@
 //                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
+//                   &bridge=remote (following a remote bridge at raspberrypi.local)
 
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -198,6 +200,10 @@ const device: DeviceState = (() => {
       return { status: "no_module", device: info };
     case "permission":
       return { status: "error", kind: "permission_denied", message: "/dev/hidraw3: Permission denied" };
+    case "unreachable":
+      return { status: "error", kind: "unreachable", message: "raspberrypi.local: Connection refused (os error 111)" };
+    case "unauthorized":
+      return { status: "error", kind: "unauthorized", message: "invalid access token" };
     default:
       return { status: "ready", device: info, sources: SOURCES };
   }
@@ -255,6 +261,10 @@ const settings: Settings = {
     allow_control: false,
     token: "3f9a1c0e7b2d4a6f8e1c3b5d7f9a1c3e5b7d9f1a3c5e7b9d",
   },
+  bridge:
+    params.get("bridge") === "remote"
+      ? { mode: "remote", address: "raspberrypi.local", token: "8d2e4f6a0b1c3d5e7f9a2b4c6d8e0f1a3b5c7d9e1f2a4b6c" }
+      : { mode: "local", address: "", token: "" },
 };
 
 const now = Date.now();

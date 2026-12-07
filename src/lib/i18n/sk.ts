@@ -77,6 +77,12 @@ export const sk: Messages = {
       "Zariadenie má otvorené iný program (napríklad enmon alebo HARDWARIO Playground). Zatvorte ho a TOWER Bridge sa pripojí automaticky.",
     errorTitle: "Chyba Bridge Module",
     errorBody: "{message}. Skúšam znova.",
+    remoteUnreachableTitle: "Vzdialený bridge nie je dostupný",
+    remoteUnreachableBody:
+      "{message}. Skontrolujte adresu v Nastaveniach a že tam beží tower-bridge-cli run s API prístupným zo siete. Skúšam znova.",
+    remoteUnauthorizedTitle: "Vzdialený bridge odmietol token",
+    remoteUnauthorizedBody:
+      "Zadajte jeho prístupový token v Nastaveniach, Bridge. Na tom počítači ho vypíše {command}.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",
@@ -108,6 +114,8 @@ export const sk: Messages = {
     rescanNone: "Senzory sa nenašli.",
     notConnectedError: "TOWER Bridge Module nie je pripojený.",
     actionFailed: "Nepodarilo sa: {error}",
+    remote: "Vzdialený",
+    controlDisabled: "Vzdialený bridge nepovoľuje zmeny: zapnite na ňom Povoliť zmeny (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -253,6 +261,18 @@ export const sk: Messages = {
     iconOnly: "Len ikona",
     openAtLogin: "Spúšťať po prihlásení",
     openAtLoginHint: "TOWER Bridge sa spustí automaticky po prihlásení.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Použite TOWER Bridge Module pripojený k tomuto počítaču, alebo k inému počítaču (napríklad Raspberry Pi), na ktorom beží tower-bridge-cli run.",
+      mode: "Pripojenie",
+      local: "Lokálny",
+      remote: "Vzdialený",
+      address: "Adresa",
+      addressHint: "Názov alebo IP adresa, s :port, ak nie je 8180, napríklad raspberrypi.local.",
+      token: "Prístupový token",
+      tokenHint: "API token vzdialeného bridge.",
+    },
     measurement: "Meranie",
     seaLevel: "Tlak na hladine mora",
     seaLevelHint: "Referenčný tlak pre odhad nadmorskej výšky (štandardne 1013,25 hPa).",

@@ -17,6 +17,7 @@
     DECIMAL_SEPARATORS,
     METRICS,
     TIME_FORMATS,
+    type BridgeMode,
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
@@ -163,6 +164,7 @@
 
   {#if live.settings}
     {@const s = live.settings}
+    {@const remote = s.bridge.mode === "remote"}
     <Section title={st.general}>
       <Field label={st.appearance}>
         <SegmentedControl
@@ -269,6 +271,42 @@
       </Field>
     </Section>
 
+    <Section title={st.bridge.title} description={st.bridge.description}>
+      <Field label={st.bridge.mode}>
+        <SegmentedControl
+          label={st.bridge.mode}
+          value={s.bridge.mode}
+          options={[
+            { value: "local" as BridgeMode, label: st.bridge.local },
+            { value: "remote" as BridgeMode, label: st.bridge.remote },
+          ]}
+          onchange={(v) => live.save((x) => (x.bridge.mode = v))}
+        />
+      </Field>
+      {#if remote}
+        <Field label={st.bridge.address} hint={st.bridge.addressHint}>
+          <input
+            class="input"
+            value={s.bridge.address}
+            placeholder="raspberrypi.local"
+            spellcheck="false"
+            autocomplete="off"
+            onchange={(e) => live.save((x) => (x.bridge.address = e.currentTarget.value))}
+          />
+        </Field>
+        <Field label={st.bridge.token} hint={st.bridge.tokenHint}>
+          <input
+            class="input"
+            type="password"
+            value={s.bridge.token}
+            autocomplete="off"
+            onchange={(e) => live.save((x) => (x.bridge.token = e.currentTarget.value))}
+          />
+        </Field>
+      {/if}
+    </Section>
+
+    {#if !remote}
     <Section title={st.measurement}>
       <Field label={st.seaLevel} hint={st.seaLevelHint}>
         <input
@@ -456,8 +494,10 @@
         </div>
       {/if}
     </Section>
+    {/if}
 
     <Section title={st.data}>
+      {#if !remote}
       <Field label={st.keepHistory}>
         <select
           class="select"
@@ -471,6 +511,7 @@
             >{/if}
         </select>
       </Field>
+      {/if}
       <Field label={st.dataFolder} hint={live.app?.data_dir}>
         {#if live.app?.portable}<span class="badge">{st.portable}</span>{/if}
         <button class="btn" onclick={() => api.openDataFolder()}><Icon name="folder" size={14} /> {t().common.open}</button>

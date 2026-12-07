@@ -72,6 +72,11 @@ export const en = {
       "Another program (for example enmon or HARDWARIO Playground) has the bridge open. Close it and TOWER Bridge reconnects automatically.",
     errorTitle: "Bridge Module error",
     errorBody: "{message}. Retrying.",
+    remoteUnreachableTitle: "Remote bridge not reachable",
+    remoteUnreachableBody:
+      "{message}. Check the address in Settings, and that tower-bridge-cli run is running there with network access to its API. Retrying.",
+    remoteUnauthorizedTitle: "Remote bridge refused the token",
+    remoteUnauthorizedBody: "Enter its access token in Settings, Bridge. On that computer, {command} prints it.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",
@@ -102,6 +107,8 @@ export const en = {
     rescanNone: "No sensors found.",
     notConnectedError: "The TOWER Bridge Module is not connected.",
     actionFailed: "Failed: {error}",
+    remote: "Remote",
+    controlDisabled: "The remote bridge does not allow changes: turn on Allow changes (api.allow_control) on it.",
   },
   gps: {
     title: "GPS",
@@ -242,6 +249,18 @@ export const en = {
     iconOnly: "Icon only",
     openAtLogin: "Open at login",
     openAtLoginHint: "Start TOWER Bridge automatically when you log in.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Use the TOWER Bridge Module plugged into this computer, or one on another computer (such as a Raspberry Pi) running tower-bridge-cli run.",
+      mode: "Connection",
+      local: "Local",
+      remote: "Remote",
+      address: "Address",
+      addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
+      token: "Access token",
+      tokenHint: "The remote bridge's API token.",
+    },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",
     seaLevelHint: "Reference for the altitude estimate (standard 1013.25 hPa).",

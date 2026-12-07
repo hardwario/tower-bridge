@@ -39,6 +39,8 @@ class Live {
   /** Saves sent and not answered yet; their events and replies are older
       than what the page shows. */
   private pending = 0;
+  /** The last settings event received while a save was under way. */
+  private held: Settings | null = null;
   private saving: Promise<void> = Promise.resolve();
   /** Alert events received during this session, newest first. */
   alertEvents = $state<AlertEvent[]>([]);
@@ -71,6 +73,7 @@ class Live {
         fresh.add("settings");
         // An echo of a save still under way would undo later changes.
         if (this.pending === 0) this.setSettings(s);
+        else this.held = s;
       }),
       on("open-at-login-changed", (v) => {
         fresh.add("login");
@@ -150,9 +153,11 @@ class Live {
     this.pending++;
     const run = this.saving.then(async () => {
       try {
+        this.held = null;
         const saved = await api.saveSettings(structuredClone($state.snapshot(this.settings)) as Settings);
         this.saveError = null;
-        if (this.pending === 1) this.setSettings(saved);
+        // Following a remote bridge, its limits and interval come by event after the reply.
+        if (this.pending === 1) this.setSettings(this.held ?? saved);
       } catch (e) {
         this.saveError = errorMessage(e);
         try {

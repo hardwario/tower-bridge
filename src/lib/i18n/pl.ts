@@ -78,6 +78,12 @@ export const pl: Messages = {
       "Inny program (na przykład enmon lub HARDWARIO Playground) ma otwarte urządzenie. Zamknij go, a TOWER Bridge połączy się automatycznie.",
     errorTitle: "Błąd Bridge Module",
     errorBody: "{message}. Ponawianie.",
+    remoteUnreachableTitle: "Zdalny bridge niedostępny",
+    remoteUnreachableBody:
+      "{message}. Sprawdź adres w Ustawieniach i czy działa tam tower-bridge-cli run z API dostępnym w sieci. Ponawianie.",
+    remoteUnauthorizedTitle: "Zdalny bridge odrzucił token",
+    remoteUnauthorizedBody:
+      "Wpisz jego token dostępu w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",
@@ -108,6 +114,8 @@ export const pl: Messages = {
     rescanNone: "Nie znaleziono czujników.",
     notConnectedError: "TOWER Bridge Module nie jest podłączony.",
     actionFailed: "Niepowodzenie: {error}",
+    remote: "Zdalny",
+    controlDisabled: "Zdalny bridge nie pozwala na zmiany: włącz na nim Zezwalaj na zmiany (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -254,6 +262,18 @@ export const pl: Messages = {
     iconOnly: "Tylko ikona",
     openAtLogin: "Uruchamiaj przy logowaniu",
     openAtLoginHint: "Automatycznie uruchamiaj TOWER Bridge po zalogowaniu.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Użyj TOWER Bridge Module podłączonego do tego komputera albo do innego komputera (np. Raspberry Pi), na którym działa tower-bridge-cli run.",
+      mode: "Połączenie",
+      local: "Lokalny",
+      remote: "Zdalny",
+      address: "Adres",
+      addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
+      token: "Token dostępu",
+      tokenHint: "Token API zdalnego bridge.",
+    },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",
     seaLevelHint: "Wartość odniesienia do szacowania wysokości (standardowo 1013,25 hPa).",

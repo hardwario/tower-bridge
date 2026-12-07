@@ -74,6 +74,12 @@ export const de: Messages = {
       "Ein anderes Programm (zum Beispiel enmon oder HARDWARIO Playground) hat das Gerät geöffnet. Schließen Sie es, dann verbindet sich TOWER Bridge automatisch.",
     errorTitle: "Fehler des Bridge Module",
     errorBody: "{message}. Neuer Versuch.",
+    remoteUnreachableTitle: "Entfernte Bridge nicht erreichbar",
+    remoteUnreachableBody:
+      "{message}. Prüfen Sie die Adresse in den Einstellungen und ob dort tower-bridge-cli run mit im Netzwerk erreichbarer API läuft. Neuer Versuch.",
+    remoteUnauthorizedTitle: "Entfernte Bridge hat das Token abgelehnt",
+    remoteUnauthorizedBody:
+      "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
@@ -105,6 +111,9 @@ export const de: Messages = {
     rescanNone: "Keine Sensoren gefunden.",
     notConnectedError: "Das TOWER Bridge Module ist nicht verbunden.",
     actionFailed: "Fehlgeschlagen: {error}",
+    remote: "Entfernt",
+    controlDisabled:
+      "Die entfernte Bridge erlaubt keine Änderungen: Schalten Sie dort Änderungen erlauben (api.allow_control) ein.",
   },
   gps: {
     title: "GPS",
@@ -247,6 +256,18 @@ export const de: Messages = {
     iconOnly: "Nur Symbol",
     openAtLogin: "Bei Anmeldung öffnen",
     openAtLoginHint: "TOWER Bridge nach der Anmeldung automatisch starten.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Das TOWER Bridge Module an diesem Computer verwenden oder eines an einem anderen Computer (etwa einem Raspberry Pi), auf dem tower-bridge-cli run läuft.",
+      mode: "Verbindung",
+      local: "Lokal",
+      remote: "Entfernt",
+      address: "Adresse",
+      addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
+      token: "Zugriffstoken",
+      tokenHint: "Das API-Token der entfernten Bridge.",
+    },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",
     seaLevelHint: "Bezugswert für die Höhenschätzung (Standard 1013,25 hPa).",

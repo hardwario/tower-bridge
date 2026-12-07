@@ -84,6 +84,12 @@
     </Banner>
   {:else if d.kind === "busy"}
     <Banner kind="warning" title={b.busyTitle}>{b.busyBody}</Banner>
+  {:else if d.kind === "unreachable"}
+    <Banner kind="warning" title={b.remoteUnreachableTitle}>{fill(b.remoteUnreachableBody, { message: d.message })}</Banner>
+  {:else if d.kind === "unauthorized"}
+    <Banner kind="error" title={b.remoteUnauthorizedTitle}>
+      <Rich text={b.remoteUnauthorizedBody} codes={{ command: "tower-bridge-cli config get api.token" }} />
+    </Banner>
   {:else}
     <Banner kind="error" title={b.errorTitle}>{fill(b.errorBody, { message: d.message })}</Banner>
   {/if}

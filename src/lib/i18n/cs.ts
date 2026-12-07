@@ -77,6 +77,11 @@ export const cs: Messages = {
       "Zařízení má otevřené jiný program (například enmon nebo HARDWARIO Playground). Zavřete ho a TOWER Bridge se připojí automaticky.",
     errorTitle: "Chyba Bridge Module",
     errorBody: "{message}. Zkouším znovu.",
+    remoteUnreachableTitle: "Vzdálený bridge není dostupný",
+    remoteUnreachableBody:
+      "{message}. Zkontrolujte adresu v Nastavení a že tam běží tower-bridge-cli run s API přístupným ze sítě. Zkouším znovu.",
+    remoteUnauthorizedTitle: "Vzdálený bridge odmítl token",
+    remoteUnauthorizedBody: "Zadejte jeho přístupový token v Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
     noModuleTitle: "Senzory nenalezeny",
     noModuleBody:
       "Bridge Module je připojen, ale neodpovídá Climate Module ani žádný senzorový tag. Zkontrolujte, zda jsou pevně zasunuté.",
@@ -108,6 +113,8 @@ export const cs: Messages = {
     rescanNone: "Senzory nenalezeny.",
     notConnectedError: "TOWER Bridge Module není připojen.",
     actionFailed: "Nezdařilo se: {error}",
+    remote: "Vzdálený",
+    controlDisabled: "Vzdálený bridge nepovoluje změny: zapněte na něm Povolit změny (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -253,6 +260,18 @@ export const cs: Messages = {
     iconOnly: "Jen ikona",
     openAtLogin: "Spouštět po přihlášení",
     openAtLoginHint: "TOWER Bridge se spustí automaticky po přihlášení.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Použijte TOWER Bridge Module připojený k tomuto počítači, nebo k jinému počítači (třeba Raspberry Pi), na kterém běží tower-bridge-cli run.",
+      mode: "Připojení",
+      local: "Lokální",
+      remote: "Vzdálený",
+      address: "Adresa",
+      addressHint: "Název nebo IP adresa, s :port, pokud není 8180, například raspberrypi.local.",
+      token: "Přístupový token",
+      tokenHint: "API token vzdáleného bridge.",
+    },
     measurement: "Měření",
     seaLevel: "Tlak u hladiny moře",
     seaLevelHint: "Referenční tlak pro odhad nadmořské výšky (standardně 1013,25 hPa).",

@@ -72,6 +72,15 @@ CASES.push([
   [["click", ".fold"], ["tab", "data"], ["tab", "alerts"], ["tab", "settings"], ["tab", "manual"], ["click", ".fold"]],
 ]);
 CASES.push(["lang=cs&bridges=2", []]);
+// Following a remote bridge, and one that does not answer.
+CASES.push([
+  "lang=cs&bridge=remote",
+  [
+    ["tab", "settings"],
+    ["tab", "alerts"],
+  ],
+]);
+CASES.push(["lang=en&bridge=remote&state=unreachable", []]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",
