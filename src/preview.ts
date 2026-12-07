@@ -243,7 +243,10 @@ const settings: Settings = {
     allow_control: true,
   },
   relay: { pulse_duration_ms: 2000 },
-  lcd: { led_alert: true },
+  lcd: {
+    led_alert: true,
+    actions: { left_click: "mark", left_hold: "none", right_click: "none", right_hold: "acknowledge_alerts" },
+  },
   charts: {
     temperature: { colors: ["orange", "teal"], show_min: true, show_avg: true, show_max: true, hidden_channels: [] },
     humidity: { colors: ["blue", "pink"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
