@@ -21,12 +21,14 @@
   colours or off, steady or blinking, from the Dashboard's new LED card, the
   CLI (`lcd`), REST (`/api/v1/lcd`) and MCP (`set_led`). While an alert is
   active the LED blinks red (Settings, LCD Module). It goes off when the
-  program ends. The display and the APDS-9960 sensor are not used.
+  program ends. The display is not used.
 - TOWER LCD Module buttons: a short press or a hold of 1 s on either button
   can switch or pulse the relay, silence the LED's alert signal until the
   alert ends, or set a mark, a thin line in the Dashboard's charts (Settings,
   LCD Module). Each press is logged and published on MQTT as
   `{prefix}/button/{channel}/left` or `right`, `click` or `hold`, not retained.
+- TOWER LCD Module APDS-9960: its light is measured as a further illuminance
+  sensor (approximate lux, compared with an OPT3001 in room light only).
 
 ## 1.1.1 (2026-11-10)
 

@@ -116,6 +116,9 @@ no old presses:
 | `tower/button/0/left` | `click` (a short press) or `hold` (1 s or longer) |
 | `tower/button/0/right` | `click` or `hold` |
 
+The LCD Module's light is the channel's illuminance or, next to an OPT3001, a
+further sensor (`tower/illuminance/0/1`).
+
 ## Relay control
 
 Turn on *Allow relay control* in the MQTT settings (off by default). Then:

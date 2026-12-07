@@ -76,7 +76,7 @@ Use it with headless Chrome or Playwright to check layouts in every language and
 ```
 crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   bus/                      I2cBus trait: FT260 over hidapi, Linux i2c-dev, mock
-  sensors/                  SHT30, SHT20, TMP112, OPT3001, MPL3115A2, SGPC3, LP8 frames, SC16IS740 UART, CRC, identify (I²C part detection)
+  sensors/                  SHT30, SHT20, TMP112, OPT3001, MPL3115A2, APDS9960 light, SGPC3, LP8 frames, SC16IS740 UART, CRC, identify (I²C part detection)
   climate.rs                I²C switch, sensor detection per channel and part, measurement cycles
   relay.rs                  Relay Module (TCA9534A/TCA9534 driving a latching relay)
   nfc.rs                    NFC Tag (NTAG I²C plus): NDEF URI read and write

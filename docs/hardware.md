@@ -80,6 +80,7 @@ limit this to one channel):
 | SHT20 | `0x40` | soft reset `FE` acknowledged |
 | TMP112 | `0x48`, then `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
+| APDS9960 | `0x39` (LCD Module) | ID register `0x92` reads `0xAB` |
 
 The OPT3001 is probed first and by its ID: an OPT3001 at `0x45` would also
 acknowledge the SHT30 soft reset. Every part found is measured, two of a kind
@@ -97,12 +98,13 @@ The parts on a channel are named after the module that carries them:
 | SHT20 at `0x40` with TMP112 at `0x48` | Climate Module R1: its SHT20, TMP112, OPT3001 and MPL3115A2 at their default addresses |
 
 Any other part is a tag: an SHT20 or SHT30 a Humidity Tag, a TMP112 a
-Temperature Tag, an OPT3001 a Lux Meter Tag, an MPL3115A2 a Barometer Tag. So
+Temperature Tag, an OPT3001 a Lux Meter Tag, an MPL3115A2 a Barometer Tag, an
+APDS9960 the LCD Module's light sensor. So
 an SHT20 or a TMP112 next to a Climate Module R2, or a part at a tag's
 alternative address, is a tag.
 
 The first part of a quantity on a channel, in the order SHT30, TMP112, SHT20,
-OPT3001, MPL3115A2 and then by address, gives the channel's value. Every other
+OPT3001, MPL3115A2, APDS9960 and then by address, gives the channel's value. Every other
 part measuring it is a further sensor with a series of its own, named by its
 `sensor_id`, the part and address (`sht20-40`, `tmp112-49`). On a Climate
 Module R1 the SHT20 measures only humidity: the TMP112 is its thermometer.
@@ -371,6 +373,16 @@ modules (about 1 s) can be missed. Without sensors the app looks for them
 every 2 s, which takes about half a second, so presses can be missed then too.
 What a press does is set in Settings, LCD Module (`lcd.actions`). A mark is
 stored with its time only, in the `marks` table.
+
+The APDS-9960 measures the light as a further sensor of the channel's
+illuminance (`apds9960-39`), or as the channel's value when no OPT3001 is
+there; a Lux Meter Tag plugged in later takes the channel's value over, which
+shows as a step in the chart. The app sets an integration of 103 ms (ATIME
+`0xDB`) and the gain 4x, switches to 1x when the clear channel saturates (that
+reading has no value) and back to 4x below an eighth of the range. Lux are the
+clear count × `LUX_FACTOR` / (gain × integration in ms): the datasheet gives
+no conversion, so the factor 85 comes from one comparison with an OPT3001 in
+room light. A hand over the sensor lowers the light it reports.
 
 Checked on a real module (2026-12-07): detection, the colours, blinking, the
 alert signal, unplugging and plugging in again, and switching off at SIGTERM.
