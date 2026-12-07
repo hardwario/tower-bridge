@@ -40,7 +40,7 @@ use crate::bus::{BusError, Clock, I2cBus};
 use crate::co2::{self, Co2Module};
 use crate::model::{Metric, ModuleKind, SensorSource, Values};
 use crate::sensors::sgpc3::{self, Sgpc3};
-use crate::sensors::{SensorError, mpl3115a2, opt3001, sht20, sht30, tmp112};
+use crate::sensors::{SensorError, apds9960, mpl3115a2, opt3001, sht20, sht30, tmp112};
 
 /// A CO2 value is reported for this long after its measurement (the LP8
 /// measures at most every 16 s).
@@ -81,6 +81,7 @@ pub enum SensorKind {
     Sht20,
     Opt3001,
     Mpl3115a2,
+    Apds9960,
 }
 
 impl SensorKind {
@@ -91,6 +92,7 @@ impl SensorKind {
             SensorKind::Tmp112 => "TMP112",
             SensorKind::Opt3001 => "OPT3001",
             SensorKind::Mpl3115a2 => "MPL3115A2",
+            SensorKind::Apds9960 => "APDS9960",
         }
     }
 
@@ -100,6 +102,7 @@ impl SensorKind {
             SensorKind::Tmp112 => &[Metric::Temperature],
             SensorKind::Opt3001 => &[Metric::Illuminance],
             SensorKind::Mpl3115a2 => &[Metric::Pressure],
+            SensorKind::Apds9960 => &[Metric::Illuminance],
         }
     }
 
@@ -111,6 +114,7 @@ impl SensorKind {
             SensorKind::Tmp112 => tmp112::ADDR,
             SensorKind::Opt3001 => opt3001::ADDR,
             SensorKind::Mpl3115a2 => mpl3115a2::ADDR,
+            SensorKind::Apds9960 => crate::lcd::APDS,
         }
     }
 }
@@ -307,6 +311,19 @@ impl ChannelSensors {
             ));
             found = true;
         }
+        let mut id = [0u8];
+        if self.find(SensorKind::Apds9960).is_none()
+            && answered(bus.write_read(crate::lcd::APDS, &[crate::lcd::APDS_ID_REG], &mut id))?
+                .is_some()
+            && id[0] == crate::lcd::APDS_ID
+        {
+            self.add(Part::found(
+                SensorKind::Apds9960,
+                Slot::Uninit,
+                crate::lcd::APDS,
+            ));
+            found = true;
+        }
         if self.voc.is_none() && sgpc3::probe(bus)?.is_some() {
             self.voc = match self.spare_voc.take() {
                 Some(voc) => Some(voc),
@@ -356,14 +373,16 @@ impl ChannelSensors {
             SensorKind::Tmp112 => ModuleKind::TemperatureTag,
             SensorKind::Opt3001 => ModuleKind::LuxMeterTag,
             SensorKind::Mpl3115a2 => ModuleKind::BarometerTag,
+            SensorKind::Apds9960 => ModuleKind::LcdModule,
         };
         // A part at a tag's alternative address, or an SHT20 or TMP112 next to an R2, is a tag.
         let module = self.climate_module();
         let own = match module {
-            Some(ModuleKind::ClimateModuleR2) => {
-                !matches!(part.kind, SensorKind::Sht20 | SensorKind::Tmp112)
-            }
-            Some(_) => part.kind != SensorKind::Sht30,
+            Some(ModuleKind::ClimateModuleR2) => !matches!(
+                part.kind,
+                SensorKind::Sht20 | SensorKind::Tmp112 | SensorKind::Apds9960
+            ),
+            Some(_) => !matches!(part.kind, SensorKind::Sht30 | SensorKind::Apds9960),
             None => false,
         };
         match module {
@@ -565,6 +584,7 @@ impl ChannelSensors {
                     }
                     mpl3115a2::configure(bus).map(|()| Duration::ZERO)
                 }
+                SensorKind::Apds9960 => apds9960::init(bus, addr).map(|()| Duration::ZERO),
             };
             if let Some(wait) = self.check(errors, i, r.map_err(SensorError::from))? {
                 clock.sleep(wait);
@@ -593,6 +613,7 @@ impl ChannelSensors {
                 SensorKind::Sht20 => sht20::trigger_humidity(bus),
                 SensorKind::Opt3001 => opt3001::trigger(bus, addr),
                 SensorKind::Mpl3115a2 => mpl3115a2::trigger(bus),
+                SensorKind::Apds9960 => Ok(()),
             };
             self.check(errors, i, r.map_err(SensorError::from))?;
         }
@@ -645,7 +666,7 @@ impl ChannelSensors {
                         measured[i].humidity = Some(rh.clamp(0.0, 100.0));
                     }
                 }
-                SensorKind::Opt3001 | SensorKind::Mpl3115a2 => {}
+                SensorKind::Opt3001 | SensorKind::Mpl3115a2 | SensorKind::Apds9960 => {}
             }
         }
 
@@ -653,6 +674,7 @@ impl ChannelSensors {
         for (kind, conversion) in [
             (SensorKind::Mpl3115a2, mpl3115a2::CONVERSION_TIME),
             (SensorKind::Opt3001, opt3001::CONVERSION_TIME),
+            (SensorKind::Apds9960, apds9960::CONVERSION_TIME),
         ] {
             let ready: Vec<usize> = (0..self.parts.len())
                 .filter(|&i| self.parts[i].kind == kind && self.parts[i].ready())
@@ -666,8 +688,8 @@ impl ChannelSensors {
             }
             for i in ready {
                 let addr = self.parts[i].addr;
-                let r = if kind == SensorKind::Mpl3115a2 {
-                    poll_ready(
+                let r = match kind {
+                    SensorKind::Mpl3115a2 => poll_ready(
                         clock,
                         || mpl3115a2::is_ready(bus),
                         READY_POLL_COUNT,
@@ -676,25 +698,32 @@ impl ChannelSensors {
                     .and_then(|()| mpl3115a2::fetch(bus))
                     .and_then(|(p, _)| {
                         if (20_000.0..=120_000.0).contains(&p) {
-                            Ok(p)
+                            Ok(Some(p))
                         } else {
                             Err(SensorError::Invalid(format!(
                                 "pressure {p} Pa out of range"
                             )))
                         }
-                    })
-                } else {
-                    poll_ready(
+                    }),
+                    SensorKind::Apds9960 => poll_ready(
+                        clock,
+                        || apds9960::is_ready(bus, addr),
+                        READY_POLL_COUNT,
+                        READY_POLL,
+                    )
+                    .and_then(|()| apds9960::fetch(bus, addr)),
+                    _ => poll_ready(
                         clock,
                         || opt3001::is_ready(bus, addr),
                         READY_POLL_COUNT,
                         READY_POLL,
                     )
                     .and_then(|()| opt3001::fetch(bus, addr))
+                    .map(Some),
                 };
                 if let Some(v) = self.check(errors, i, r)? {
                     self.measured(i);
-                    measured[i].set(kind.metrics()[0], Some(v));
+                    measured[i].set(kind.metrics()[0], v);
                 }
             }
         }
@@ -984,7 +1013,8 @@ mod tests {
 
     use super::*;
     use crate::bus::mock::{
-        MockBus, MockClock, SharedEnv, SimMpl3115a2, SimOpt3001, SimSht20, SimTmp112, Transaction,
+        MockBus, MockClock, SharedEnv, SimApds9960, SimMpl3115a2, SimOpt3001, SimSht20, SimTmp112,
+        Transaction,
     };
     use crate::model::ClimateRevision;
 
@@ -1933,6 +1963,38 @@ mod tests {
             .find(|c| c.0 == [0x20, 0x1E])
             .and_then(|c| c.1);
         assert_eq!(restored, Some(0x8123));
+        Ok(())
+    }
+
+    #[test]
+    fn the_lcd_modules_light_is_a_further_sensor_or_alone_the_channels() -> Result<(), BusError> {
+        let light = |lux: f64| -> Box<SimApds9960> {
+            Box::new(SimApds9960::new(Arc::new(Mutex::new(Values {
+                illuminance: Some(lux),
+                ..Values::default()
+            }))))
+        };
+        let clock = MockClock::new();
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, env());
+        bus.attach(0, crate::lcd::APDS, light(300.0));
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        assert_eq!(
+            modules(&sensors),
+            vec![(0, ModuleKind::ClimateModuleR2), (0, ModuleKind::LcdModule)]
+        );
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_close(report.values.illuminance, 512.0, 0.1);
+        assert_close(further(&report, "apds9960-39").illuminance, 300.0, 0.5);
+
+        let mut bus = MockBus::new();
+        bus.attach(1, crate::lcd::APDS, light(300.0));
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &clock)?;
+        let report = single(sensors.measure(&mut bus, &clock)?);
+        assert_close(report.values.illuminance, 300.0, 0.5);
+        assert!(report.further.is_empty(), "{:?}", report.further);
         Ok(())
     }
 }

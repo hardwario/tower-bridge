@@ -147,6 +147,7 @@ pub enum ModuleKind {
     BarometerTag,
     Co2Module,
     VocLpTag,
+    LcdModule,
 }
 
 impl ModuleKind {
@@ -161,6 +162,7 @@ impl ModuleKind {
             ModuleKind::BarometerTag => "Barometer Tag",
             ModuleKind::Co2Module => "CO2 Module",
             ModuleKind::VocLpTag => "VOC-LP Tag",
+            ModuleKind::LcdModule => "LCD Module",
         }
     }
 

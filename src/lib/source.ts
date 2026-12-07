@@ -23,6 +23,7 @@ export const MODULE_NAMES: Record<ModuleKind, string> = {
   barometer_tag: "Barometer Tag",
   co2_module: "CO2 Module",
   voc_lp_tag: "VOC-LP Tag",
+  lcd_module: "LCD Module",
 };
 
 /** Where a value comes from: module, bus, switch channel and sensor address. */
@@ -107,6 +108,7 @@ const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
   barometer_tag: { product: "TOWER Barometer Tag", revision: null },
   co2_module: { product: "TOWER CO2 Module", revision: null },
   voc_lp_tag: { product: "TOWER VOC-LP Tag", revision: null },
+  lcd_module: { product: "TOWER LCD Module", revision: null },
 };
 
 /** The full product name with its revision, e.g. "TOWER Climate Module R1". */
@@ -141,7 +143,8 @@ export function moduleLines(
   if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
   if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
   if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
-  if (lcd) out.push({ channel: lcd.channel, product: LCD_PRODUCT, revision: null });
+  if (lcd && !out.some((l) => l.channel === lcd.channel && l.product === LCD_PRODUCT))
+    out.push({ channel: lcd.channel, product: LCD_PRODUCT, revision: null });
   return out.sort((a, b) => a.channel - b.channel || a.product.localeCompare(b.product));
 }
 
