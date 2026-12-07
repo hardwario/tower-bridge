@@ -202,7 +202,9 @@ pub fn device(d: &DeviceState) -> String {
             DeviceErrorKind::Busy => "in use by another program".into(),
             DeviceErrorKind::PermissionDenied => format!("no permission ({message})"),
             DeviceErrorKind::I2cDevNotLoaded => "the i2c-dev kernel module is not loaded".into(),
-            DeviceErrorKind::Failed => message.clone(),
+            DeviceErrorKind::Failed
+            | DeviceErrorKind::Unreachable
+            | DeviceErrorKind::Unauthorized => message.clone(),
         },
     }
 }

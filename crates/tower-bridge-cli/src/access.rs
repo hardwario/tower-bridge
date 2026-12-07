@@ -336,6 +336,7 @@ fn acq(e: AcqError) -> anyhow::Error {
         }
         AcqError::NoNfc => crate::failure(exit::NOT_FOUND, "no TOWER NFC Tag is connected", None),
         AcqError::Nfc(m) | AcqError::Bus(m) => anyhow::anyhow!(m),
+        AcqError::ControlDisabled => anyhow::anyhow!(e),
     }
 }
 
@@ -365,7 +366,9 @@ pub fn device_failure(d: &DeviceState) -> Option<anyhow::Error> {
                 "the i2c-dev kernel module is not loaded",
                 Some("sudo modprobe i2c-dev"),
             ),
-            DeviceErrorKind::Failed => crate::failure(exit::ERROR, message.clone(), None),
+            DeviceErrorKind::Failed
+            | DeviceErrorKind::Unreachable
+            | DeviceErrorKind::Unauthorized => crate::failure(exit::ERROR, message.clone(), None),
         }),
         DeviceState::Searching => Some(crate::failure(
             exit::NOT_FOUND,

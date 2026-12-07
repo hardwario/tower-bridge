@@ -213,6 +213,10 @@ pub enum DeviceErrorKind {
     Busy,
     /// Anything else (protocol failure during initialisation, ...).
     Failed,
+    /// A remote bridge's API server does not answer (wrong address, down).
+    Unreachable,
+    /// A remote bridge's API server refused the token.
+    Unauthorized,
 }
 
 /// Connection state reported by the acquisition thread.

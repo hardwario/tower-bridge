@@ -42,6 +42,7 @@ fn acq_error(e: AcqError) -> CmdError {
             AcqError::NoNfc => "no_nfc",
             AcqError::Nfc(_) => "nfc",
             AcqError::Bus(_) => "bus",
+            AcqError::ControlDisabled => "control_disabled",
         }),
         message: e.to_string(),
     }

@@ -55,6 +55,8 @@ pub enum AcqError {
     Nfc(String),
     #[error("{0}")]
     Bus(String),
+    #[error("the remote bridge does not allow changes")]
+    ControlDisabled,
 }
 
 /// Result of looking for the sensors again.

@@ -266,6 +266,7 @@ fn api_error(e: AcqError) -> ApiError {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),
+        AcqError::ControlDisabled => ApiError::Forbidden(e.to_string()),
     }
 }
 

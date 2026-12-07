@@ -488,6 +488,8 @@ fn status_text(
             DeviceErrorKind::I2cDevNotLoaded => tr.i2c_dev_missing,
             DeviceErrorKind::Busy => tr.busy,
             DeviceErrorKind::Failed => tr.bridge_error,
+            DeviceErrorKind::Unreachable => tr.remote_unreachable,
+            DeviceErrorKind::Unauthorized => tr.remote_unauthorized,
         }
         .into(),
     })
