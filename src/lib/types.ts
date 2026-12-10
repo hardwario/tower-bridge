@@ -133,6 +133,8 @@ export interface ApiSettings {
   enabled: boolean;
   port: number;
   allow_lan: boolean;
+  /** With `allow_lan`, only HTTPS from the network. */
+  tls: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;
@@ -181,7 +183,8 @@ export type MqttState =
 
 export type ApiState =
   | { status: "disabled" }
-  | { status: "running"; address: string; url: string }
+  /** `fingerprint`: SHA-256 of the HTTPS certificate, when the network gets HTTPS. */
+  | { status: "running"; address: string; url: string; fingerprint: string | null }
   | { status: "error"; port: number; message: string };
 
 export type Bound = "low" | "high";

@@ -314,6 +314,10 @@ export const de: Messages = {
       port: "Port des API-Servers",
       allowLan: "Netzwerkzugriff erlauben",
       allowLanHint: "Auf allen Schnittstellen lauschen. Andere Computer müssen das Zugriffstoken senden.",
+      https: "HTTPS",
+      httpsHint: "Andere Computer müssen sich über HTTPS verbinden. Ohne HTTPS gehen Token und Daten unverschlüsselt über das Netzwerk. Das Zertifikat wird im Datenordner angelegt; Programme auf diesem Computer können weiter HTTP auf 127.0.0.1 verwenden.",
+      fingerprint:
+        "Fingerabdruck des Zertifikats (SHA-256): fügen Sie ihn auf dem Computer, der sich hierher verbindet, unter Einstellungen, Bridge ein",
       mcp: "MCP-Server",
       mcpHint: "Werkzeuge für KI-Assistenten (Claude, Cursor, VS Code…) unter /mcp.",
       allowControl: "Änderungen erlauben",

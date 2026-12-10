@@ -11,6 +11,7 @@
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 //                   &bridge=remote (following a remote bridge at raspberrypi.local)
+//                   &api=https (the API server takes HTTPS from the network)
 
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -41,6 +42,7 @@ const DAY = 86_400_000;
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
 const AIR = params.get("co2") === "1";
+const HTTPS = params.get("api") === "https";
 
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
   co2: number | null;
@@ -258,7 +260,8 @@ const settings: Settings = {
   api: {
     enabled: true,
     port: 8180,
-    allow_lan: false,
+    allow_lan: HTTPS,
+    tls: HTTPS,
     mcp: true,
     allow_control: false,
     token: "3f9a1c0e7b2d4a6f8e1c3b5d7f9a1c3e5b7d9f1a3c5e7b9d",
@@ -360,7 +363,14 @@ const snapshot: Snapshot = {
               error: "connection refused",
             }
           : { status: "connected", address: "homeassistant.local:1883" },
-  api: { status: "running", address: "127.0.0.1:8180", url: "http://127.0.0.1:8180" },
+  api: {
+    status: "running",
+    address: HTTPS ? "0.0.0.0:8180" : "127.0.0.1:8180",
+    url: "http://127.0.0.1:8180",
+    fingerprint: HTTPS
+      ? "A3:A8:F4:C6:7D:92:AC:5D:CC:A8:B0:73:6A:17:FE:F7:DD:B9:3D:CE:D1:6D:C0:D0:2F:38:9C:79:83:49:CF:D8"
+      : null,
+  },
   active_alerts:
     latest[0] && latest[0].temperature! > 24
       ? [
