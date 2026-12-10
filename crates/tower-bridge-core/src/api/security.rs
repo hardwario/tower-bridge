@@ -9,6 +9,8 @@ use super::Policy;
 pub(crate) enum Access {
     /// Valid bearer token.
     Token,
+    /// Valid read-only token.
+    ReadOnly,
     /// Unauthenticated local request.
     Local,
     Denied(StatusCode, &'static str),
@@ -72,6 +74,12 @@ pub(crate) fn check(headers: &HeaderMap, policy: &Policy, lan: bool) -> Access {
             {
                 Access::Token
             }
+            Some(t)
+                if !policy.read_token.is_empty()
+                    && constant_time_eq(t.as_bytes(), policy.read_token.as_bytes()) =>
+            {
+                Access::ReadOnly
+            }
             _ => Access::Denied(StatusCode::UNAUTHORIZED, "invalid access token"),
         };
     }
@@ -111,6 +119,7 @@ mod tests {
     fn policy() -> Policy {
         Policy {
             token: "secret".into(),
+            read_token: String::new(),
             allow_control: false,
             mcp: true,
         }

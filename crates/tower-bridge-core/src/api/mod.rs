@@ -7,6 +7,8 @@
 //!
 //! Access rules:
 //! - Requests carrying the valid bearer token are always accepted.
+//! - The read-only token may only `GET` the live events, the readings and
+//!   the alerts.
 //! - Without a token, requests are accepted only when the server listens on
 //!   loopback and both `Host` and `Origin` (if present) are loopback names,
 //!   which blocks DNS-rebinding attacks from web pages.
@@ -38,6 +40,8 @@ use crate::store::{AlertLogEntry, History};
 pub struct Policy {
     /// Bearer token; empty disables token authentication.
     pub token: String,
+    /// Bearer token for `GET` on the read-only paths; empty disables it.
+    pub read_token: String,
     /// Allow changing alert limits and other actions.
     pub allow_control: bool,
     /// Serve the MCP endpoint.

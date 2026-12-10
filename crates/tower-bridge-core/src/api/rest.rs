@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -35,6 +35,7 @@ pub(crate) struct Ctx {
 }
 
 pub(crate) const MAX_STREAMS: usize = 8;
+const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
 // Shorter than the server's idle timeout, which would close a quiet stream.
 const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 
@@ -151,6 +152,17 @@ pub(crate) fn router(ctx: Ctx) -> Router {
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
     match security::check(req.headers(), &ctx.backend.policy(), ctx.lan) {
         Access::Token | Access::Local => next.run(req).await,
+        Access::ReadOnly
+            if req.method() == Method::GET && READ_ONLY_PATHS.contains(&req.uri().path()) =>
+        {
+            next.run(req).await
+        }
+        Access::ReadOnly => HttpError::new(
+            StatusCode::FORBIDDEN,
+            "read_only",
+            "the read-only token reads only the live events, the readings and the alerts",
+        )
+        .into_response(),
         Access::Denied(status, message) => {
             HttpError::new(status, "unauthorized", message).into_response()
         }
@@ -251,7 +263,8 @@ async fn events(State(ctx): State<Ctx>) -> HttpResult<Response> {
         .backend
         .subscribe()
         .ok_or_else(|| ApiError::Unavailable("no live events".into()))?;
-    let token = ctx.backend.policy().token;
+    let policy = ctx.backend.policy();
+    let token = (policy.token, policy.read_token);
     let first = snapshot(ctx.backend.as_ref());
     let state = (rx, permit, ctx.backend.clone(), token);
     let changes =
@@ -264,7 +277,9 @@ async fn events(State(ctx): State<Ctx>) -> HttpResult<Response> {
                 }
                 Err(RecvError::Closed) => return None,
             };
-            (backend.policy().token == token).then_some((event, (rx, permit, backend, token)))
+            let policy = backend.policy();
+            ((policy.token, policy.read_token) == token)
+                .then_some((event, (rx, permit, backend, token)))
         });
     let mut stopping = ctx.stopping.clone();
     use futures_util::StreamExt as _;
