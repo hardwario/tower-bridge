@@ -152,7 +152,7 @@ With **Allow relay control** switched on, the relay accepts `true` or `false` on
 
 ### API and MCP {#api}
 
-The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
+The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings. The **Read-only token** may only read the live values, the history and the alerts; **New** replaces it and ends the old one's access.
 
 ### Updates {#updates}
 
