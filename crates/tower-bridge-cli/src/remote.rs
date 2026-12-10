@@ -77,7 +77,7 @@ impl Remote {
             RemoteError::Invalid(e) => {
                 anyhow::anyhow!("cannot read the answer of {}: {e}", self.holder)
             }
-            RemoteError::Certificate(_) => anyhow::anyhow!(e),
+            RemoteError::Certificate(_) | RemoteError::NotTls(_) => anyhow::anyhow!(e),
         })
     }
 }

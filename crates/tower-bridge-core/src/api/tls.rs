@@ -86,6 +86,11 @@ pub fn file_fingerprint(cert: &Path) -> io::Result<String> {
 #[error("the server's certificate (SHA-256 {0}) is not the trusted one")]
 pub struct Untrusted(pub String);
 
+/// Error from [`connect`]: the server does not answer over TLS.
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+#[error("it does not answer over HTTPS")]
+pub struct NotTls;
+
 /// Open TLS over `tcp`, accepting only the certificate with fingerprint `pinned`.
 pub fn connect(
     mut tcp: TcpStream,
@@ -110,6 +115,9 @@ pub fn connect(
         if let Err(e) = conn.complete_io(&mut tcp) {
             return Err(match verifier.seen.get() {
                 Some(seen) if seen != pinned => io::Error::other(Untrusted(seen.clone())),
+                None if e.kind() == io::ErrorKind::InvalidData => {
+                    io::Error::new(io::ErrorKind::InvalidData, NotTls)
+                }
                 _ => e,
             });
         }

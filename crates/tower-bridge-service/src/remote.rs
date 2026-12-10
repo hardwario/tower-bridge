@@ -50,6 +50,8 @@ pub enum RemoteError {
     Invalid(#[from] serde_json::Error),
     #[error(transparent)]
     Certificate(tls::Untrusted),
+    #[error(transparent)]
+    NotTls(tls::NotTls),
 }
 
 /// What `/api/v1/status` says.
@@ -147,8 +149,12 @@ impl Client {
             None => send(stream, method, path, &headers, body.as_bytes())?,
             Some(pinned) => {
                 let stream = tls::connect(stream, pinned).map_err(|e| {
-                    match e.get_ref().and_then(|i| i.downcast_ref::<tls::Untrusted>()) {
+                    let inner = e.get_ref();
+                    match inner.and_then(|i| i.downcast_ref::<tls::Untrusted>()) {
                         Some(u) => RemoteError::Certificate(u.clone()),
+                        None if inner.is_some_and(|i| i.is::<tls::NotTls>()) => {
+                            RemoteError::NotTls(tls::NotTls)
+                        }
                         None => e.into(),
                     }
                 })?;
@@ -274,6 +280,7 @@ impl From<RemoteError> for AcqError {
             RemoteError::Status { code, .. } if code == "no_nfc" => AcqError::NoNfc,
             RemoteError::Io(_)
             | RemoteError::Certificate(_)
+            | RemoteError::NotTls(_)
             | RemoteError::Status { status: 503, .. } => AcqError::NotConnected,
             RemoteError::Status { status: 403, .. } => AcqError::ControlDisabled,
             RemoteError::Status { message, .. } => AcqError::Bus(message),

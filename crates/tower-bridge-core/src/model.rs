@@ -221,6 +221,8 @@ pub enum DeviceErrorKind {
     RemoteFailed,
     /// A remote bridge's certificate does not match `bridge.fingerprint`.
     UntrustedCertificate,
+    /// HTTPS is on at one end only: the remote bridge or `bridge.tls`.
+    HttpsMismatch,
 }
 
 /// Connection state reported by the acquisition thread.

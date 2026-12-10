@@ -383,9 +383,8 @@ pub fn device_failure(d: &DeviceState) -> Option<anyhow::Error> {
             | DeviceErrorKind::Unreachable
             | DeviceErrorKind::Unauthorized
             | DeviceErrorKind::RemoteFailed
-            | DeviceErrorKind::UntrustedCertificate => {
-                crate::failure(exit::ERROR, message.clone(), None)
-            }
+            | DeviceErrorKind::UntrustedCertificate
+            | DeviceErrorKind::HttpsMismatch => crate::failure(exit::ERROR, message.clone(), None),
         }),
         DeviceState::Searching => Some(crate::failure(
             exit::NOT_FOUND,
