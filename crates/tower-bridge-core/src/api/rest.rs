@@ -316,6 +316,7 @@ fn snapshot(backend: &dyn ApiBackend) -> Result<Event, axum::Error> {
         "device": backend.device(),
         "readings": backend.latest(),
         "active_alerts": backend.active_alerts(),
+        "temperature_unit": if backend.fahrenheit() { "fahrenheit" } else { "celsius" },
     }))
 }
 

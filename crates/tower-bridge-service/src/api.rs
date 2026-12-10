@@ -157,6 +157,12 @@ impl ApiBackend for Backend {
             .map_or(20_000, |s| s.settings().sample_interval_ms)
     }
 
+    fn fahrenheit(&self) -> bool {
+        self.state
+            .upgrade()
+            .is_some_and(|s| s.settings().temperature_unit == TemperatureUnit::Fahrenheit)
+    }
+
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError> {
         let conn = self.reader()?;
         let query = HistoryQuery {

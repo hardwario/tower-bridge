@@ -88,6 +88,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     /// The latest reading of each I2C channel, in channel order.
     fn latest(&self) -> Vec<Reading>;
     fn sample_interval_ms(&self) -> u64;
+    /// Temperatures shown in °F rather than °C.
+    fn fahrenheit(&self) -> bool {
+        false
+    }
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError>;
     /// CSV export of individual readings in `[from, to)`.
     /// Write the readings of the range as CSV into `out`, row by row.
