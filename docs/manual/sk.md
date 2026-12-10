@@ -104,7 +104,7 @@ Karta GPS sa objaví, keď je pripojený TOWER GPS Module. Ukazuje, či má prij
 
 ### TOWER NFC Tag {#nfc}
 
-TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov.
+TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov. Pre [nástenku v telefóne](#phone) stlačte **Zapísať odkaz na nástenku**: tag dostane odkaz s tokenom len na čítanie a telefóny v rovnakej sieti z neho otvoria nástenku. Do poľa pred tlačidlom patrí adresa, na ktorej telefóny tento počítač nájdu; keď ho necháte prázdne, použije sa adresa uvedená pod ním. Tlačidlo funguje, keď sú zapnuté **Zapnúť API server** a **Povoliť prístup zo siete**.
 
 ### TOWER Bridge Module {#bridge}
 
@@ -156,7 +156,7 @@ Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP
 
 ### Nástenka v telefóne {#phone}
 
-Telefón v rovnakej sieti môže ukázať živé hodnoty a grafy vo webovom prehliadači, bez aplikácie. V nastaveniach zapnite **Zapnúť API server** a **Povoliť prístup zo siete** a v telefóne otvorte `http://<adresa tohto počítača>:8180/d#t=<token>`, kde za `#t=` je **Token len na čítanie** z nastavení. Stránka len číta: ukazuje hodnoty, grafy za zvolený rozsah a aktívne upozornenia, v jazyku a vo svetlom alebo tmavom režime telefónu. Otvorená môže byť najviac v 6 telefónoch naraz. **Nový** pri tokene len na čítanie ukončí všetky odkazy so starým tokenom. Spojenie je nešifrované HTTP, preto ho používajte len v sieti, ktorej dôverujete.
+Telefón v rovnakej sieti môže ukázať živé hodnoty a grafy vo webovom prehliadači, bez aplikácie. V nastaveniach zapnite **Zapnúť API server** a **Povoliť prístup zo siete** a v telefóne otvorte `http://<adresa tohto počítača>:8180/d#t=<token>`, kde za `#t=` je **Token len na čítanie** z nastavení. Stránka len číta: ukazuje hodnoty, grafy za zvolený rozsah a aktívne upozornenia, v jazyku a vo svetlom alebo tmavom režime telefónu. Otvorená môže byť najviac v 6 telefónoch naraz. Ktokoľvek, kto sa tagu dotkne alebo odkaz uvidí, môže v tej sieti čítať hodnoty. **Nový** pri tokene len na čítanie ukončí všetky odkazy so starým tokenom, preto potom odkaz na nástenku zapíšte na tag znova. Spojenie je nešifrované HTTP, preto ho používajte len v sieti, ktorej dôverujete. Tento odkaz môže niesť NFC Tag, pozrite [TOWER NFC Tag](#nfc). Telefóny otvárajú adresu zapísanú na tagu, preto dajte tomuto počítaču pevnú adresu alebo mu ju rezervujte v nastaveniach DHCP v routeri. Názvy končiace na `.local` v Androide spoľahlivo nefungujú.
 
 ### Aktualizácie {#updates}
 

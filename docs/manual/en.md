@@ -104,7 +104,7 @@ The GPS card appears when a TOWER GPS Module is connected. It shows whether the 
 
 ### TOWER NFC Tag {#nfc}
 
-The TOWER NFC Tag holds a web address. A phone that touches it opens the address, for example a page about the room or the device. The card appears when the tag is connected and shows the address on the tag. Type a new one and press **Write**; without `https://` it is added for you. Addresses up to 240 characters fit.
+The TOWER NFC Tag holds a web address. A phone that touches it opens the address, for example a page about the room or the device. The card appears when the tag is connected and shows the address on the tag. Type a new one and press **Write**; without `https://` it is added for you. Addresses up to 240 characters fit. For the [dashboard on a phone](#phone), press **Write dashboard link**: the tag gets the link with the read-only token, and phones on the same network open the dashboard from it. The field before the button holds the address phones use to reach this computer; leave it empty to use the address shown below it. The button works once **Enable API server** and **Allow network access** are on.
 
 ### TOWER Bridge Module {#bridge}
 
@@ -156,7 +156,7 @@ The optional local server offers a REST API, Prometheus metrics and an MCP serve
 
 ### Dashboard on a phone {#phone}
 
-A phone on the same network can show the live values and charts in its web browser, without an app. In the settings, turn on **Enable API server** and **Allow network access**, then open `http://<address of this computer>:8180/d#t=<token>` on the phone, with the **Read-only token** from the settings after `#t=`. The page only reads: it shows the values, the charts over the chosen span and the active alerts, in the phone's language and light or dark mode. Up to 6 phones can have it open at once. **New** next to the read-only token ends every link with the old one. The connection is plain HTTP, so use it only on a network you trust.
+A phone on the same network can show the live values and charts in its web browser, without an app. In the settings, turn on **Enable API server** and **Allow network access**, then open `http://<address of this computer>:8180/d#t=<token>` on the phone, with the **Read-only token** from the settings after `#t=`. The page only reads: it shows the values, the charts over the chosen span and the active alerts, in the phone's language and light or dark mode. Up to 6 phones can have it open at once. Anyone who touches the tag or sees the link can read the values while on the same network. **New** next to the read-only token ends every link with the old one, so write the dashboard link to the tag again afterwards. The connection is plain HTTP, so use it only on a network you trust. The NFC Tag can carry this link, see [TOWER NFC Tag](#nfc). Phones open the address written on the tag, so give this computer a fixed address, or reserve its address in the DHCP settings of your router. Names ending in `.local` do not work reliably on Android.
 
 ### Updates {#updates}
 
