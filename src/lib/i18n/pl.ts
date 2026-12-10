@@ -142,6 +142,7 @@ export const pl: Messages = {
     writeDashboard: "Zapisz link do pulpitu",
     dashboardHint: "Telefony w tej samej sieci otworzą z tagu pulpit. Wartości zobaczy każdy, kto dotknie tagu.",
     dashboardNeedsApi: "Najpierw w Ustawieniach, API i MCP włącz serwer API i opcję Zezwalaj na dostęp z sieci.",
+    dashboardAll: "Wszystkie kanały",
     dashboardHostHint: "Adres, pod którym telefony znajdą ten komputer; puste: {address}.",
     dashboardBadHost: "Wpisz tylko nazwę hosta lub adres IPv4, bez http://, portu i ścieżki.",
     dashboardNoAddress: "Ten komputer nie ma adresu sieciowego. Wpisz jego adres w polu.",

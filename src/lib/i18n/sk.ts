@@ -142,6 +142,7 @@ export const sk: Messages = {
     writeDashboard: "Zapísať odkaz na nástenku",
     dashboardHint: "Telefóny v rovnakej sieti otvoria z tagu nástenku. Hodnoty tam uvidí každý, kto sa tagu dotkne.",
     dashboardNeedsApi: "Najprv v Nastaveniach, API a MCP zapnite API server a voľbu Povoliť prístup zo siete.",
+    dashboardAll: "Všetky kanály",
     dashboardHostHint: "Adresa, na ktorej telefóny tento počítač nájdu; prázdne: {address}.",
     dashboardBadHost: "Zadajte len názov počítača alebo IPv4 adresu, bez http://, portu a cesty.",
     dashboardNoAddress: "Tento počítač nemá sieťovú adresu. Zadajte jeho adresu do poľa.",
