@@ -316,7 +316,8 @@ the module is shown as searching from the acknowledgement on.
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app
 or the service; the everyday commands are described in [cli.md](cli.md).
-`--channel`, `--backend` and `--trace` go before the tool:
+`--channel`, `--backend` and `--trace` go before the tool. In a source
+checkout, `cargo run` needs `npm ci && npm run build:dashboard` first:
 
 ```sh
 cargo run -p tower-bridge-cli -- toolbox scan              # list bridges and interfaces

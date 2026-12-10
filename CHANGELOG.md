@@ -8,6 +8,10 @@
 - Local API: a second, read-only token (Settings, API & MCP) reads only the live
   events, the readings and the alerts, and holds at most 6 of the 8 event
   streams (see [docs/api.md](docs/api.md#access)).
+- Local API: a live, read-only dashboard for phones at `/d`, opened with the
+  read-only token after `#t=` (see
+  [docs/api.md](docs/api.md#dashboard-for-phones)). The live events'
+  `snapshot` carries the app's `temperature_unit`.
 
 ## 1.1.1 (2026-11-10)
 

@@ -9,6 +9,7 @@
 //! - Requests carrying the valid bearer token are always accepted.
 //! - The read-only token may only `GET` the live events, the readings and
 //!   the alerts.
+//! - The files of the phone dashboard (`/d`) need no token.
 //! - Without a token, requests are accepted only when the server listens on
 //!   loopback and both `Host` and `Origin` (if present) are loopback names,
 //!   which blocks DNS-rebinding attacks from web pages.

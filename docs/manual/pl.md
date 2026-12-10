@@ -154,6 +154,10 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. **Token tylko do odczytu** może tylko odczytywać bieżące wartości, historię i alarmy; **Nowy** go zastępuje i kończy dostęp starego.
 
+### Pulpit w telefonie {#phone}
+
+Telefon w tej samej sieci może pokazać bieżące wartości i wykresy w przeglądarce, bez aplikacji. W ustawieniach włącz opcje **Włącz serwer API** i **Zezwalaj na dostęp z sieci**, a w telefonie otwórz `http://<adres tego komputera>:8180/d#t=<token>`, wstawiając po `#t=` **Token tylko do odczytu** z ustawień. Strona tylko odczytuje: pokazuje wartości, wykresy z wybranego zakresu i aktywne alarmy, w języku oraz w jasnym lub ciemnym trybie telefonu. Jednocześnie może ją mieć otwartą najwyżej 6 telefonów. **Nowy** przy tokenie tylko do odczytu kończy wszystkie linki ze starym tokenem. Połączenie to nieszyfrowane HTTP, więc używaj go tylko w zaufanej sieci.
+
 ### Aktualizacje {#updates}
 
 Raz dziennie TOWER Bridge pyta GitHub o najnowszą wersję; nic więcej nie jest wysyłane. Gdy ukaże się nowsza wersja, menu na pasku menu lub w zasobniku zaczyna się od pozycji **Dostępna aktualizacja**, pulpit pokazuje baner, a powiadomienie informuje o tym raz dla każdej wersji. **Pobierz** otwiera stronę wersji z plikami i listą zmian. Aplikacja nie aktualizuje się sama.

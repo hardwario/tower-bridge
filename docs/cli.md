@@ -45,9 +45,11 @@ Put the binary somewhere on your `PATH`.
   Apple online; offline, clear the quarantine flag once:
   `xattr -d com.apple.quarantine tower-bridge-cli`.
 
-From source (Rust 1.99 or newer; on Linux also `libudev-dev`):
+From source (Rust 1.99 or newer and Node.js 22 or newer, which builds the
+dashboard for phones; on Linux also `libudev-dev`):
 
 ```sh
+npm ci && npm run build:dashboard
 cargo install --locked --path crates/tower-bridge-cli
 ```
 

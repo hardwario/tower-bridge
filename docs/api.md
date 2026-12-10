@@ -17,7 +17,7 @@ moved to another port at any time; no restart is needed.
 | Setting | Effect |
 |---|---|
 | *Allow network access* off (default) | Listens on `127.0.0.1` only. Local clients need no token. |
-| *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
+| *Allow network access* on | Listens on all interfaces. Every request must carry the token, except the files of the [dashboard for phones](#dashboard-for-phones). |
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
 | *Read-only token* | A second token that only reads; see below. |
@@ -144,7 +144,7 @@ JSON:
 
 | Event | Data |
 |---|---|
-| `snapshot` | `{"device": …, "readings": […], "active_alerts": […]}`: the state at the start of the stream, readings without `time` |
+| `snapshot` | `{"device": …, "readings": […], "active_alerts": […], "temperature_unit": "celsius"}`: the state at the start of the stream, readings without `time`; `temperature_unit` (`celsius` or `fahrenheit`) is the unit the app shows |
 | `reading` | One new reading of a channel, as in `/api/v1/readings/latest` but without `time` |
 | `device` | The device state with its modules, as `device` in `/api/v1/status`; comes when a module is added or removed, or the bridge is lost or found |
 | `alerts` | All active alerts (`[]` when none is active), whenever that list or an active alert's value changes, and after the alert rules change |
@@ -168,11 +168,24 @@ curl -N -H "Authorization: Bearer $TOKEN" http://192.168.1.20:8180/api/v1/events
 
 ```
 event: snapshot
-data: {"active_alerts":[],"device":{"status":"ready",…},"readings":[…]}
+data: {"active_alerts":[],"device":{"status":"ready",…},"readings":[…],"temperature_unit":"celsius"}
 
 event: reading
 data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 ```
+
+## Dashboard for phones
+
+`/d` is a live, read-only dashboard for the web browser of a phone on the same
+network: `http://192.168.1.20:8180/d#t=<read-only token>`. The page and its
+files (`/d`, `/d/dashboard.js`, `/d/dashboard.css`) need no token. The token
+after `#` never leaves the browser in an address: the page sends it as
+`Authorization: Bearer` with its requests to `/api/v1/alerts`,
+`/api/v1/readings` and `/api/v1/events`. It shows the device state, the latest
+values, a chart of each quantity over a chosen span and the active alerts, in
+the phone's language and light or dark mode. Each open page holds one of the
+6 event streams of the read-only token. The traffic is plain HTTP: use it on a
+network you trust.
 
 ## MCP server
 

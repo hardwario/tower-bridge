@@ -154,6 +154,10 @@ With **Allow relay control** switched on, the relay accepts `true` or `false` on
 
 The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings. The **Read-only token** may only read the live values, the history and the alerts; **New** replaces it and ends the old one's access.
 
+### Dashboard on a phone {#phone}
+
+A phone on the same network can show the live values and charts in its web browser, without an app. In the settings, turn on **Enable API server** and **Allow network access**, then open `http://<address of this computer>:8180/d#t=<token>` on the phone, with the **Read-only token** from the settings after `#t=`. The page only reads: it shows the values, the charts over the chosen span and the active alerts, in the phone's language and light or dark mode. Up to 6 phones can have it open at once. **New** next to the read-only token ends every link with the old one. The connection is plain HTTP, so use it only on a network you trust.
+
 ### Updates {#updates}
 
 Once a day TOWER Bridge asks GitHub for the newest version; nothing else is sent. When a newer version is out, the menu bar or tray menu starts with **Update Available**, the Dashboard shows a banner, and a notification says so once per version. **Download** opens the version's page with its files and what changed. The app does not update itself.
