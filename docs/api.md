@@ -18,6 +18,7 @@ moved to another port at any time; no restart is needed.
 |---|---|
 | *Allow network access* off (default) | Listens on `127.0.0.1` only. Local clients need no token. |
 | *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
+| *HTTPS* on (with network access) | Other computers must use HTTPS ([HTTPS](#https)). |
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
 
@@ -29,16 +30,45 @@ Requests without a token are accepted only if they come over loopback and their
 present, is an `http` or `https` page on one of those. That blocks web pages
 from reaching the API through DNS rebinding or cross-site requests.
 
-With network access on, the traffic is plain HTTP: anyone who can watch the
-network sees the token and the readings, and with *Allow changes* on can
-switch the relay or rewrite the NFC Tag with that token. Use it on a network
-you trust.
+With network access on and HTTPS off, the traffic is plain HTTP: anyone who
+can watch the network sees the token and the readings, and with *Allow
+changes* on can switch the relay or rewrite the NFC Tag with that token. Turn
+HTTPS on, or use it only on a network you trust.
 
 The server serves up to 64 connections at once, at most 16 of them from one
 address on the network (local clients are not limited). It closes a
 connection that waited 30 seconds for an answer: idle after its last
 response, or with a request still not complete 30 seconds after its first
 byte.
+
+### HTTPS
+
+With *HTTPS* on (`api.tls`, together with `api.allow_lan`), the server takes
+TLS and plain HTTP on the same port. A client that starts a TLS handshake gets
+HTTPS. Plain HTTP is served only over loopback (`127.0.0.1`, `localhost`), so
+the CLI, the MCP stdio bridge and local scripts work as before; from any other
+address, this computer's own network address included, it gets `400` with
+`{"error": {"code": "https_required", ...}}` and the connection is closed.
+
+The certificate is self-signed. It is created when the server first starts
+with HTTPS and kept in the data folder as `api-cert.pem` and `api-key.pem` (the
+key readable by its owner only). No certificate authority vouches for it:
+compare its SHA-256 fingerprint with what the client shows before trusting it.
+The fingerprint is shown in Settings, API & MCP, in the log when the server
+starts, and by `tower-bridge-cli status`; on the client, for example:
+
+```sh
+openssl s_client -connect raspberrypi.local:8180 </dev/null | openssl x509 -noout -fingerprint -sha256
+```
+
+`curl -k` connects without checking the certificate. The desktop app following
+a remote bridge over HTTPS takes this fingerprint in Settings, Bridge and
+connects to no other certificate.
+
+For a new certificate, stop the server, delete both files and start it again;
+clients that trusted the old one must trust the new one. When one of the files
+is missing or cannot be read, the server does not start and says so, rather
+than replacing the certificate behind the clients' back.
 
 ## REST API
 

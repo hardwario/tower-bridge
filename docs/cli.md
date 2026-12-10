@@ -177,7 +177,13 @@ tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config set api.enabled true          # the other commands, the dashboard, REST
 tower-bridge-cli config set api.mcp true              # MCP for AI assistants
 tower-bridge-cli config set api.allow_control true    # switching the relay, writing the NFC Tag
+tower-bridge-cli config set api.allow_lan true        # other computers, with the token
+tower-bridge-cli config set api.tls true              # only HTTPS from them
 ```
+
+With `api.tls`, `run` logs the certificate's SHA-256 fingerprint when the API
+server starts, and `status` prints it too, so it can be compared with what the
+other computer shows ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md#https)).
 
 ### systemd (Linux, Raspberry Pi)
 
