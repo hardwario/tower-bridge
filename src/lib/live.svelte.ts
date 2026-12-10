@@ -130,9 +130,9 @@ class Live {
   }
 
   private pushReading(r: Reading) {
-    const known = this.latest.find((x) => x.channel === r.channel);
-    if (known && known.ts > r.ts) return; // an older reading (the snapshot's) arrived late
-    this.latest = [...this.latest.filter((x) => x.channel !== r.channel), r].sort((a, b) => a.channel - b.channel);
+    const merged = mergeReading(this.latest, r);
+    if (merged === this.latest) return;
+    this.latest = merged;
     this.tick++;
   }
 
@@ -181,6 +181,12 @@ class Live {
   alertFor(metric: string): ActiveAlert | undefined {
     return this.activeAlerts.find((a) => a.metric === metric);
   }
+}
+
+export function mergeReading(latest: Reading[], r: Reading): Reading[] {
+  const known = latest.find((x) => x.channel === r.channel);
+  if (known && known.ts > r.ts) return latest; // an older reading (the snapshot's) arrived late
+  return [...latest.filter((x) => x.channel !== r.channel), r].sort((a, b) => a.channel - b.channel);
 }
 
 /** The readings of channels that still have sensors. */
