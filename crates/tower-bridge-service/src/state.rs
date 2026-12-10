@@ -56,6 +56,8 @@ pub enum ApiState {
         address: String,
         /// URL usable from this computer.
         url: String,
+        /// SHA-256 of the HTTPS certificate, when the network gets HTTPS.
+        fingerprint: Option<String>,
     },
     #[serde(rename_all = "snake_case")]
     Error {
