@@ -162,6 +162,7 @@ impl Follower {
 
     fn device_error(&self, e: &RemoteError) -> DeviceState {
         let (kind, message) = match e {
+            RemoteError::Certificate(_) => (DeviceErrorKind::UntrustedCertificate, e.to_string()),
             RemoteError::Status { status: 401, .. } => {
                 (DeviceErrorKind::Unauthorized, e.to_string())
             }

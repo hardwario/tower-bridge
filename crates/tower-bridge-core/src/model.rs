@@ -219,6 +219,8 @@ pub enum DeviceErrorKind {
     Unauthorized,
     /// A remote bridge answered with an error.
     RemoteFailed,
+    /// A remote bridge's certificate does not match `bridge.fingerprint`.
+    UntrustedCertificate,
 }
 
 /// Connection state reported by the acquisition thread.

@@ -495,6 +495,7 @@ fn status_text(
             DeviceErrorKind::Unreachable => tr.remote_unreachable,
             DeviceErrorKind::Unauthorized => tr.remote_unauthorized,
             DeviceErrorKind::RemoteFailed => tr.remote_error,
+            DeviceErrorKind::UntrustedCertificate => tr.remote_untrusted,
         }
         .into(),
     })

@@ -1,5 +1,4 @@
-//! Minimal blocking HTTP/1.1 client for talking to the local API server
-//! (used by the MCP stdio bridge and tests). Plain HTTP only.
+//! Minimal blocking HTTP/1.1 client for the API server.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -60,7 +59,12 @@ pub fn request(
     let stream = TcpStream::connect_timeout(&addr, timeout)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
-    let r = send(stream, method, path, headers, body)?;
+    let host = addr.to_string();
+    let mut headers = headers.to_vec();
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        headers.push(("Host", &host));
+    }
+    let r = send(stream, method, path, &headers, body)?;
     Ok(HttpResponse {
         status: r.status,
         headers: r.headers,
@@ -69,9 +73,10 @@ pub fn request(
 }
 
 /// Send one request (`Connection: close`) on `stream` and read the response
-/// up to its body, which the caller reads as it arrives.
-pub fn send(
-    mut stream: TcpStream,
+/// up to its body, which the caller reads as it arrives. `headers` must
+/// include `Host`.
+pub fn send<S: Read + Write + Send + 'static>(
+    mut stream: S,
     method: &str,
     path: &str,
     headers: &[(&str, &str)],
@@ -95,9 +100,6 @@ pub fn send(
         "{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n",
         body.len()
     );
-    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
-        head.push_str(&format!("Host: {}\r\n", stream.peer_addr()?));
-    }
     for (k, v) in headers {
         head.push_str(&format!("{k}: {v}\r\n"));
     }

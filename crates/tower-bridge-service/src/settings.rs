@@ -303,6 +303,10 @@ pub struct BridgeSettings {
     /// The remote instance's API server, `host` or `host:port`.
     pub address: String,
     pub token: String,
+    /// Connect over HTTPS.
+    pub tls: bool,
+    /// SHA-256 fingerprint of the trusted certificate; empty until the user pastes one.
+    pub fingerprint: String,
 }
 
 /// Relay Module options.

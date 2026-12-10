@@ -130,16 +130,13 @@ impl ServiceState {
     /// The remote bridge's API, when the settings follow one.
     pub fn remote(&self) -> Option<Client> {
         let settings = self.settings();
-        self.is_remote(&settings)
-            .then(|| Client::new(&settings.bridge.address, &settings.bridge.token))
+        self.is_remote(&settings).then(|| client(&settings))
     }
 
     /// Whether the change needs another source.
     pub(crate) fn source_changed(&self, old: &Settings, new: &Settings) -> bool {
         self.is_remote(old) != self.is_remote(new)
-            || (self.is_remote(new)
-                && (old.bridge.address != new.bridge.address
-                    || old.bridge.token != new.bridge.token))
+            || (self.is_remote(new) && old.bridge != new.bridge)
     }
 
     pub(crate) fn spawn_source(
@@ -148,8 +145,7 @@ impl ServiceState {
         events: Sender<AcqEvent>,
     ) -> std::io::Result<()> {
         if self.is_remote(settings) {
-            let client = Client::new(&settings.bridge.address, &settings.bridge.token);
-            let acq = source::spawn_remote(client, self.me.clone(), events.clone())?;
+            let acq = source::spawn_remote(client(settings), self.me.clone(), events.clone())?;
             *self.source.lock() = Some((acq, events));
             return Ok(());
         }
@@ -171,4 +167,9 @@ impl ServiceState {
         *self.source.lock() = Some((acq, events));
         Ok(())
     }
+}
+
+fn client(settings: &Settings) -> Client {
+    let b = &settings.bridge;
+    Client::new(&b.address, &b.token, b.tls.then(|| b.fingerprint.clone()))
 }

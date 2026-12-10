@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
-use tower_bridge_core::api::{Body, read_body, send};
+use tower_bridge_core::api::{Body, read_body, send, tls};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::NfcInfo;
@@ -24,11 +24,13 @@ use crate::state::MqttState;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// An API server's address (`host` or `host:port`) and its token.
+/// An API server's address (`host` or `host:port`), its token and, for
+/// HTTPS, the trusted certificate's fingerprint.
 #[derive(Clone, Debug)]
 pub struct Client {
     address: String,
     token: String,
+    pinned: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -46,6 +48,8 @@ pub enum RemoteError {
     },
     #[error("unexpected answer: {0}")]
     Invalid(#[from] serde_json::Error),
+    #[error(transparent)]
+    Certificate(tls::Untrusted),
 }
 
 /// What `/api/v1/status` says.
@@ -83,10 +87,15 @@ struct ErrorDetail {
 }
 
 impl Client {
-    pub fn new(address: impl Into<String>, token: impl Into<String>) -> Self {
+    pub fn new(
+        address: impl Into<String>,
+        token: impl Into<String>,
+        pinned: Option<String>,
+    ) -> Self {
         Self {
             address: address.into(),
             token: token.into(),
+            pinned,
         }
     }
 
@@ -125,7 +134,8 @@ impl Client {
         body: Option<Value>,
     ) -> Result<Body, RemoteError> {
         let auth = format!("Bearer {}", self.token);
-        let mut headers = vec![("Accept", "application/json")];
+        let host = stream.peer_addr()?.to_string();
+        let mut headers = vec![("Host", host.as_str()), ("Accept", "application/json")];
         if !self.token.is_empty() {
             headers.push(("Authorization", auth.as_str()));
         }
@@ -133,7 +143,18 @@ impl Client {
         if !body.is_empty() {
             headers.push(("Content-Type", "application/json"));
         }
-        let r = send(stream, method, path, &headers, body.as_bytes())?;
+        let r = match &self.pinned {
+            None => send(stream, method, path, &headers, body.as_bytes())?,
+            Some(pinned) => {
+                let stream = tls::connect(stream, pinned).map_err(|e| {
+                    match e.get_ref().and_then(|i| i.downcast_ref::<tls::Untrusted>()) {
+                        Some(u) => RemoteError::Certificate(u.clone()),
+                        None => e.into(),
+                    }
+                })?;
+                send(stream, method, path, &headers, body.as_bytes())?
+            }
+        };
         if (200..300).contains(&r.status) {
             return Ok(r.body);
         }
@@ -251,7 +272,9 @@ impl From<RemoteError> for AcqError {
         match e {
             RemoteError::Status { code, .. } if code == "no_relay" => AcqError::NoRelay,
             RemoteError::Status { code, .. } if code == "no_nfc" => AcqError::NoNfc,
-            RemoteError::Io(_) | RemoteError::Status { status: 503, .. } => AcqError::NotConnected,
+            RemoteError::Io(_)
+            | RemoteError::Certificate(_)
+            | RemoteError::Status { status: 503, .. } => AcqError::NotConnected,
             RemoteError::Status { status: 403, .. } => AcqError::ControlDisabled,
             RemoteError::Status { message, .. } => AcqError::Bus(message),
             RemoteError::Invalid(e) => AcqError::Bus(e.to_string()),
