@@ -93,6 +93,9 @@ export const pl: Messages = {
     remoteMismatchTitle: "Certyfikat zdalnego bridge'a się nie zgadza",
     remoteMismatchBody:
       "Jego odcisk różni się od odcisku w Ustawieniach, Bridge. Skopiuj odcisk ponownie z tamtego komputera, gdzie wypisuje go {command}. Jeśli nikt tam nie wymienił certyfikatu, ktoś może podsłuchiwać połączenie.",
+    remoteHttpsTitle: "Zdalny bridge i ta aplikacja nie zgadzają się co do HTTPS",
+    remoteHttpsBody:
+      "Po jednej stronie HTTPS jest włączone, a po drugiej wyłączone. W Ustawieniach, Bridge ustaw Szyfrowane połączenie (HTTPS) tak samo jak w zdalnym bridge'u: na tamtym komputerze pokazują to Ustawienia, API i MCP albo polecenie {command}.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",

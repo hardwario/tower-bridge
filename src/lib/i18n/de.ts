@@ -89,6 +89,9 @@ export const de: Messages = {
     remoteMismatchTitle: "Zertifikat der entfernten Bridge stimmt nicht überein",
     remoteMismatchBody:
       "Sein Fingerabdruck weicht von dem unter Einstellungen, Bridge ab. Kopieren Sie den Fingerabdruck erneut von jenem Computer, wo {command} ihn zeigt. Hat dort niemand das Zertifikat ersetzt, könnte jemand mithören.",
+    remoteHttpsTitle: "Entfernte Bridge und diese App sind sich bei HTTPS nicht einig",
+    remoteHttpsBody:
+      "Auf einer Seite ist HTTPS eingeschaltet, auf der anderen aus. Stellen Sie unter Einstellungen, Bridge die Option Verschlüsselte Verbindung (HTTPS) so ein wie bei der entfernten Bridge: Auf jenem Computer zeigen es Einstellungen, API und MCP oder der Befehl {command}.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",

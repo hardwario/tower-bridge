@@ -46,7 +46,8 @@ export type DeviceErrorKind =
   | "unreachable"
   | "unauthorized"
   | "remote_failed"
-  | "untrusted_certificate";
+  | "untrusted_certificate"
+  | "https_mismatch";
 
 export type DeviceState =
   | { status: "searching" }

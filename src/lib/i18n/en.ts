@@ -86,6 +86,9 @@ export const en = {
     remoteMismatchTitle: "Remote bridge certificate does not match",
     remoteMismatchBody:
       "Its fingerprint differs from the one in Settings, Bridge. Copy the fingerprint again from that computer, where {command} prints it. If nobody replaced the certificate there, someone may be listening in between.",
+    remoteHttpsTitle: "Remote bridge and this app disagree on HTTPS",
+    remoteHttpsBody:
+      "HTTPS is on at one end and off at the other. In Settings, Bridge set Encrypted connection (HTTPS) the way the remote bridge has it: on that computer, Settings, API & MCP shows it, and so does {command}.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",

@@ -92,6 +92,9 @@ export const sk: Messages = {
     remoteMismatchTitle: "Certifikát vzdialeného bridge sa nezhoduje",
     remoteMismatchBody:
       "Jeho odtlačok sa líši od odtlačku v Nastaveniach, Bridge. Skopírujte odtlačok z toho počítača znova, vypíše ho tam {command}. Ak tam certifikát nikto nevymenil, môže spojenie niekto odpočúvať.",
+    remoteHttpsTitle: "Vzdialený bridge a táto aplikácia sa nezhodnú na HTTPS",
+    remoteHttpsBody:
+      "Na jednej strane je HTTPS zapnuté a na druhej vypnuté. V Nastaveniach, Bridge nastavte Šifrované spojenie (HTTPS) rovnako, ako ho má vzdialený bridge: na tom počítači to ukazujú Nastavenia, API a MCP, alebo príkaz {command}.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",
