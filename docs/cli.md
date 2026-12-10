@@ -80,8 +80,15 @@ sudo systemctl start tower-bridge
 sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge status
 ```
 
+To follow this Raspberry Pi from the desktop app (a remote bridge), also set
+`api.allow_lan true`, and `api.allow_control true` for changes, the same way.
+Read the token with
+`sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge config get api.token`:
+without `sudo -u tower-bridge` and `--data-dir` the command reads your own data
+folder and prints another token.
+
 `sudo apt remove tower-bridge-cli` stops the service and keeps the data and
-the user, and says so. `sudo apt purge tower-bridge-cli` also deletes
+the user, and prints where the data stayed. `sudo apt purge tower-bridge-cli` also deletes
 `/var/lib/tower-bridge`, with the whole history and the settings, and the
 user.
 
@@ -227,8 +234,8 @@ tower-bridge-cli config set api.allow_control true    # switching the relay, wri
 ### systemd (Linux, Raspberry Pi)
 
 The Debian package brings a system service of its own (see
-[Install](#raspberry-pi-os-debian-package)); do not run this user service next
-to it, since both would use the bridge at once and mix up their I²C
+[Raspberry Pi OS: Debian package](#raspberry-pi-os-debian-package)); do not
+run this user service next to it, since both would use the bridge at once and mix up their I²C
 transfers.
 
 A user service, which runs while you are logged in (or always, after
