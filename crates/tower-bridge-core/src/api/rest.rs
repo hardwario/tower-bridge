@@ -116,6 +116,20 @@ where
         .map_err(Into::into)
 }
 
+macro_rules! dashboard_file {
+    ($name:literal, $type:literal) => {
+        get(|| async {
+            (
+                [
+                    (header::CONTENT_TYPE, $type),
+                    (header::CACHE_CONTROL, "no-cache"),
+                ],
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/dashboard/", $name)),
+            )
+        })
+    };
+}
+
 pub(crate) fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/", get(index))
@@ -149,6 +163,19 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         )
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
+        // No guard: the page's token is in the address fragment, which browsers never send.
+        .route(
+            "/d",
+            dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
+        )
+        .route(
+            "/d/dashboard.js",
+            dashboard_file!("dashboard.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/d/dashboard.css",
+            dashboard_file!("dashboard.css", "text/css; charset=utf-8"),
+        )
         .with_state(ctx)
 }
 
