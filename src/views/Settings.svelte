@@ -416,6 +416,12 @@
         value={s.api.token}
         onnew={() => live.save((x) => (x.api.token = newToken()))}
       />
+      <TokenField
+        label={st.api.readToken}
+        hint={st.api.readTokenHint}
+        value={s.api.read_token}
+        onnew={() => live.save((x) => (x.api.read_token = newToken()))}
+      />
       {#if s.api.enabled && snippets}
         <div class="topics">
           <CopyBlock label="REST" text={snippets.curl} />

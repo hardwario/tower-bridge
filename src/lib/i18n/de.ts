@@ -296,6 +296,8 @@ export const de: Messages = {
       allowControlHint: "API-Clients und KI-Assistenten dürfen Grenzwerte ändern, das Relais schalten, den NFC Tag beschreiben und die LED blinken lassen.",
       token: "Zugriffstoken",
       tokenHint: "Wird als „Authorization: Bearer …“ gesendet. Für Netzwerkzugriff erforderlich.",
+      readToken: "Nur-Lese-Token",
+      readTokenHint: "Für das Dashboard auf dem Telefon und seinen Link auf dem NFC Tag: liest die aktuellen Werte, den Verlauf und die Alarme und ändert nichts. Neu beendet alle Links mit dem alten Token.",
       newToken: "Neu",
     },
     data: "Daten",
