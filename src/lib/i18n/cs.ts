@@ -138,6 +138,13 @@ export const cs: Messages = {
     hint: "Telefon, který se tagu dotkne, otevře tuto adresu.",
     tooLong: "URL je příliš dlouhá (nejvýše {max} znaků).",
     failed: "Zápis se nezdařil: {error}",
+    dashboardHost: "Adresa tohoto počítače",
+    writeDashboard: "Zapsat odkaz na nástěnku",
+    dashboardHint: "Telefony ve stejné síti otevřou z tagu nástěnku. Hodnoty tam uvidí každý, kdo se tagu dotkne.",
+    dashboardNeedsApi: "Nejdřív v Nastavení, API a MCP zapněte API server a volbu Povolit přístup ze sítě.",
+    dashboardHostHint: "Adresa, na které telefony tento počítač najdou; prázdné: {address}.",
+    dashboardBadHost: "Zadejte jen název počítače nebo IPv4 adresu, bez http://, portu a cesty.",
+    dashboardNoAddress: "Tento počítač nemá síťovou adresu. Zadejte jeho adresu do pole.",
   },
   relay: {
     title: "Relé",
