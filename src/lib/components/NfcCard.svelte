@@ -63,6 +63,44 @@
       busy = false;
     }
   }
+
+  const apiReady = $derived(!!live.settings?.api.enabled && !!live.settings?.api.allow_lan);
+  let lan = $state<string | null>(null);
+  void api.lanAddress().then((a) => (lan = a));
+  let host = $state("");
+  let linkBusy = $state(false);
+  let linkError = $state<string | null>(null);
+  let linkWritten = $state(false);
+  let linkTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function writeLink(e: SubmitEvent) {
+    e.preventDefault();
+    if (linkBusy) return;
+    const h = host.trim();
+    if (!/^[A-Za-z0-9.-]*$/.test(h)) {
+      linkError = m.dashboardBadHost;
+      return;
+    }
+    if (!h && !lan) {
+      linkError = m.dashboardNoAddress;
+      return;
+    }
+    linkBusy = true;
+    linkError = null;
+    try {
+      live.nfc = await api.writeDashboardLink(host);
+      linkWritten = true;
+      clearTimeout(linkTimer);
+      linkTimer = setTimeout(() => (linkWritten = false), 3000);
+    } catch (err) {
+      linkError =
+        errorCode(err) === "not_connected"
+          ? t().overview.notConnectedError
+          : fill(m.failed, { error: errorMessage(err) });
+    } finally {
+      linkBusy = false;
+    }
+  }
 </script>
 
 <section class="card nfc">
@@ -111,6 +149,33 @@
     </p>
   {:else}
     <p class="detail error"><Icon name="warning" size={14} /> {m.notFormatted}</p>
+  {/if}
+  {#if nfc.formatted}
+    <form class="write" onsubmit={writeLink}>
+      <input
+        class="input"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder={lan ?? ""}
+        aria-label={m.dashboardHost}
+        bind:value={host}
+        oninput={() => {
+          linkError = null;
+          linkWritten = false;
+        }}
+        disabled={linkBusy}
+      />
+      <button class="btn" type="submit" disabled={linkBusy || !apiReady} aria-busy={linkBusy}>
+        <Icon name={linkBusy ? "loader" : "nfc"} size={14} />
+        {linkBusy ? m.writing : m.writeDashboard}
+      </button>
+    </form>
+    {#if lan}<p class="detail">{fill(m.dashboardHostHint, { address: lan })}</p>{/if}
+    <p class="detail" class:error={!!linkError} class:ok={linkWritten && !linkError} role="status">
+      {#if linkError}<Icon name="warning" size={14} /> {linkError}{:else if linkWritten}<Icon name="check" size={14} />
+        {m.written}{:else}{apiReady ? m.dashboardHint : m.dashboardNeedsApi}{/if}
+    </p>
   {/if}
 </section>
 

@@ -119,6 +119,11 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         .assert()
         .success()
         .stdout(predicate::str::contains("https://hardwario.com"));
+    cli(&d)
+        .args(["--simulate", "nfc", "write-dashboard"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("running TOWER Bridge"));
     cli(&d).args(["--simulate", "identify"]).assert().success();
 }
 

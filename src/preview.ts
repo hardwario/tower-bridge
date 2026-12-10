@@ -270,11 +270,15 @@ mockIPC(
       }
       case "open_map":
         return null;
+      case "lan_address":
+        return "192.168.1.50";
       case "write_nfc_url":
+      case "write_dashboard_link":
         return new Promise((resolve, reject) =>
           setTimeout(() => {
             if (!nfc) return reject({ code: "no_nfc", message: "TOWER NFC Tag not found" });
-            nfc = { ...nfc, url: a.url as string };
+            const url = (a.url as string | undefined) ?? `http://${(a.host as string) || "192.168.1.50"}:${settings.api.port}/d#t=${settings.api.read_token}`;
+            nfc = { ...nfc, url };
             void emit("nfc-state", nfc);
             resolve(nfc);
           }, 500),

@@ -181,6 +181,20 @@ pub fn document(info: &ApiInfo) -> Value {
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
+            "/api/v1/nfc/dashboard": { "post": {
+                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/d#t={read-only token}",
+                "description": format!("{control} The API server must allow network access. Without a host, the address \
+    of the interface this computer reaches the network through is used."),
+                "requestBody": { "content": { "application/json": { "schema": {
+                    "type": "object",
+                    "properties": { "host": { "type": "string",
+                        "description": "A host name or an IPv4 address, without scheme or port" } } } } } },
+                "responses": guarded(json!({ "200": { "description": "What the tag holds afterwards" },
+                    "400": { "description": "Network access is off, the host is not an address alone, or this computer has no network address", "content": error["content"].clone() },
+                    "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
+                    "409": { "description": "The tag is not NDEF formatted (code not_formatted); format it with a phone app first", "content": error["content"].clone() },
+                    "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
+                    "503": unavailable.clone() })) } },
             "/api/v1/relay": {
                 "get": { "summary": "Relay Module state (true, false or null when unknown)",
                     "responses": guarded(json!({ "200": { "description": "Relay", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Relay" } } } },

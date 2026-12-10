@@ -119,6 +119,37 @@ impl ServiceState {
             Duration::from_secs(10),
         )
     }
+
+    /// The link to the phone dashboard at `host`, or at this computer's
+    /// network address when none is given.
+    pub fn dashboard_link(&self, host: Option<&str>) -> Result<String, String> {
+        let settings = self.settings();
+        if !settings.api.enabled || !settings.api.allow_lan {
+            return Err(
+                "Turn on the API server and \"Allow network access\" in TOWER Bridge settings first."
+                    .into(),
+            );
+        }
+        let host = match host.map(str::trim).filter(|h| !h.is_empty()) {
+            Some(h)
+                if !h
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') =>
+            {
+                return Err(format!(
+                    "'{h}' is not an address; give a host name or an IPv4 address alone"
+                ));
+            }
+            Some(h) => h.to_string(),
+            None => crate::api::lan_address()
+                .ok_or("this computer has no network address; give the address of this computer")?
+                .to_string(),
+        };
+        Ok(format!(
+            "http://{host}:{}/d#t={}",
+            settings.api.port, settings.api.read_token
+        ))
+    }
 }
 
 /// Carry out relay commands received over MQTT, when allowed.

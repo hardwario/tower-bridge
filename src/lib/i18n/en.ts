@@ -132,6 +132,13 @@ export const en = {
     hint: "A phone that touches the tag opens this address.",
     tooLong: "The URL is too long (at most {max} characters).",
     failed: "Writing failed: {error}",
+    dashboardHost: "Address of this computer",
+    writeDashboard: "Write dashboard link",
+    dashboardHint: "Phones on the same network open the dashboard from the tag. Anyone who touches the tag can read the values there.",
+    dashboardNeedsApi: "Turn on Enable API server and Allow network access in Settings, API & MCP first.",
+    dashboardHostHint: "Address phones use to reach this computer; empty: {address}.",
+    dashboardBadHost: "Enter a host name or an IPv4 address only, without http://, port or path.",
+    dashboardNoAddress: "This computer has no network address. Enter its address in the field.",
   },
   relay: {
     title: "Relay",

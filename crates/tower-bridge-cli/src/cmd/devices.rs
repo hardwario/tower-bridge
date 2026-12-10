@@ -175,10 +175,22 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
             }
             Some(url)
         }
-        None => None,
+        _ => None,
     };
     let (access, snap) = session(ctx)?;
     let result = (|| {
+        if let Some(NfcAction::WriteDashboard { host }) = &action {
+            let Access::Remote(remote) = &access else {
+                return Err(crate::failure(
+                    exit::ERROR,
+                    "writing the dashboard link needs a running TOWER Bridge",
+                    Some(
+                        "start the app, or tower-bridge-cli run, with the API server, network access and Allow changes on",
+                    ),
+                ));
+            };
+            return print_nfc(out, &remote.write_dashboard_link(host.as_deref())?);
+        }
         if let Some(f) = device_failure(&snap.device) {
             return Err(f);
         }
@@ -202,7 +214,7 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
         }
     })();
     access.close();
-    if result.is_ok() && url.is_some() && !out.json {
+    if result.is_ok() && action.is_some() && !out.json {
         eprintln!("Written; phones open it when they touch the tag.");
     }
     result

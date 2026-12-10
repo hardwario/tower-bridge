@@ -199,4 +199,8 @@ impl Remote {
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo> {
         self.send("PUT", "/api/v1/nfc", json!({ "url": url }))
     }
+
+    pub fn write_dashboard_link(&self, host: Option<&str>) -> Result<NfcInfo> {
+        self.send("POST", "/api/v1/nfc/dashboard", json!({ "host": host }))
+    }
 }

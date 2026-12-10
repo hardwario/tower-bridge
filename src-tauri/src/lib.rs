@@ -71,6 +71,8 @@ pub fn run() {
             commands::get_data_range,
             commands::pulse_relay,
             commands::write_nfc_url,
+            commands::lan_address,
+            commands::write_dashboard_link,
             commands::open_map,
             commands::rescan_device,
             commands::open_data_folder,

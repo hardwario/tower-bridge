@@ -12,6 +12,9 @@
   read-only token after `#t=` (see
   [docs/api.md](docs/api.md#dashboard-for-phones)). The live events'
   `snapshot` carries the app's `temperature_unit`.
+- NFC Tag: **Write dashboard link** writes the link to the dashboard for
+  phones, with this computer's network address and the read-only token
+  (`POST /api/v1/nfc/dashboard`, `tower-bridge-cli nfc write-dashboard`).
 
 ## 1.1.1 (2026-11-10)
 
