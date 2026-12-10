@@ -84,7 +84,7 @@ impl ServiceState {
                 if let (Some(mut remote), Some(client)) = (remote, self.remote()) {
                     for metric in Metric::ALL {
                         let rule = new.alerts.get(metric);
-                        if rule != remote.alerts.get(metric) && rule != local.alerts.get(metric) {
+                        if rule != remote.alerts.get(metric) {
                             *remote.alerts.get_mut(metric) = client.set_alert_rule(metric, rule)?;
                         }
                     }
