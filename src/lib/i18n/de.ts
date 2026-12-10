@@ -74,6 +74,15 @@ export const de: Messages = {
       "Ein anderes Programm (zum Beispiel enmon oder HARDWARIO Playground) hat das Gerät geöffnet. Schließen Sie es, dann verbindet sich TOWER Bridge automatisch.",
     errorTitle: "Fehler des Bridge Module",
     errorBody: "{message}. Neuer Versuch.",
+    remoteUnreachableTitle: "Entfernte Bridge nicht erreichbar",
+    remoteUnreachableBody:
+      "Prüfen Sie die Adresse unter Einstellungen, Bridge und ob auf jenem Computer TOWER Bridge oder tower-bridge-cli run mit eingeschaltetem API-Server und Netzwerkzugriff läuft. Neuer Versuch. ({message})",
+    remoteUnauthorizedTitle: "Entfernte Bridge hat das Token abgelehnt",
+    remoteUnauthorizedBody:
+      "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
+    remoteFailedTitle: "Fehler der entfernten Bridge",
+    remoteFailedBody:
+      "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
@@ -105,6 +114,9 @@ export const de: Messages = {
     rescanNone: "Keine Sensoren gefunden.",
     notConnectedError: "Das TOWER Bridge Module ist nicht verbunden.",
     actionFailed: "Fehlgeschlagen: {error}",
+    remote: "Entfernte Bridge",
+    controlDisabled:
+      "Die entfernte Bridge erlaubt keine Änderungen: Schalten Sie dort Änderungen erlauben (api.allow_control) ein.",
   },
   gps: {
     title: "GPS",
@@ -247,6 +259,18 @@ export const de: Messages = {
     iconOnly: "Nur Symbol",
     openAtLogin: "Bei Anmeldung öffnen",
     openAtLoginHint: "TOWER Bridge nach der Anmeldung automatisch starten.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Das TOWER Bridge Module an diesem Computer verwenden oder eines an einem anderen Computer (etwa einem Raspberry Pi), auf dem tower-bridge-cli run läuft. Das Token wird unverschlüsselt übertragen: nur in einem Netzwerk verwenden, dem Sie vertrauen.",
+      mode: "Verbindung",
+      local: "Lokal",
+      remote: "Entfernt",
+      address: "Adresse",
+      addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
+      token: "Zugriffstoken",
+      tokenHint: "Das Zugriffstoken der entfernten Bridge; auf jenem Computer gibt tower-bridge-cli config get api.token es aus.",
+    },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",
     seaLevelHint: "Bezugswert für die Höhenschätzung (Standard 1013,25 hPa).",

@@ -16,7 +16,7 @@ use tracing::warn;
 use crate::format;
 use crate::format::SettingsExt;
 use crate::i18n::{Lang, fill};
-use crate::settings::{Settings, TemperatureUnit};
+use crate::settings::{BridgeMode, Settings, TemperatureUnit};
 use crate::state::MqttState;
 
 const TRAY_ID: &str = "main";
@@ -81,7 +81,8 @@ struct Shown {
     tooltip: String,
     /// Language of the static menu labels.
     lang: Option<Lang>,
-    mqtt: Option<(bool, String)>,
+    /// Checked, label, enabled.
+    mqtt: Option<(bool, String, bool)>,
     /// The reading lines in the menu.
     metrics: Vec<Metric>,
     /// The status line is in the menu.
@@ -265,12 +266,14 @@ impl TrayController {
         let title = tray_value.map(|(m, v)| format::short(m, v, unit, dec));
         // Checked when MQTT is on, also while it fails: unchecking turns it off.
         let on = settings.mqtt.enabled;
-        let mqtt_item = match mqtt {
-            MqttState::Disabled => (on, "MQTT".to_string()),
-            MqttState::Error { .. } => (on, format!("MQTT ({})", tr.mqtt_error)),
-            MqttState::Connected { address } => (on, format!("MQTT ({address})")),
-            MqttState::Connecting { .. } => (on, format!("MQTT ({})", tr.mqtt_connecting)),
+        let label = match mqtt {
+            MqttState::Disabled => "MQTT".to_string(),
+            MqttState::Error { .. } => format!("MQTT ({})", tr.mqtt_error),
+            MqttState::Connected { address } => format!("MQTT ({address})"),
+            MqttState::Connecting { .. } => format!("MQTT ({})", tr.mqtt_connecting),
         };
+        // A remote bridge publishes to MQTT itself.
+        let mqtt_item = (on, label, settings.bridge.mode != BridgeMode::Remote);
 
         let (icon_key, icon) = self.icon_for(ready, tray_value, settings, lang);
         let mut next = Shown {
@@ -322,6 +325,7 @@ impl TrayController {
         if shown.mqtt != next.mqtt {
             let _ = i.mqtt.set_checked(mqtt_item.0);
             let _ = i.mqtt.set_text(&mqtt_item.1);
+            let _ = i.mqtt.set_enabled(mqtt_item.2);
         }
         if shown.icon != next.icon {
             let r = if cfg!(target_os = "macos") {
@@ -488,6 +492,9 @@ fn status_text(
             DeviceErrorKind::I2cDevNotLoaded => tr.i2c_dev_missing,
             DeviceErrorKind::Busy => tr.busy,
             DeviceErrorKind::Failed => tr.bridge_error,
+            DeviceErrorKind::Unreachable => tr.remote_unreachable,
+            DeviceErrorKind::Unauthorized => tr.remote_unauthorized,
+            DeviceErrorKind::RemoteFailed => tr.remote_error,
         }
         .into(),
     })

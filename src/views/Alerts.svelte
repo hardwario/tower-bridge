@@ -77,6 +77,7 @@
       </Field>
     </Section>
 
+    {#if live.settings.bridge.mode !== "remote"}
     <Section title={t().alerts.recent}>
       {#if log.length === 0}
         <div class="empty muted">{t().alerts.none}</div>
@@ -104,6 +105,7 @@
         {/each}
       {/if}
     </Section>
+    {/if}
   {/if}
 </div>
 

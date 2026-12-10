@@ -65,7 +65,7 @@ alerts carry their `channel`.
 | GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
 | PATCH / PUT | `/api/v1/alerts/{metric}` | Update fields of a rule: `enabled`, `min`, `max`, `hysteresis`, `cooldown_ms`, `notify_recovery`, in SI units (pressure in Pa), e.g. `{"enabled": true, "max": 26}` *(changes)* |
 | POST | `/api/v1/device/identify` | Blink the bridge LED *(changes)* |
-| POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)* |
+| POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)*; answers `{"ok": true, "status": "found", "sources": […]}` or `"status": "no_module"` |
 | GET | `/api/v1/relay` | Relay Module state: `{"state": true, "channel": 0, "address": 59, "pulse_until": null}`; `state` is `true`, `false` or `null` (unknown); 404 without a relay |
 | PUT | `/api/v1/relay` | `{"state": true}` or `false`; ends a running pulse *(changes)* |
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
@@ -137,10 +137,14 @@ JSON:
 
 | Event | Data |
 |---|---|
-| `snapshot` | `{"device": …, "readings": […], "active_alerts": […]}`: the state at the start of the stream, readings without `time` |
+| `snapshot` | `{"device": …, "readings": […], "active_alerts": […], "relay": …, "nfc": …, "gps": …}`: the state at the start of the stream, readings without `time` |
 | `reading` | One new reading of a channel, as in `/api/v1/readings/latest` but without `time` |
 | `device` | The device state with its modules, as `device` in `/api/v1/status`; comes when a module is added or removed, or the bridge is lost or found |
 | `alerts` | All active alerts (`[]` when none is active), whenever that list or an active alert's value changes, and after the alert rules change |
+| `alert` | One alert as it triggers or recovers, as in `/api/v1/alerts/log`, with `notify` saying whether the app shows a notification for it |
+| `relay` | The Relay Module as in `/api/v1/relay`, `null` when it is gone; comes when it is found or switched |
+| `nfc` | The NFC Tag as in `/api/v1/nfc`, `null` when it is gone; comes when it is found or its URL changes |
+| `gps` | The GPS Module as in `/api/v1/gps`, `null` when it is gone; comes when its fix or position changes |
 
 Every stream starts with a `snapshot`. The server keeps no history of events:
 after a disconnect, connect again and the new `snapshot` brings the client up

@@ -77,6 +77,15 @@ export const sk: Messages = {
       "Zariadenie má otvorené iný program (napríklad enmon alebo HARDWARIO Playground). Zatvorte ho a TOWER Bridge sa pripojí automaticky.",
     errorTitle: "Chyba Bridge Module",
     errorBody: "{message}. Skúšam znova.",
+    remoteUnreachableTitle: "Vzdialený bridge nie je dostupný",
+    remoteUnreachableBody:
+      "Skontrolujte adresu v Nastaveniach, Bridge a či na tom počítači beží TOWER Bridge alebo tower-bridge-cli run so zapnutým API serverom a prístupom zo siete. Skúšam znova. ({message})",
+    remoteUnauthorizedTitle: "Vzdialený bridge odmietol token",
+    remoteUnauthorizedBody:
+      "Zadajte jeho prístupový token v Nastaveniach, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteFailedTitle: "Chyba vzdialeného bridge",
+    remoteFailedBody:
+      "Vzdialený bridge odpovedal chybou ({message}). Ak na ňom beží starší TOWER Bridge, aktualizujte ho na verziu tejto aplikácie. Skúšam znova.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",
@@ -108,6 +117,8 @@ export const sk: Messages = {
     rescanNone: "Senzory sa nenašli.",
     notConnectedError: "TOWER Bridge Module nie je pripojený.",
     actionFailed: "Nepodarilo sa: {error}",
+    remote: "Vzdialený bridge",
+    controlDisabled: "Vzdialený bridge nepovoľuje zmeny: zapnite na ňom Povoliť zmeny (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -253,6 +264,18 @@ export const sk: Messages = {
     iconOnly: "Len ikona",
     openAtLogin: "Spúšťať po prihlásení",
     openAtLoginHint: "TOWER Bridge sa spustí automaticky po prihlásení.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Použite TOWER Bridge Module pripojený k tomuto počítaču, alebo k inému počítaču (napríklad Raspberry Pi), na ktorom beží tower-bridge-cli run. Token ide po sieti nešifrovane: používajte ho len v sieti, ktorej dôverujete.",
+      mode: "Pripojenie",
+      local: "Lokálny",
+      remote: "Vzdialený",
+      address: "Adresa",
+      addressHint: "Názov počítača alebo IP adresa, s :port, ak to nie je 8180, napríklad raspberrypi.local.",
+      token: "Prístupový token",
+      tokenHint: "Prístupový token vzdialeného bridge; na tom počítači ho vypíše tower-bridge-cli config get api.token.",
+    },
     measurement: "Meranie",
     seaLevel: "Tlak na hladine mora",
     seaLevelHint: "Referenčný tlak pre odhad nadmorskej výšky (štandardne 1013,25 hPa).",

@@ -37,7 +37,15 @@ export interface DeviceInfo {
   bridges_connected: number;
 }
 
-export type DeviceErrorKind = "not_found" | "permission_denied" | "i2c_dev_not_loaded" | "busy" | "failed";
+export type DeviceErrorKind =
+  | "not_found"
+  | "permission_denied"
+  | "i2c_dev_not_loaded"
+  | "busy"
+  | "failed"
+  | "unreachable"
+  | "unauthorized"
+  | "remote_failed";
 
 export type DeviceState =
   | { status: "searching" }
@@ -130,6 +138,15 @@ export interface ApiSettings {
   token: string;
 }
 
+export type BridgeMode = "local" | "remote";
+
+/** Where the bridge is: here, or another instance followed through its API. */
+export interface BridgeSettings {
+  mode: BridgeMode;
+  address: string;
+  token: string;
+}
+
 export interface Settings {
   version: number;
   theme: ThemePref;
@@ -152,6 +169,7 @@ export interface Settings {
   api: ApiSettings;
   relay: RelaySettings;
   charts: Record<Metric, ChartStyle>;
+  bridge: BridgeSettings;
 }
 
 export type MqttState =

@@ -17,6 +17,7 @@ use crate::access::Ctx;
 use crate::cli::ExportArgs;
 use crate::remote::Remote;
 use crate::{exit, output};
+use tower_bridge_service::remote::Client;
 
 fn reader(ctx: &Ctx) -> Result<store::Connection> {
     let db = ctx.paths()?.db_file();
@@ -165,7 +166,7 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
     // they are not known, and the rest is still shown.
     let active = match InstanceLock::holder(&paths.lock_file()) {
         Some(holder) if settings.api.enabled => {
-            match Remote::new(&settings, holder, paths.settings_file()).status() {
+            match Remote::new(&settings, holder, paths.settings_file()).run(Client::status) {
                 Ok(status) => Some(status.active_alerts),
                 Err(e) => {
                     tracing::warn!("active alerts not known: {e:#}");

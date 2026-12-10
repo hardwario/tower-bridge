@@ -477,6 +477,7 @@ mod tests {
             .join()
             .map_err(|_| std::io::Error::other("rescan thread"))??;
         assert_eq!(r.status, 200);
+        assert_eq!(json_body(&r)["status"], "no_module");
         Ok(())
     }
 
@@ -913,12 +914,28 @@ mod tests {
         assert!(text.starts_with("HTTP/1.1 200"), "{text}");
         assert!(text.contains("text/event-stream"), "{text}");
         assert!(text.contains("\"temperature\":23.456"), "{text}");
+        assert!(text.contains("\"relay\":"), "{text}");
 
         let mut r = backend.latest().remove(0);
         r.values.temperature = Some(24.5);
         let _ = backend.events.send(crate::api::ApiEvent::Reading(r));
         let text = read_until(&mut s, |t| has_event(t, "reading"))?;
         assert!(text.contains("\"temperature\":24.5"), "{text}");
+
+        let _ = backend
+            .events
+            .send(crate::api::ApiEvent::Alert(crate::alerts::AlertEvent {
+                ts: 1,
+                metric: crate::model::Metric::Temperature,
+                channel: 0,
+                bound: crate::alerts::Bound::High,
+                kind: crate::alerts::AlertKind::Triggered,
+                value: 31.0,
+                threshold: 30.0,
+                notify: true,
+            }));
+        let text = read_until(&mut s, |t| has_event(t, "alert"))?;
+        assert!(text.contains("\"kind\":\"triggered\""), "{text}");
 
         let started = std::time::Instant::now();
         read_until(&mut s, |t| t.contains(":\n\n"))?;

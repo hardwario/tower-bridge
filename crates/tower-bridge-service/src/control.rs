@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crossbeam_channel::Receiver;
 use tower_bridge_core::acquisition::{AcqCommand, AcqError, Reply, RescanOutcome};
+use tower_bridge_core::model::Metric;
 use tower_bridge_core::mqtt::{MqttCommand, warn_rarely};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -17,12 +18,6 @@ use crate::settings::Settings;
 use crate::state::ServiceState;
 
 impl ServiceState {
-    /// Validate, persist and apply new settings.
-    pub fn apply_settings(&self, new: Settings) -> std::io::Result<Arc<Settings>> {
-        let _guard = self.settings_lock.lock();
-        self.apply_locked(new)
-    }
-
     /// Change part of the current settings and apply them.
     pub fn update_settings(
         &self,
@@ -39,24 +34,73 @@ impl ServiceState {
         new.save(&self.paths.settings_file())?;
         let old = std::mem::replace(&mut *self.settings.write(), new.clone());
         if old.sample_interval_ms != new.sample_interval_ms {
-            let _ = self
-                .acq_tx
-                .send(AcqCommand::SetInterval(Duration::from_millis(
-                    new.sample_interval_ms,
-                )));
+            let _ = self.send(AcqCommand::SetInterval(Duration::from_millis(
+                new.sample_interval_ms,
+            )));
         }
         if old.i2c_channel != new.i2c_channel {
-            let _ = self.acq_tx.send(AcqCommand::SetChannel(new.i2c_channel));
+            let _ = self.send(AcqCommand::SetChannel(new.i2c_channel));
         }
         let _ = self.hub_tx.send(HubMsg::SettingsChanged {
             old: old.clone(),
             new: new.clone(),
         });
-        if old.api != new.api {
+        if old.api != new.api || self.source_changed(&old, &new) {
             self.apply_api();
         }
         self.observer().settings_changed(self, &old, &new);
         Ok(new)
+    }
+
+    /// The settings as the front end shows them: following a remote bridge,
+    /// its alert limits and interval.
+    pub fn shown_settings(&self) -> Arc<Settings> {
+        let settings = self.settings();
+        match &*self.remote_settings.read() {
+            Some(remote) if self.is_remote(&settings) => {
+                let mut shown = (*settings).clone();
+                shown.alerts = remote.alerts.clone();
+                shown.sample_interval_ms = remote.sample_interval_ms;
+                Arc::new(shown)
+            }
+            _ => settings,
+        }
+    }
+
+    /// Save settings edited from `shown_settings`; changed limits go to a remote bridge.
+    pub fn apply_shown_settings(&self, mut new: Settings) -> Result<Arc<Settings>, AcqError> {
+        {
+            let _guard = self.settings_lock.lock();
+            let local = self.settings();
+            if self.is_remote(&local) {
+                // Local limits shown before it answered are not sent.
+                let remote = self.remote_settings.read().clone();
+                if let (Some(mut remote), Some(client)) = (remote, self.remote()) {
+                    for metric in Metric::ALL {
+                        let rule = new.alerts.get(metric);
+                        if rule != remote.alerts.get(metric) {
+                            *remote.alerts.get_mut(metric) = client.set_alert_rule(metric, rule)?;
+                        }
+                    }
+                    *self.remote_settings.write() = Some(remote);
+                }
+                new.alerts = local.alerts.clone();
+                new.sample_interval_ms = local.sample_interval_ms;
+            }
+            self.apply_locked(new)
+                .map_err(|e| AcqError::Bus(format!("cannot save the settings: {e}")))?;
+        }
+        Ok(self.shown_settings())
+    }
+
+    fn send(&self, cmd: AcqCommand) -> Result<(), AcqError> {
+        match &*self.source.lock() {
+            Some((acq, _)) => acq
+                .sender()
+                .send(cmd)
+                .map_err(|e| AcqError::Bus(e.to_string())),
+            None => Err(AcqError::NotConnected),
+        }
     }
 
     /// Send a command to the acquisition thread and wait for its reply.
@@ -66,9 +110,7 @@ impl ServiceState {
         timeout: Duration,
     ) -> Result<T, AcqError> {
         let (reply, done) = crossbeam_channel::bounded(1);
-        self.acq_tx
-            .send(make(reply))
-            .map_err(|e| AcqError::Bus(e.to_string()))?;
+        self.send(make(reply))?;
         done.recv_timeout(timeout)
             .map_err(|_| AcqError::Bus("no response from the measurement thread".into()))?
     }

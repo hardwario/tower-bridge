@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { t } from "./i18n/index.svelte";
 import type {
   ActiveAlert,
   AlertEvent,
@@ -85,6 +86,7 @@ export function errorCode(e: unknown): string | undefined {
 
 /** Message of an error rejected by a Tauri command. */
 export function errorMessage(e: unknown): string {
+  if (errorCode(e) === "control_disabled") return t().overview.controlDisabled;
   if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
   return String(e);
 }

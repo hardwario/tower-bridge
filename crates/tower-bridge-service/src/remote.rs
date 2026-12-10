@@ -1,0 +1,260 @@
+//! Another TOWER Bridge instance, reached through its API server: the CLI
+//! next to the running app or `tower-bridge-cli run`, and the desktop app
+//! following a remote bridge.
+
+use std::io;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
+use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
+use tower_bridge_core::api::{Body, read_body, send};
+use tower_bridge_core::gps::GpsInfo;
+use tower_bridge_core::model::{DeviceState, Metric, Reading};
+use tower_bridge_core::nfc::NfcInfo;
+use tower_bridge_core::relay::RelayInfo;
+use tower_bridge_core::store::History;
+
+use crate::settings::ApiSettings;
+use crate::state::MqttState;
+
+const TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// An API server's address (`host` or `host:port`) and its token.
+#[derive(Clone, Debug)]
+pub struct Client {
+    address: String,
+    token: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RemoteError {
+    // A read timeout ends in `WouldBlock` on Unix.
+    #[error("{}", if .0.kind() == io::ErrorKind::WouldBlock { "timed out".to_string() } else { .0.to_string() })]
+    Io(#[from] io::Error),
+    /// The server answered with an error (`code` from its JSON body, empty
+    /// when it had none).
+    #[error("{message}")]
+    Status {
+        status: u16,
+        code: String,
+        message: String,
+    },
+    #[error("unexpected answer: {0}")]
+    Invalid(#[from] serde_json::Error),
+}
+
+/// What `/api/v1/status` says.
+#[derive(Debug, Deserialize)]
+pub struct Status {
+    pub device: DeviceState,
+    pub relay: Option<RelayInfo>,
+    #[serde(default)]
+    pub nfc: Option<NfcInfo>,
+    #[serde(default)]
+    pub mqtt: Option<MqttState>,
+    pub sample_interval_ms: u64,
+    pub active_alerts: Vec<ActiveAlert>,
+}
+
+#[derive(Deserialize)]
+struct Alerts {
+    rules: AlertRules,
+}
+
+#[derive(Deserialize)]
+struct Latest {
+    readings: Vec<Reading>,
+}
+
+#[derive(Deserialize)]
+struct ErrorBody {
+    error: ErrorDetail,
+}
+
+#[derive(Deserialize)]
+struct ErrorDetail {
+    code: String,
+    message: String,
+}
+
+impl Client {
+    pub fn new(address: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            address: address.into(),
+            token: token.into(),
+        }
+    }
+
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    /// Connect to the server; without a port, to the API server's default.
+    pub fn connect(&self, read_timeout: Duration) -> io::Result<TcpStream> {
+        let addrs: Vec<_> = match self.address.to_socket_addrs() {
+            Ok(a) => a.collect(),
+            Err(_) => (self.address.as_str(), ApiSettings::default().port)
+                .to_socket_addrs()?
+                .collect(),
+        };
+        let mut last = io::Error::new(io::ErrorKind::NotFound, "no address found");
+        for addr in addrs {
+            match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
+                Ok(s) => {
+                    s.set_read_timeout(Some(read_timeout))?;
+                    s.set_write_timeout(Some(TIMEOUT))?;
+                    return Ok(s);
+                }
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    /// Send a request on `stream`; the body of a successful answer.
+    fn open(
+        &self,
+        stream: TcpStream,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Body, RemoteError> {
+        let auth = format!("Bearer {}", self.token);
+        let mut headers = vec![("Accept", "application/json")];
+        if !self.token.is_empty() {
+            headers.push(("Authorization", auth.as_str()));
+        }
+        let body = body.map(|b| b.to_string()).unwrap_or_default();
+        if !body.is_empty() {
+            headers.push(("Content-Type", "application/json"));
+        }
+        let r = send(stream, method, path, &headers, body.as_bytes())?;
+        if (200..300).contains(&r.status) {
+            return Ok(r.body);
+        }
+        let raw = read_body(r.body)?;
+        let detail = serde_json::from_slice::<ErrorBody>(&raw)
+            .map(|e| e.error)
+            .unwrap_or(ErrorDetail {
+                code: String::new(),
+                message: String::from_utf8_lossy(&raw).trim().to_string(),
+            });
+        Err(RemoteError::Status {
+            status: r.status,
+            code: detail.code,
+            message: detail.message.chars().take(300).collect(),
+        })
+    }
+
+    fn call<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T, RemoteError> {
+        let body = self.open(self.connect(TIMEOUT)?, method, path, body)?;
+        Ok(serde_json::from_slice(&read_body(body)?)?)
+    }
+
+    /// `None` when the server says the thing is not there (404 `no_...`).
+    fn get_optional<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>, RemoteError> {
+        match self.call("GET", path, None) {
+            Err(RemoteError::Status {
+                status: 404, code, ..
+            }) if code.starts_with("no_") || code == "not_found" => Ok(None),
+            r => r.map(Some),
+        }
+    }
+
+    pub fn status(&self) -> Result<Status, RemoteError> {
+        self.call("GET", "/api/v1/status", None)
+    }
+
+    pub fn latest(&self) -> Result<Vec<Reading>, RemoteError> {
+        Ok(self
+            .get_optional::<Latest>("/api/v1/readings/latest")?
+            .map(|l| l.readings)
+            .unwrap_or_default())
+    }
+
+    pub fn gps(&self) -> Result<Option<GpsInfo>, RemoteError> {
+        self.get_optional("/api/v1/gps")
+    }
+
+    pub fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, RemoteError> {
+        self.call(
+            "GET",
+            &format!("/api/v1/readings?from={from}&to={to}&max_points={max_points}"),
+            None,
+        )
+    }
+
+    pub fn identify(&self) -> Result<(), RemoteError> {
+        self.call::<Value>("POST", "/api/v1/device/identify", Some(json!({})))
+            .map(|_| ())
+    }
+
+    pub fn rescan(&self) -> Result<RescanOutcome, RemoteError> {
+        self.call("POST", "/api/v1/device/rescan", Some(json!({})))
+    }
+
+    pub fn set_relay(&self, state: bool) -> Result<RelayInfo, RemoteError> {
+        self.call("PUT", "/api/v1/relay", Some(json!({ "state": state })))
+    }
+
+    pub fn pulse_relay(
+        &self,
+        state: Option<bool>,
+        duration_ms: Option<u64>,
+    ) -> Result<RelayInfo, RemoteError> {
+        self.call(
+            "POST",
+            "/api/v1/relay/pulse",
+            Some(json!({ "state": state, "duration_ms": duration_ms })),
+        )
+    }
+
+    pub fn write_nfc(&self, url: &str) -> Result<NfcInfo, RemoteError> {
+        self.call("PUT", "/api/v1/nfc", Some(json!({ "url": url })))
+    }
+
+    pub fn alert_rules(&self) -> Result<AlertRules, RemoteError> {
+        Ok(self.call::<Alerts>("GET", "/api/v1/alerts", None)?.rules)
+    }
+
+    /// Replace one alert rule; returns the rule as saved.
+    pub fn set_alert_rule(
+        &self,
+        metric: Metric,
+        rule: &AlertRule,
+    ) -> Result<AlertRule, RemoteError> {
+        self.call(
+            "PUT",
+            &format!("/api/v1/alerts/{}", metric.as_str()),
+            Some(serde_json::to_value(rule)?),
+        )
+    }
+
+    /// Open the live events (Server-Sent Events) on `stream`.
+    pub fn events(&self, stream: TcpStream) -> Result<Body, RemoteError> {
+        self.open(stream, "GET", "/api/v1/events", None)
+    }
+}
+
+impl From<RemoteError> for AcqError {
+    fn from(e: RemoteError) -> Self {
+        match e {
+            RemoteError::Status { code, .. } if code == "no_relay" => AcqError::NoRelay,
+            RemoteError::Status { code, .. } if code == "no_nfc" => AcqError::NoNfc,
+            RemoteError::Io(_) | RemoteError::Status { status: 503, .. } => AcqError::NotConnected,
+            RemoteError::Status { status: 403, .. } => AcqError::ControlDisabled,
+            RemoteError::Status { message, .. } => AcqError::Bus(message),
+            RemoteError::Invalid(e) => AcqError::Bus(e.to_string()),
+        }
+    }
+}
