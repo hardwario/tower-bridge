@@ -79,7 +79,7 @@ export const sk: Messages = {
     errorBody: "{message}. Skúšam znova.",
     remoteUnreachableTitle: "Vzdialený bridge nie je dostupný",
     remoteUnreachableBody:
-      "{message}. Skontrolujte adresu v Nastaveniach a že tam beží tower-bridge-cli run s API prístupným zo siete. Skúšam znova.",
+      "Skontrolujte adresu v Nastaveniach, Bridge a či na tom počítači beží TOWER Bridge alebo tower-bridge-cli run so zapnutým API serverom a prístupom zo siete. Skúšam znova. ({message})",
     remoteUnauthorizedTitle: "Vzdialený bridge odmietol token",
     remoteUnauthorizedBody:
       "Zadajte jeho prístupový token v Nastaveniach, Bridge. Na tom počítači ho vypíše {command}.",
@@ -117,7 +117,7 @@ export const sk: Messages = {
     rescanNone: "Senzory sa nenašli.",
     notConnectedError: "TOWER Bridge Module nie je pripojený.",
     actionFailed: "Nepodarilo sa: {error}",
-    remote: "Vzdialený",
+    remote: "Vzdialený bridge",
     controlDisabled: "Vzdialený bridge nepovoľuje zmeny: zapnite na ňom Povoliť zmeny (api.allow_control).",
   },
   gps: {
@@ -267,14 +267,14 @@ export const sk: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Použite TOWER Bridge Module pripojený k tomuto počítaču, alebo k inému počítaču (napríklad Raspberry Pi), na ktorom beží tower-bridge-cli run.",
+        "Použite TOWER Bridge Module pripojený k tomuto počítaču, alebo k inému počítaču (napríklad Raspberry Pi), na ktorom beží tower-bridge-cli run. Token ide po sieti nešifrovane: používajte ho len v sieti, ktorej dôverujete.",
       mode: "Pripojenie",
       local: "Lokálny",
       remote: "Vzdialený",
       address: "Adresa",
-      addressHint: "Názov alebo IP adresa, s :port, ak nie je 8180, napríklad raspberrypi.local.",
+      addressHint: "Názov počítača alebo IP adresa, s :port, ak to nie je 8180, napríklad raspberrypi.local.",
       token: "Prístupový token",
-      tokenHint: "API token vzdialeného bridge.",
+      tokenHint: "Prístupový token vzdialeného bridge; na tom počítači ho vypíše tower-bridge-cli config get api.token.",
     },
     measurement: "Meranie",
     seaLevel: "Tlak na hladine mora",

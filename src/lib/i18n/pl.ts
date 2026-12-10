@@ -80,7 +80,7 @@ export const pl: Messages = {
     errorBody: "{message}. Ponawianie.",
     remoteUnreachableTitle: "Zdalny bridge niedostępny",
     remoteUnreachableBody:
-      "{message}. Sprawdź adres w Ustawieniach i czy działa tam tower-bridge-cli run z API dostępnym w sieci. Ponawianie.",
+      "Sprawdź adres w Ustawieniach, Bridge i czy na tamtym komputerze działa TOWER Bridge lub tower-bridge-cli run z włączonym serwerem API i dostępem z sieci. Ponawianie. ({message})",
     remoteUnauthorizedTitle: "Zdalny bridge odrzucił token",
     remoteUnauthorizedBody:
       "Wpisz jego token dostępu w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
@@ -117,7 +117,7 @@ export const pl: Messages = {
     rescanNone: "Nie znaleziono czujników.",
     notConnectedError: "TOWER Bridge Module nie jest podłączony.",
     actionFailed: "Niepowodzenie: {error}",
-    remote: "Zdalny",
+    remote: "Zdalny bridge",
     controlDisabled: "Zdalny bridge nie pozwala na zmiany: włącz na nim Zezwalaj na zmiany (api.allow_control).",
   },
   gps: {
@@ -268,14 +268,14 @@ export const pl: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Użyj TOWER Bridge Module podłączonego do tego komputera albo do innego komputera (np. Raspberry Pi), na którym działa tower-bridge-cli run.",
+        "Użyj TOWER Bridge Module podłączonego do tego komputera albo do innego komputera (np. Raspberry Pi), na którym działa tower-bridge-cli run. Token jest przesyłany bez szyfrowania: używaj go tylko w zaufanej sieci.",
       mode: "Połączenie",
       local: "Lokalny",
       remote: "Zdalny",
       address: "Adres",
       addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
       token: "Token dostępu",
-      tokenHint: "Token API zdalnego bridge.",
+      tokenHint: "Token dostępu zdalnego bridge'a; na tamtym komputerze wypisze go tower-bridge-cli config get api.token.",
     },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",

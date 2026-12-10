@@ -76,7 +76,7 @@ export const de: Messages = {
     errorBody: "{message}. Neuer Versuch.",
     remoteUnreachableTitle: "Entfernte Bridge nicht erreichbar",
     remoteUnreachableBody:
-      "{message}. Prüfen Sie die Adresse in den Einstellungen und ob dort tower-bridge-cli run mit im Netzwerk erreichbarer API läuft. Neuer Versuch.",
+      "Prüfen Sie die Adresse unter Einstellungen, Bridge und ob auf jenem Computer TOWER Bridge oder tower-bridge-cli run mit eingeschaltetem API-Server und Netzwerkzugriff läuft. Neuer Versuch. ({message})",
     remoteUnauthorizedTitle: "Entfernte Bridge hat das Token abgelehnt",
     remoteUnauthorizedBody:
       "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
@@ -114,7 +114,7 @@ export const de: Messages = {
     rescanNone: "Keine Sensoren gefunden.",
     notConnectedError: "Das TOWER Bridge Module ist nicht verbunden.",
     actionFailed: "Fehlgeschlagen: {error}",
-    remote: "Entfernt",
+    remote: "Entfernte Bridge",
     controlDisabled:
       "Die entfernte Bridge erlaubt keine Änderungen: Schalten Sie dort Änderungen erlauben (api.allow_control) ein.",
   },
@@ -262,14 +262,14 @@ export const de: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Das TOWER Bridge Module an diesem Computer verwenden oder eines an einem anderen Computer (etwa einem Raspberry Pi), auf dem tower-bridge-cli run läuft.",
+        "Das TOWER Bridge Module an diesem Computer verwenden oder eines an einem anderen Computer (etwa einem Raspberry Pi), auf dem tower-bridge-cli run läuft. Das Token wird unverschlüsselt übertragen: nur in einem Netzwerk verwenden, dem Sie vertrauen.",
       mode: "Verbindung",
       local: "Lokal",
       remote: "Entfernt",
       address: "Adresse",
       addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
       token: "Zugriffstoken",
-      tokenHint: "Das API-Token der entfernten Bridge.",
+      tokenHint: "Das Zugriffstoken der entfernten Bridge; auf jenem Computer gibt tower-bridge-cli config get api.token es aus.",
     },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",

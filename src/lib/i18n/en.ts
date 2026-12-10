@@ -74,7 +74,7 @@ export const en = {
     errorBody: "{message}. Retrying.",
     remoteUnreachableTitle: "Remote bridge not reachable",
     remoteUnreachableBody:
-      "{message}. Check the address in Settings, and that tower-bridge-cli run is running there with network access to its API. Retrying.",
+      "Check the address in Settings, Bridge, and that TOWER Bridge or tower-bridge-cli run is running on that computer with its API server and network access on. Retrying. ({message})",
     remoteUnauthorizedTitle: "Remote bridge refused the token",
     remoteUnauthorizedBody: "Enter its access token in Settings, Bridge. On that computer, {command} prints it.",
     remoteFailedTitle: "Remote bridge error",
@@ -110,7 +110,7 @@ export const en = {
     rescanNone: "No sensors found.",
     notConnectedError: "The TOWER Bridge Module is not connected.",
     actionFailed: "Failed: {error}",
-    remote: "Remote",
+    remote: "Remote bridge",
     controlDisabled: "The remote bridge does not allow changes: turn on Allow changes (api.allow_control) on it.",
   },
   gps: {
@@ -255,14 +255,14 @@ export const en = {
     bridge: {
       title: "Bridge",
       description:
-        "Use the TOWER Bridge Module plugged into this computer, or one on another computer (such as a Raspberry Pi) running tower-bridge-cli run.",
+        "Use the TOWER Bridge Module plugged into this computer, or one on another computer (such as a Raspberry Pi) running tower-bridge-cli run. The token travels unencrypted: use it only on a network you trust.",
       mode: "Connection",
       local: "Local",
       remote: "Remote",
       address: "Address",
       addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
       token: "Access token",
-      tokenHint: "The remote bridge's API token.",
+      tokenHint: "The remote bridge's access token; on that computer, tower-bridge-cli config get api.token prints it.",
     },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",
