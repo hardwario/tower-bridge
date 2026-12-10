@@ -37,6 +37,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:dashboard
       - run: cargo install cross --version 0.2.5 --locked
       - run: cross build --release --locked -p tower-bridge-cli --target ${{ matrix.target }}
 
@@ -52,6 +58,12 @@ jobs:
         with:
           toolchain: stable
           targets: x86_64-apple-darwin
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:dashboard
       - run: cargo build --release --locked -p tower-bridge-cli --target x86_64-apple-darwin
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
