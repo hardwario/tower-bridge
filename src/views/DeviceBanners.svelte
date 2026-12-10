@@ -92,6 +92,15 @@
     </Banner>
   {:else if d.kind === "remote_failed"}
     <Banner kind="error" title={b.remoteFailedTitle}>{fill(b.remoteFailedBody, { message: d.message })}</Banner>
+  {:else if d.kind === "untrusted_certificate"}
+    {@const missing = !live.settings?.bridge.fingerprint}
+    <Banner kind={missing ? "warning" : "error"} title={missing ? b.remoteUntrustedTitle : b.remoteMismatchTitle}>
+      <Rich text={missing ? b.remoteUntrustedBody : b.remoteMismatchBody} codes={{ command: "tower-bridge-cli status" }} />
+    </Banner>
+  {:else if d.kind === "https_mismatch"}
+    <Banner kind="error" title={b.remoteHttpsTitle}>
+      <Rich text={b.remoteHttpsBody} codes={{ command: "tower-bridge-cli config get api.tls" }} />
+    </Banner>
   {:else}
     <Banner kind="error" title={b.errorTitle}>{fill(b.errorBody, { message: d.message })}</Banner>
   {/if}

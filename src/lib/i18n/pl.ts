@@ -87,6 +87,15 @@ export const pl: Messages = {
     remoteFailedTitle: "Błąd zdalnego bridge'a",
     remoteFailedBody:
       "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim starszy TOWER Bridge, zaktualizuj go do wersji tej aplikacji. Ponawianie.",
+    remoteUntrustedTitle: "Brak odcisku certyfikatu zdalnego bridge'a",
+    remoteUntrustedBody:
+      "Wklej odcisk certyfikatu zdalnego bridge'a w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
+    remoteMismatchTitle: "Certyfikat zdalnego bridge'a się nie zgadza",
+    remoteMismatchBody:
+      "Jego odcisk różni się od odcisku w Ustawieniach, Bridge. Skopiuj odcisk ponownie z tamtego komputera, gdzie wypisuje go {command}. Jeśli nikt tam nie wymienił certyfikatu, ktoś może podsłuchiwać połączenie.",
+    remoteHttpsTitle: "Zdalny bridge i ta aplikacja nie zgadzają się co do HTTPS",
+    remoteHttpsBody:
+      "Po jednej stronie HTTPS jest włączone, a po drugiej wyłączone. W Ustawieniach, Bridge ustaw Szyfrowane połączenie (HTTPS) tak samo jak w zdalnym bridge'u: na tamtym komputerze pokazują to Ustawienia, API i MCP albo polecenie {command}.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",
@@ -276,6 +285,11 @@ export const pl: Messages = {
       addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
       token: "Token dostępu",
       tokenHint: "Token dostępu zdalnego bridge'a; na tamtym komputerze wypisze go tower-bridge-cli config get api.token.",
+      https: "Szyfrowane połączenie (HTTPS)",
+      httpsHint: "Włącz, gdy zdalny bridge ma włączone HTTPS. Bez niego token jest przesyłany bez szyfrowania.",
+      fingerprint: "Odcisk certyfikatu",
+      fingerprintHint:
+        "Skopiuj go ze zdalnego bridge'a: wypisuje go tam tower-bridge-cli status, gdy działa run, aplikacja pokazuje go w Ustawieniach, API i MCP.",
     },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",
@@ -319,6 +333,9 @@ export const pl: Messages = {
       port: "Port serwera API",
       allowLan: "Zezwalaj na dostęp z sieci",
       allowLanHint: "Nasłuchuj na wszystkich interfejsach. Inne komputery muszą wysyłać token dostępu.",
+      https: "HTTPS",
+      httpsHint: "Inne komputery muszą łączyć się przez HTTPS. Bez niego token i dane idą przez sieć bez szyfrowania. Certyfikat powstaje w folderze danych; programy na tym komputerze mogą nadal używać HTTP na 127.0.0.1.",
+      fingerprint: "Odcisk certyfikatu (SHA-256): wklej go w Ustawieniach, Bridge na komputerze, który łączy się tutaj",
       mcp: "Serwer MCP",
       mcpHint: "Narzędzia dla asystentów AI (Claude, Cursor, VS Code…) pod adresem /mcp.",
       allowControl: "Zezwalaj na zmiany",

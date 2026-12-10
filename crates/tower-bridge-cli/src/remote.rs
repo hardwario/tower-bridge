@@ -22,6 +22,7 @@ impl Remote {
             client: Client::new(
                 format!("127.0.0.1:{}", settings.api.port),
                 settings.api.token.clone(),
+                None,
             ),
             settings_file,
             holder,
@@ -76,6 +77,7 @@ impl Remote {
             RemoteError::Invalid(e) => {
                 anyhow::anyhow!("cannot read the answer of {}: {e}", self.holder)
             }
+            RemoteError::Certificate(_) | RemoteError::NotTls(_) => anyhow::anyhow!(e),
         })
     }
 }

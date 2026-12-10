@@ -80,6 +80,15 @@ export const en = {
     remoteFailedTitle: "Remote bridge error",
     remoteFailedBody:
       "The remote bridge answered with an error ({message}). If it runs an older TOWER Bridge, update it to this app's version. Retrying.",
+    remoteUntrustedTitle: "Remote bridge certificate fingerprint missing",
+    remoteUntrustedBody:
+      "Paste the remote bridge's certificate fingerprint in Settings, Bridge. On that computer, {command} prints it.",
+    remoteMismatchTitle: "Remote bridge certificate does not match",
+    remoteMismatchBody:
+      "Its fingerprint differs from the one in Settings, Bridge. Copy the fingerprint again from that computer, where {command} prints it. If nobody replaced the certificate there, someone may be listening in between.",
+    remoteHttpsTitle: "Remote bridge and this app disagree on HTTPS",
+    remoteHttpsBody:
+      "HTTPS is on at one end and off at the other. In Settings, Bridge set Encrypted connection (HTTPS) the way the remote bridge has it: on that computer, Settings, API & MCP shows it, and so does {command}.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",
@@ -263,6 +272,11 @@ export const en = {
       addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
       token: "Access token",
       tokenHint: "The remote bridge's access token; on that computer, tower-bridge-cli config get api.token prints it.",
+      https: "Encrypted connection (HTTPS)",
+      httpsHint: "Switch on when HTTPS is on at the remote bridge. Without it, the token travels unencrypted.",
+      fingerprint: "Certificate fingerprint",
+      fingerprintHint:
+        "Copy it from the remote bridge: tower-bridge-cli status prints it there while run is running, the app shows it in Settings, API & MCP.",
     },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",
@@ -306,6 +320,9 @@ export const en = {
       port: "API server port",
       allowLan: "Allow network access",
       allowLanHint: "Listen on all interfaces. Other computers must send the access token.",
+      https: "HTTPS",
+      httpsHint: "Other computers must connect over HTTPS. Without it, the token and the data travel unencrypted. The certificate is created in the data folder; programs on this computer can still use HTTP on 127.0.0.1.",
+      fingerprint: "Certificate fingerprint (SHA-256): paste it in Settings, Bridge on the computer that connects here",
       mcp: "MCP server",
       mcpHint: "Tools for AI assistants (Claude, Cursor, VS Code…) at /mcp.",
       allowControl: "Allow changes",

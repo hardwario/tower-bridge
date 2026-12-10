@@ -285,6 +285,7 @@ mod tests {
         let server = ApiServer::start(
             "127.0.0.1:0".parse().map_err(std::io::Error::other)?,
             backend,
+            None,
         )?;
         let target = StdioTarget {
             addr: Some(server.local_addr()),

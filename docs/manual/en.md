@@ -147,7 +147,9 @@ The Bridge Module can also sit on another computer, such as a Raspberry Pi, that
 
 In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
 
-The token travels unencrypted, so use a remote bridge only on a network you trust. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
+For an encrypted connection, also run `tower-bridge-cli config set api.tls true` there before starting `run`; its log and `tower-bridge-cli status` then show the certificate's SHA-256 fingerprint. Here, switch on **Encrypted connection (HTTPS)** and paste that fingerprint in **Certificate fingerprint**. The app connects only to a remote bridge whose certificate matches it and sends nothing, not even the token, to another one. If the certificate changes later (deleted and created anew there), the Dashboard says it does not match until you paste the new fingerprint; if nobody replaced it, someone may be listening in between.
+
+Without HTTPS the token and the data travel unencrypted, so then use a remote bridge only on a network you trust. A VPN such as Tailscale or WireGuard also encrypts the connection and reaches the remote bridge from outside the local network; the address is then its address in the VPN. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
 
 ### MQTT {#mqtt}
 
@@ -161,7 +163,7 @@ With **Allow relay control** switched on, the relay accepts `true` or `false` on
 
 ### API and MCP {#api}
 
-The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
+The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings. With **HTTPS** switched on, they must also connect over HTTPS; the settings show the certificate fingerprint (SHA-256) to paste in Settings, Bridge on the computer that connects here. The certificate is kept in the data folder as `api-cert.pem` and `api-key.pem`; delete both and switch the API server off and on for a new one.
 
 ### Updates {#updates}
 

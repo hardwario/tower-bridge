@@ -83,6 +83,15 @@ export const de: Messages = {
     remoteFailedTitle: "Fehler der entfernten Bridge",
     remoteFailedBody:
       "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
+    remoteUntrustedTitle: "Fingerabdruck des Zertifikats der entfernten Bridge fehlt",
+    remoteUntrustedBody:
+      "Fügen Sie den Fingerabdruck des Zertifikats der entfernten Bridge unter Einstellungen, Bridge ein. Auf jenem Computer zeigt ihn {command}.",
+    remoteMismatchTitle: "Zertifikat der entfernten Bridge stimmt nicht überein",
+    remoteMismatchBody:
+      "Sein Fingerabdruck weicht von dem unter Einstellungen, Bridge ab. Kopieren Sie den Fingerabdruck erneut von jenem Computer, wo {command} ihn zeigt. Hat dort niemand das Zertifikat ersetzt, könnte jemand mithören.",
+    remoteHttpsTitle: "Entfernte Bridge und diese App sind sich bei HTTPS nicht einig",
+    remoteHttpsBody:
+      "Auf einer Seite ist HTTPS eingeschaltet, auf der anderen aus. Stellen Sie unter Einstellungen, Bridge die Option Verschlüsselte Verbindung (HTTPS) so ein wie bei der entfernten Bridge: Auf jenem Computer zeigen es Einstellungen, API und MCP oder der Befehl {command}.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
@@ -270,6 +279,11 @@ export const de: Messages = {
       addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
       token: "Zugriffstoken",
       tokenHint: "Das Zugriffstoken der entfernten Bridge; auf jenem Computer gibt tower-bridge-cli config get api.token es aus.",
+      https: "Verschlüsselte Verbindung (HTTPS)",
+      httpsHint: "Einschalten, wenn die entfernte Bridge HTTPS verwendet. Ohne HTTPS wird das Token unverschlüsselt übertragen.",
+      fingerprint: "Fingerabdruck des Zertifikats",
+      fingerprintHint:
+        "Kopieren Sie ihn von der entfernten Bridge: Dort zeigt ihn tower-bridge-cli status, während run läuft, die App unter Einstellungen, API und MCP.",
     },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",
@@ -314,6 +328,10 @@ export const de: Messages = {
       port: "Port des API-Servers",
       allowLan: "Netzwerkzugriff erlauben",
       allowLanHint: "Auf allen Schnittstellen lauschen. Andere Computer müssen das Zugriffstoken senden.",
+      https: "HTTPS",
+      httpsHint: "Andere Computer müssen sich über HTTPS verbinden. Ohne HTTPS gehen Token und Daten unverschlüsselt über das Netzwerk. Das Zertifikat wird im Datenordner angelegt; Programme auf diesem Computer können weiter HTTP auf 127.0.0.1 verwenden.",
+      fingerprint:
+        "Fingerabdruck des Zertifikats (SHA-256): fügen Sie ihn auf dem Computer, der sich hierher verbindet, unter Einstellungen, Bridge ein",
       mcp: "MCP-Server",
       mcpHint: "Werkzeuge für KI-Assistenten (Claude, Cursor, VS Code…) unter /mcp.",
       allowControl: "Änderungen erlauben",

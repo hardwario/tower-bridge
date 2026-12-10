@@ -350,7 +350,9 @@ fn device_status(d: &DeviceState) -> (&'static str, Option<String>) {
                 DeviceErrorKind::Failed
                 | DeviceErrorKind::Unreachable
                 | DeviceErrorKind::Unauthorized
-                | DeviceErrorKind::RemoteFailed => "error",
+                | DeviceErrorKind::RemoteFailed
+                | DeviceErrorKind::UntrustedCertificate
+                | DeviceErrorKind::HttpsMismatch => "error",
             },
             Some(message.clone()),
         ),

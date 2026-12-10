@@ -205,7 +205,9 @@ pub fn device(d: &DeviceState) -> String {
             DeviceErrorKind::Failed
             | DeviceErrorKind::Unreachable
             | DeviceErrorKind::Unauthorized
-            | DeviceErrorKind::RemoteFailed => message.clone(),
+            | DeviceErrorKind::RemoteFailed
+            | DeviceErrorKind::UntrustedCertificate
+            | DeviceErrorKind::HttpsMismatch => message.clone(),
         },
     }
 }

@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{
-    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio,
+    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio, tls,
 };
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
@@ -22,10 +22,9 @@ use crate::service::Mode;
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, ServiceState};
 
-/// Running server, if any, keyed by its bind address.
 #[derive(Default)]
 pub(crate) struct ApiController {
-    server: Mutex<Option<(SocketAddr, ApiServer)>>,
+    server: Mutex<Option<((SocketAddr, bool), ApiServer)>>,
 }
 
 /// Where the server listens with these settings.
@@ -40,13 +39,19 @@ pub fn bind_addr(settings: &Settings) -> SocketAddr {
 
 impl ServiceState {
     /// Start, stop or re-bind the server to match the settings. Token, MCP
-    /// and control switches are read live and need no restart.
+    /// and control switches are read live and need no restart. HTTPS uses the
+    /// certificate in the data folder, created on its first use.
     pub(crate) fn apply_api(&self) {
         let settings = self.settings();
         let serve = settings.api.enabled && self.mode == Mode::Full && !self.is_remote(&settings);
-        let desired = serve.then(|| bind_addr(&settings));
+        let desired = serve.then(|| {
+            (
+                bind_addr(&settings),
+                settings.api.allow_lan && settings.api.tls,
+            )
+        });
         let mut guard = self.api_server.server.lock();
-        let current = guard.as_ref().map(|(addr, _)| *addr);
+        let current = guard.as_ref().map(|(key, _)| *key);
         if current == desired && !matches!(*self.api.read(), ApiState::Error { .. }) {
             return;
         }
@@ -55,28 +60,38 @@ impl ServiceState {
         }
         let state = match desired {
             None => ApiState::Disabled,
-            Some(addr) => match ApiServer::start(
-                addr,
-                Arc::new(Backend {
+            Some((addr, https)) => {
+                let backend = Arc::new(Backend {
                     state: self.me.clone(),
-                }),
-            ) {
-                Ok(server) => {
-                    let port = server.local_addr().port();
-                    *guard = Some((addr, server));
-                    ApiState::Running {
-                        address: addr.to_string(),
-                        url: format!("http://127.0.0.1:{port}"),
+                });
+                let started = https
+                    .then(|| {
+                        tls::load_or_create(&self.paths.api_cert_file(), &self.paths.api_key_file())
+                    })
+                    .transpose()
+                    .and_then(|identity| {
+                        let fingerprint = identity.as_ref().map(|i| i.fingerprint.clone());
+                        Ok((ApiServer::start(addr, backend, identity)?, fingerprint))
+                    });
+                match started {
+                    Ok((server, fingerprint)) => {
+                        let port = server.local_addr().port();
+                        *guard = Some(((addr, https), server));
+                        ApiState::Running {
+                            address: addr.to_string(),
+                            url: format!("http://127.0.0.1:{port}"),
+                            fingerprint,
+                        }
+                    }
+                    Err(e) => {
+                        warn!("API server on {addr} did not start: {e}");
+                        ApiState::Error {
+                            port: addr.port(),
+                            message: e.to_string(),
+                        }
                     }
                 }
-                Err(e) => {
-                    warn!("API server: cannot listen on {addr}: {e}");
-                    ApiState::Error {
-                        port: addr.port(),
-                        message: e.to_string(),
-                    }
-                }
-            },
+            }
         };
         drop(guard);
         *self.api.write() = state.clone();

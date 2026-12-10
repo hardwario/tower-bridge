@@ -147,7 +147,9 @@ Das Bridge Module kann auch an einem anderen Computer stecken, etwa einem Raspbe
 
 Wählen Sie in dieser App unter Bridge **Entfernt** und tragen Sie die **Adresse** (zum Beispiel `raspberrypi.local`, mit `:Port`, wenn nicht 8180) und das **Zugriffstoken** ein. Dashboard, Relais, GPS, NFC und Alarme funktionieren dann wie mit einer Bridge an diesem Computer, und nach einem Verbindungsabbruch verbindet sich die App von selbst wieder. Den Verlauf speichert, die Alarmgrenzen überwacht und per MQTT veröffentlicht der andere Computer: Hier geänderte Alarmgrenzen werden dort gespeichert, das Messintervall wird dort eingestellt, und Messung, MQTT sowie API und MCP sind hier ausgeblendet. Die Seite Daten und die Diagramme zeigen seinen Verlauf noch nicht.
 
-Das Token wird unverschlüsselt übertragen; verwenden Sie eine entfernte Bridge daher nur in einem Netzwerk, dem Sie vertrauen. Solange die App einer entfernten Bridge folgt, läuft in ihr kein API-Server, sodass `tower-bridge-cli`-Befehle auf diesem Computer mit dem Exit-Code 3 enden.
+Für eine verschlüsselte Verbindung führen Sie dort vor dem Start von `run` noch `tower-bridge-cli config set api.tls true` aus; ihr Protokoll und `tower-bridge-cli status` zeigen dann den SHA-256-Fingerabdruck des Zertifikats. Schalten Sie hier **Verschlüsselte Verbindung (HTTPS)** ein und fügen Sie diesen Fingerabdruck unter **Fingerabdruck des Zertifikats** ein. Die App verbindet sich nur mit einer entfernten Bridge, deren Zertifikat dazu passt, und sendet keiner anderen etwas, auch nicht das Token. Ändert sich das Zertifikat später (dort gelöscht und neu erstellt), meldet das Dashboard, dass es nicht übereinstimmt, bis Sie den neuen Fingerabdruck einfügen; hat es niemand ersetzt, könnte jemand mithören.
+
+Ohne HTTPS werden Token und Daten unverschlüsselt übertragen; verwenden Sie eine entfernte Bridge dann nur in einem Netzwerk, dem Sie vertrauen. Auch ein VPN wie Tailscale oder WireGuard verschlüsselt die Verbindung und erreicht die entfernte Bridge auch außerhalb des lokalen Netzwerks; die Adresse ist dann ihre Adresse im VPN. Solange die App einer entfernten Bridge folgt, läuft in ihr kein API-Server, sodass `tower-bridge-cli`-Befehle auf diesem Computer mit dem Exit-Code 3 enden.
 
 ### MQTT {#mqtt}
 
@@ -161,7 +163,7 @@ Mit eingeschaltetem **Relaissteuerung erlauben** nimmt das Relais `true` oder `f
 
 ### API und MCP {#api}
 
-Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden.
+Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden. Mit eingeschaltetem **HTTPS** müssen sie sich außerdem über HTTPS verbinden; die Einstellungen zeigen den Fingerabdruck des Zertifikats (SHA-256), den Sie auf dem Computer, der sich hierher verbindet, unter Einstellungen, Bridge einfügen. Das Zertifikat liegt im Datenordner als `api-cert.pem` und `api-key.pem`; für ein neues löschen Sie beide und schalten den API-Server aus und wieder ein.
 
 ### Updates {#updates}
 
