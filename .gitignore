@@ -1,6 +1,7 @@
 /target
 /node_modules
 /dist
+/crates/tower-bridge-core/dashboard
 /src-tauri/gen
 CLAUDE.md
 .claude/

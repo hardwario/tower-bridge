@@ -154,6 +154,10 @@ Mit eingeschaltetem **Relaissteuerung erlauben** nimmt das Relais `true` oder `f
 
 Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden. Das **Nur-Lese-Token** darf nur die aktuellen Werte, den Verlauf und die Alarme lesen; **Neu** ersetzt es und beendet den Zugriff des alten.
 
+### Dashboard auf dem Telefon {#phone}
+
+Ein Telefon im selben Netzwerk kann die aktuellen Werte und Diagramme im Webbrowser zeigen, ohne App. Schalten Sie in den Einstellungen **API-Server aktivieren** und **Netzwerkzugriff erlauben** ein und öffnen Sie auf dem Telefon `http://<Adresse dieses Computers>:8180/d#t=<Token>`, mit dem **Nur-Lese-Token** aus den Einstellungen nach `#t=`. Die Seite liest nur: Sie zeigt die Werte, die Diagramme über den gewählten Zeitraum und die aktiven Alarme, in der Sprache und im hellen oder dunklen Modus des Telefons. Höchstens 6 Telefone können sie gleichzeitig geöffnet haben. **Neu** beim Nur-Lese-Token beendet alle Links mit dem alten Token. Die Verbindung ist unverschlüsseltes HTTP, verwenden Sie sie daher nur in einem Netzwerk, dem Sie vertrauen.
+
 ### Updates {#updates}
 
 Einmal täglich fragt TOWER Bridge bei GitHub nach der neuesten Version; sonst wird nichts gesendet. Ist eine neuere Version erschienen, beginnt das Menü in der Menüleiste oder im Infobereich mit **Update verfügbar**, das Dashboard zeigt einen Hinweis, und eine Benachrichtigung meldet es einmal pro Version. **Herunterladen** öffnet die Seite der Version mit ihren Dateien und Änderungen. Die App aktualisiert sich nicht selbst.

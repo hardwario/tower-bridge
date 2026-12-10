@@ -30,7 +30,9 @@ Prerequisites: Rust 1.99+, Node 22+. On Linux, see the CI workflow for the apt p
 
 ```sh
 npm ci                                       # once
+npm run build:dashboard                      # before any cargo command: the core embeds the phone dashboard
 npm run dev                                  # browser preview, open http://localhost:1420/preview.html
+                                             # (the phone dashboard: /dashboard.html#t=preview)
 npm run tauri dev                            # the real app with hot reload
 TOWER_BRIDGE_SIMULATE=1 npm run tauri dev    # no hardware needed: a simulated bridge with every module
                                              # (Climate Module, tags, relay, CO2, VOC-LP, GPS, NFC)
@@ -48,6 +50,7 @@ npm run build && cargo build -p tower-bridge --features tauri/custom-protocol
 Run all of these before handing work over; CI runs the same:
 
 ```sh
+npm run build:dashboard
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
@@ -87,6 +90,7 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   store/                    SQLite schema, bucketed history, retention, CSV and XLSX export
   mqtt.rs                   client of the user's broker (rumqttc), publishing, relay commands
   api/                      REST, OpenAPI, live events (SSE), MCP (HTTP and stdio), security
+  dashboard/                the built phone dashboard, embedded at /d (npm run build:dashboard; not in git)
 crates/tower-bridge-service/ the service the app and the CLI share; no Tauri dependency
   service.rs                start and stop: instance lock, settings, store, acquisition, hub, API (Mode::Full or Session)
   hub.rs                    fans out acquisition events to the store, alerts, MQTT, the Observer and the API's event stream
@@ -110,7 +114,8 @@ src-tauri/                  the desktop app (package "tower-bridge")
   i18n.rs                   tray and notification texts
 src/                        Svelte 5 frontend, no router
   App.svelte                shell: sidebar navigation, tabs
-  views/                    Overview (the Dashboard), Data (table and export), Alerts, Settings, Manual
+  views/                    Overview (the Dashboard), Data (table and export), Alerts, Settings, Manual;
+                            WebDashboard, the phone dashboard (dashboard.html, dashboard.ts, lib/web-api.ts)
   lib/live.svelte.ts        app state and backend events
   lib/chart-group.svelte.ts shared zoom and pan of the charts on a page
   lib/i18n/                 UI texts in en, cs, sk, de, pl
@@ -145,6 +150,7 @@ FT260 ─USB HID─> bus ─> acquisition thread ──AcqEvent──> hub threa
 - **Settings.** `settings.json` uses snake_case serde. On load, `snake_case_keys` converts files from older camelCase builds. `SETTINGS_VERSION` triggers upgrade steps; see `ChartStyles::upgrade` and `upgrade_ms_v5`. `ServiceState::apply_settings` diffs the old and new settings and applies only what changed.
 - **Storage.** The `readings` table holds one row per timestamp and device in SI units; NULL means the sensor failed. History queries bucket rows to about 1000 points and return columns ready for uPlot. Buckets of whole hours (spans from about three weeks) read `readings_hourly` instead: per hour and channel the sum, count, min and max of each metric. `Store::insert`, `insert_many` and retention recompute the affected hours from `readings`, so anything else that writes `readings` must call `hourly::refresh` too.
 - **API tokens.** Next to the access token there is a read-only token (`api.read_token`). It may only `GET` the paths in `READ_ONLY_PATHS` (`rest.rs`): the live events, the readings and the alerts; a page that reads another path needs it added there. It holds at most 6 of the 8 event streams (`MAX_READ_STREAMS`), so the full token always gets one (the user, 2026-12-10).
+- **Phone dashboard.** `/d` serves a read-only dashboard for phones, a second Vite build (`vite.dashboard.config.ts`) of three files that the core embeds with `include_str!` and serves without the token guard. Every `cargo` command therefore fails until `npm ci && npm run build:dashboard` ran, on purpose: no fallback page, so a binary without the dashboard cannot be released by mistake. The workflows that build the CLI without the app run it before cargo (2026-12-10).
 - **Relay.** The state is `Option<bool>`: `true` is the T direction (green LED), `false` the F direction (red LED), and `None` is unknown (after power-up, since the relay is latching). On the wire unknown is `null`. A pulse switches, waits `duration_ms` measured from the moment the coil switched, then switches back. Clicking the running pulse again ends it early.
 
 ### Frontend

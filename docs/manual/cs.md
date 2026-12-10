@@ -154,6 +154,10 @@ Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` 
 
 Volitelný místní server nabízí REST API, metriky pro Prometheus a server MCP pro AI asistenty; ve výchozím stavu je vypnutý. Změny, jako jsou limity upozornění, přepínání relé nebo zápis do NFC Tagu, vyžadují **Povolit změny**. Jiné počítače musí posílat přístupový token uvedený v nastavení. **Token jen pro čtení** smí jen číst živé hodnoty, historii a upozornění; **Nový** ho nahradí a starému ukončí přístup.
 
+### Nástěnka v telefonu {#phone}
+
+Telefon ve stejné síti může ukázat živé hodnoty a grafy ve webovém prohlížeči, bez aplikace. V nastavení zapněte **Zapnout API server** a **Povolit přístup ze sítě** a v telefonu otevřete `http://<adresa tohoto počítače>:8180/d#t=<token>`, kde za `#t=` je **Token jen pro čtení** z nastavení. Stránka jen čte: ukazuje hodnoty, grafy za zvolený rozsah a aktivní upozornění, v jazyce a ve světlém nebo tmavém režimu telefonu. Otevřená může být nejvýše v 6 telefonech najednou. **Nový** u tokenu jen pro čtení ukončí všechny odkazy se starým tokenem. Spojení je nešifrované HTTP, proto ho používejte jen v síti, které důvěřujete.
+
 ### Aktualizace {#updates}
 
 Jednou denně se TOWER Bridge zeptá GitHubu na nejnovější verzi; nic dalšího se neodesílá. Když vyjde novější verze, nabídka v řádku nabídek nebo v oznamovací oblasti začíná položkou **Dostupná aktualizace**, nástěnka ukáže pruh s oznámením a jednou přijde upozornění. **Stáhnout** otevře stránku verze se soubory a přehledem změn. Aplikace se sama neaktualizuje.

@@ -793,6 +793,10 @@ mod tests {
             Duration::from_secs(5),
         )?;
         assert_eq!(r.status, 200);
+        let r = request(addr, "GET", "/d", &[], b"", Duration::from_secs(5))?;
+        assert_eq!(r.status, 200);
+        let r = request(addr, "GET", "/nothing", &[], b"", Duration::from_secs(5))?;
+        assert_eq!(r.status, 401);
         Ok(())
     }
 

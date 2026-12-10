@@ -159,6 +159,9 @@ All optional and off by default:
   claude mcp add --transport http tower-bridge http://127.0.0.1:8180/mcp
   ```
 
+- A **dashboard for phones** at `/d`: live values and charts, read-only, in
+  the phone's browser ([docs/api.md](docs/api.md#dashboard-for-phones))
+
 ### Command line
 
 `tower-bridge-cli` shares the app's settings and history. It has a terminal
@@ -290,6 +293,10 @@ npm run tauri build                       # release bundles (dmg / AppImage)
 npm run tauri build -- --no-bundle        # Windows portable exe
 ```
 
+The core embeds the dashboard for phones, so every `cargo` command needs
+`npm run build:dashboard` after `npm ci` (`npm run build` and
+`npm run tauri dev` run it too).
+
 A debug binary started directly (`cargo run -p tower-bridge`) loads the
 dashboard from the Vite dev server at `localhost:1420` and shows a blank window
 without it. Use `npm run tauri dev`, or embed the dashboard:
@@ -324,6 +331,7 @@ menu, notification and dialog texts are in `src-tauri/src/i18n.rs`.
 <summary><b>Tests and checks</b></summary>
 
 ```sh
+npm run build:dashboard
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features

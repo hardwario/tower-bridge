@@ -334,4 +334,10 @@ export const cs: Messages = {
     days: p({ one: "{n} den", few: "{n} dny", many: "{n} dne", other: "{n} dní" }),
     years: p({ one: "{n} rok", few: "{n} roky", many: "{n} roku", other: "{n} let" }),
   },
+  web: {
+    noToken: "Otevřete tuto stránku odkazem z NFC Tagu.",
+    invalidLink: "Tento odkaz už neplatí, jeho token byl nahrazen. Požádejte toho, kdo TOWER Bridge spravuje, aby na tag zapsal nový.",
+    reconnecting: "Spojení se přerušilo. Připojuji se znovu…",
+    tooMany: "Tuto stránku má otevřenou příliš mnoho telefonů (nejvýše 6). Zavřete ji na jiném telefonu; tato stránka to zkusí znovu.",
+  },
 };

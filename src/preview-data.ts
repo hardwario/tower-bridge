@@ -1,0 +1,171 @@
+import { METRICS, type DeviceState, type History, type Reading, type SensorSource, type Series } from "./lib/types";
+
+export const params = new URLSearchParams(location.search);
+const DAY = 86_400_000;
+/** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
+export const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
+/** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
+const AIR = params.get("co2") === "1";
+
+type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
+  co2: number | null;
+  voc: number | null;
+};
+
+function values(ts: number, channel = 0): Mocked {
+  if (channel === 1) {
+    // The tags are somewhere a bit cooler, damper and brighter.
+    const v = values(ts - 1_800_000);
+    return {
+      temperature: v.temperature - 3.5,
+      humidity: Math.min(100, v.humidity + 9),
+      illuminance: v.illuminance * 1.8,
+      pressure: v.pressure + 12,
+      co2: null,
+      voc: null,
+    };
+  }
+  const wall = ts / 1000;
+  const day = (((wall + 7200) % 86400) / 86400) * Math.PI * 2;
+  const drift = Math.sin(wall / 1800);
+  const weather = Math.sin(wall / (86400 * 2.3)) + 0.5 * Math.cos(wall / (86400 * 0.9));
+  const n = () => Math.random() - 0.5;
+  return {
+    temperature: 22.3 + 2.2 * Math.sin(day - 2) + 0.35 * drift + 0.6 * weather + 0.05 * n(),
+    humidity: 45 - 5 * Math.sin(day - 2) + 1.5 * drift - 3 * weather + 0.2 * n(),
+    illuminance: Math.max(0, Math.sin(day - 1.75) * 720) + 25 + 8 * n(),
+    pressure: 100150 + 650 * weather + 40 * Math.sin(wall / 7200) + 3 * n(),
+    // People in the room during the day.
+    co2: AIR ? Math.round(620 + 380 * Math.max(0, Math.sin(day - 2.2)) + 40 * drift + 8 * n()) : null,
+    voc: AIR ? Math.round(110 + 90 * Math.max(0, Math.sin(day - 2.4)) + 20 * drift + 5 * n()) : null,
+  };
+}
+
+export function reading(ts: number, channel = 0): Reading {
+  const v = values(ts, channel);
+  return { ts, device: "TB4F2A91", channel, ...v, altitude: 44330.77 * (1 - Math.pow(v.pressure / 101325, 0.190263)) };
+}
+
+export function history(from: number, to: number, maxPoints = 900): History {
+  const ladder = [2e3, 5e3, 1e4, 3e4, 6e4, 12e4, 3e5, 6e5, 9e5, 18e5, 36e5, 72e5, 216e5, 432e5, 864e5];
+  const bucket = ladder.find((b) => b >= (to - from) / maxPoints && b >= 1e4) ?? 864e5;
+  // ?gap=<hours>: data only for the last <hours> hours (the data range claims 30 days, to test panning limits).
+  const gap = params.has("gap") ? Number(params.get("gap")) * 3_600_000 : null;
+  const first = gap === null ? Date.now() - 14 * DAY : Date.now() - gap;
+  const empty = (): Series[] => CHANNELS.map(() => ({ avg: [], min: [], max: [] }));
+  const h: History = {
+    from,
+    to,
+    bucket_ms: bucket,
+    t: [],
+    channels: CHANNELS,
+    temperature: empty(),
+    humidity: empty(),
+    illuminance: empty(),
+    pressure: empty(),
+    co2: empty(),
+    voc: empty(),
+  };
+  for (let b = Math.floor(Math.max(from, first) / bucket) * bucket; b < Math.min(to, Date.now()); b += bucket) {
+    h.t.push((b + bucket / 2) / 1000);
+    CHANNELS.forEach((channel, c) => {
+      const samples = [0, 0.33, 0.66].map((f) => values(b + f * bucket, channel));
+      for (const m of METRICS) {
+        const xs = samples.map((s) => s[m]).filter((x): x is number => x !== null);
+        h[m][c].avg.push(xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
+        h[m][c].min.push(xs.length ? Math.min(...xs) : null);
+        h[m][c].max.push(xs.length ? Math.max(...xs) : null);
+      }
+    });
+  }
+  return h;
+}
+
+export const SOURCES: SensorSource[] = [
+  {
+    metric: "temperature",
+    channel: 0,
+    module: "climate_module_r2",
+    sensor: "SHT30",
+    address: 0x45,
+  },
+  {
+    metric: "humidity",
+    channel: 0,
+    module: "climate_module_r2",
+    sensor: "SHT30",
+    address: 0x45,
+  },
+  {
+    metric: "illuminance",
+    channel: 0,
+    module: "climate_module_r2",
+    sensor: "OPT3001",
+    address: 0x44,
+  },
+  {
+    metric: "pressure",
+    channel: 0,
+    module: "climate_module_r2",
+    sensor: "MPL3115A2",
+    address: 0x60,
+  },
+  ...(AIR
+    ? ([
+        { metric: "co2", channel: 0, module: "co2_module", sensor: "LP8", address: 0x4d },
+        { metric: "voc", channel: 0, module: "voc_lp_tag", sensor: "SGPC3", address: 0x58 },
+      ] satisfies SensorSource[])
+    : []),
+  ...(CHANNELS.includes(1)
+    ? ([
+        {
+          metric: "temperature",
+          channel: 1,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+        },
+        {
+          metric: "humidity",
+          channel: 1,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+        },
+        {
+          metric: "illuminance",
+          channel: 1,
+          module: "lux_meter_tag",
+          sensor: "OPT3001",
+          address: 0x44,
+        },
+        {
+          metric: "pressure",
+          channel: 1,
+          module: "barometer_tag",
+          sensor: "MPL3115A2",
+          address: 0x60,
+        },
+      ] satisfies SensorSource[])
+    : []),
+];
+
+export const device: DeviceState = (() => {
+  const info = {
+    backend: "hid" as const,
+    serial: "TB4F2A91",
+    path: "IOService:/…/FT260",
+    chip: "0260 rev 0100",
+    bridges_connected: Number(params.get("bridges") ?? 1),
+  };
+  switch (params.get("state")) {
+    case "not_found":
+      return { status: "error", kind: "not_found", message: "No TOWER Bridge Module found" };
+    case "no_module":
+      return { status: "no_module", device: info };
+    case "permission":
+      return { status: "error", kind: "permission_denied", message: "/dev/hidraw3: Permission denied" };
+    default:
+      return { status: "ready", device: info, sources: SOURCES };
+  }
+})();

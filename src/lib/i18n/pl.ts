@@ -335,4 +335,10 @@ export const pl: Messages = {
     days: p({ one: "{n} dzień", few: "{n} dni", many: "{n} dni", other: "{n} dnia" }),
     years: p({ one: "{n} rok", few: "{n} lata", many: "{n} lat", other: "{n} roku" }),
   },
+  web: {
+    noToken: "Otwórz tę stronę linkiem z NFC Tagu.",
+    invalidLink: "Ten link już nie działa, jego token został zastąpiony. Poproś osobę, która zarządza TOWER Bridge, o zapisanie nowego linku na tagu.",
+    reconnecting: "Połączenie przerwane. Łączę ponownie…",
+    tooMany: "Zbyt wiele telefonów ma otwartą tę stronę (najwyżej 6). Zamknij ją na innym telefonie; ta strona spróbuje ponownie.",
+  },
 };
