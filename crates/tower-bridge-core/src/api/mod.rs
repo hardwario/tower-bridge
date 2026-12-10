@@ -122,9 +122,13 @@ pub trait ApiBackend: Send + Sync + 'static {
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
     }
     /// The link to the phone dashboard at `host`, or at this computer's
-    /// network address when none is given.
-    fn dashboard_link(&self, host: Option<String>) -> Result<String, ApiError> {
-        let _ = host;
+    /// network address when none is given, for one I²C channel or all.
+    fn dashboard_link(
+        &self,
+        host: Option<String>,
+        channel: Option<u8>,
+    ) -> Result<String, ApiError> {
+        let _ = (host, channel);
         Err(ApiError::Unavailable("no dashboard link".into()))
     }
     /// The connection to the MQTT broker, as the front ends show it
@@ -378,8 +382,13 @@ pub(crate) mod testing {
             tag.url = Some(url);
             Ok(tag.clone())
         }
-        fn dashboard_link(&self, _host: Option<String>) -> Result<String, ApiError> {
-            Ok("http://192.0.2.10:8180/d#t=read".into())
+        fn dashboard_link(
+            &self,
+            _host: Option<String>,
+            channel: Option<u8>,
+        ) -> Result<String, ApiError> {
+            let query = channel.map(|c| format!("?ch={c}")).unwrap_or_default();
+            Ok(format!("http://192.0.2.10:8180/d{query}#t=read"))
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })

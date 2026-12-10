@@ -139,6 +139,7 @@ export const de: Messages = {
     writeDashboard: "Dashboard-Link schreiben",
     dashboardHint: "Telefone im selben Netzwerk öffnen damit das Dashboard. Jeder, der den Tag berührt, kann dort die Werte lesen.",
     dashboardNeedsApi: "Schalten Sie zuerst unter Einstellungen, API und MCP den API-Server und Netzwerkzugriff erlauben ein.",
+    dashboardAll: "Alle Kanäle",
     dashboardHostHint: "Adresse, unter der Telefone diesen Computer erreichen; leer: {address}.",
     dashboardBadHost: "Geben Sie nur einen Hostnamen oder eine IPv4-Adresse ein, ohne http://, Port und Pfad.",
     dashboardNoAddress: "Dieser Computer hat keine Netzwerkadresse. Geben Sie seine Adresse in das Feld ein.",
@@ -341,5 +342,7 @@ export const de: Messages = {
     invalidLink: "Dieser Link funktioniert nicht mehr, sein Token wurde ersetzt. Bitten Sie die Person, die TOWER Bridge betreut, einen neuen Link auf den Tag zu schreiben.",
     reconnecting: "Verbindung unterbrochen. Neuer Verbindungsversuch…",
     tooMany: "Zu viele Telefone haben diese Seite geöffnet (höchstens 6). Schließen Sie sie auf einem anderen Telefon; diese Seite versucht es erneut.",
+    badChannel: "Dieser Link nennt den I²C-Kanal {value}, den es nicht gibt. Verwenden Sie ch=0 oder ch=1.",
+    emptyChannel: "Am I²C-Kanal {n} ist nichts angeschlossen.",
   },
 };

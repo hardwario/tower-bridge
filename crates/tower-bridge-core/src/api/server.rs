@@ -534,19 +534,19 @@ mod tests {
         assert_eq!(status["nfc"]["address"], 0x08);
         assert_eq!(status["mqtt"]["status"], "disabled");
 
-        let dashboard = || {
+        let dashboard = |body: &[u8]| {
             request(
                 addr,
                 "POST",
                 "/api/v1/nfc/dashboard",
                 &[],
-                b"",
+                body,
                 Duration::from_secs(5),
             )
         };
         // Writing needs "Allow changes", like the relay.
         assert_eq!(put(br#"{"url":"hardwario.com"}"#)?.status, 403);
-        assert_eq!(dashboard()?.status, 403);
+        assert_eq!(dashboard(b"")?.status, 403);
         if let Ok(mut p) = backend.policy.lock() {
             p.allow_control = true;
         }
@@ -559,12 +559,19 @@ mod tests {
         );
         assert_eq!(put(br#"{"url":""}"#)?.status, 400);
         assert_eq!(put(br#"{}"#)?.status, 400);
-        let r = dashboard()?;
+        let r = dashboard(b"")?;
         assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
         assert!(
             json_body(&r)["url"]
                 .as_str()
                 .is_some_and(|u| u.starts_with("http://"))
+        );
+        let r = dashboard(br#"{"channel":1}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert!(
+            json_body(&r)["url"]
+                .as_str()
+                .is_some_and(|u| u.contains("/d?ch=1#t="))
         );
 
         if let Ok(mut n) = backend.nfc.lock()

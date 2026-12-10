@@ -69,6 +69,7 @@ tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli nfc write hardwario.com/tower
 tower-bridge-cli nfc write-dashboard  # the phone dashboard's link; only through the running app or run, with network access and Allow changes
+tower-bridge-cli nfc write-dashboard --channel 1  # the same, for the modules on I²C channel 1 only
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv

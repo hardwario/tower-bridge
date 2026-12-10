@@ -68,6 +68,7 @@
   let lan = $state<string | null>(null);
   void api.lanAddress().then((a) => (lan = a));
   let host = $state("");
+  let channel = $state<number | null>(null);
   let linkBusy = $state(false);
   let linkError = $state<string | null>(null);
   let linkWritten = $state(false);
@@ -88,7 +89,7 @@
     linkBusy = true;
     linkError = null;
     try {
-      live.nfc = await api.writeDashboardLink(host);
+      live.nfc = await api.writeDashboardLink(host, channel);
       linkWritten = true;
       clearTimeout(linkTimer);
       linkTimer = setTimeout(() => (linkWritten = false), 3000);
@@ -166,6 +167,12 @@
         }}
         disabled={linkBusy}
       />
+      <select class="select" aria-label={t().settings.channel} bind:value={channel} disabled={linkBusy}>
+        <option value={null}>{m.dashboardAll}</option>
+        {#each [0, 1] as n (n)}
+          <option value={n}>{fill(t().overview.i2cChannel, { n })}</option>
+        {/each}
+      </select>
       <button class="btn" type="submit" disabled={linkBusy || !apiReady} aria-busy={linkBusy}>
         <Icon name={linkBusy ? "loader" : "nfc"} size={14} />
         {linkBusy ? m.writing : m.writeDashboard}

@@ -253,9 +253,13 @@ impl ApiBackend for Backend {
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
-    fn dashboard_link(&self, host: Option<String>) -> Result<String, ApiError> {
+    fn dashboard_link(
+        &self,
+        host: Option<String>,
+        channel: Option<u8>,
+    ) -> Result<String, ApiError> {
         self.state()?
-            .dashboard_link(host.as_deref())
+            .dashboard_link(host.as_deref(), channel)
             .map_err(ApiError::BadRequest)
     }
 

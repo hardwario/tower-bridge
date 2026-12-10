@@ -666,7 +666,15 @@ async fn write_dashboard_link(
                 .to_string(),
         ),
     };
-    let url = ctx.backend.dashboard_link(host)?;
+    let channel = match body.get("channel") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|c| u8::try_from(c).ok())
+                .ok_or_else(|| HttpError::bad_request("'channel' must be 0 or 1"))?,
+        ),
+    };
+    let url = ctx.backend.dashboard_link(host, channel)?;
     write_nfc(State(ctx), Ok(Json(json!({ "url": url })))).await
 }
 

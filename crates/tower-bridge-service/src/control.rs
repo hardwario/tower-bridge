@@ -121,8 +121,12 @@ impl ServiceState {
     }
 
     /// The link to the phone dashboard at `host`, or at this computer's
-    /// network address when none is given.
-    pub fn dashboard_link(&self, host: Option<&str>) -> Result<String, String> {
+    /// network address when none is given, for one I²C channel or all.
+    pub fn dashboard_link(
+        &self,
+        host: Option<&str>,
+        channel: Option<u8>,
+    ) -> Result<String, String> {
         let settings = self.settings();
         if !settings.api.enabled || !settings.api.allow_lan {
             return Err(
@@ -145,8 +149,13 @@ impl ServiceState {
                 .ok_or("this computer has no network address; give the address of this computer")?
                 .to_string(),
         };
+        let query = match channel {
+            None => String::new(),
+            Some(c @ (0 | 1)) => format!("?ch={c}"),
+            Some(c) => return Err(format!("there is no I²C channel {c}; use 0 or 1")),
+        };
         Ok(format!(
-            "http://{host}:{}/d#t={}",
+            "http://{host}:{}/d{query}#t={}",
             settings.api.port, settings.api.read_token
         ))
     }

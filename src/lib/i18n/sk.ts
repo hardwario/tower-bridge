@@ -142,6 +142,7 @@ export const sk: Messages = {
     writeDashboard: "Zapísať odkaz na nástenku",
     dashboardHint: "Telefóny v rovnakej sieti otvoria z tagu nástenku. Hodnoty tam uvidí každý, kto sa tagu dotkne.",
     dashboardNeedsApi: "Najprv v Nastaveniach, API a MCP zapnite API server a voľbu Povoliť prístup zo siete.",
+    dashboardAll: "Všetky kanály",
     dashboardHostHint: "Adresa, na ktorej telefóny tento počítač nájdu; prázdne: {address}.",
     dashboardBadHost: "Zadajte len názov počítača alebo IPv4 adresu, bez http://, portu a cesty.",
     dashboardNoAddress: "Tento počítač nemá sieťovú adresu. Zadajte jeho adresu do poľa.",
@@ -346,5 +347,7 @@ export const sk: Messages = {
     invalidLink: "Tento odkaz už neplatí, jeho token bol nahradený. Požiadajte toho, kto TOWER Bridge spravuje, aby na tag zapísal nový.",
     reconnecting: "Spojenie sa prerušilo. Pripájam sa znova…",
     tooMany: "Túto stránku má otvorenú príliš veľa telefónov (najviac 6). Zatvorte ju na inom telefóne; táto stránka to skúsi znova.",
+    badChannel: "Odkaz smeruje na I²C kanál {value}, ktorý neexistuje. Použite ch=0 alebo ch=1.",
+    emptyChannel: "Na I²C kanáli {n} nie je nič pripojené.",
   },
 };

@@ -136,6 +136,7 @@ export const en = {
     writeDashboard: "Write dashboard link",
     dashboardHint: "Phones on the same network open the dashboard from the tag. Anyone who touches the tag can read the values there.",
     dashboardNeedsApi: "Turn on Enable API server and Allow network access in Settings, API & MCP first.",
+    dashboardAll: "All channels",
     dashboardHostHint: "Address phones use to reach this computer; empty: {address}.",
     dashboardBadHost: "Enter a host name or an IPv4 address only, without http://, port or path.",
     dashboardNoAddress: "This computer has no network address. Enter its address in the field.",
@@ -335,6 +336,8 @@ export const en = {
     invalidLink: "This link no longer works: its token was replaced. Ask whoever looks after TOWER Bridge to write a new link to the tag.",
     reconnecting: "Connection lost. Connecting again…",
     tooMany: "Too many phones have this page open (at most 6). Close it on another phone; this page tries again.",
+    badChannel: "This link asks for I²C channel {value}, which does not exist. Use ch=0 or ch=1.",
+    emptyChannel: "Nothing is connected on I²C channel {n}.",
   },
 };
 
