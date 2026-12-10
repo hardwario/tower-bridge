@@ -39,19 +39,6 @@ impl ServiceState {
         let new = Arc::new(new.validated());
         new.save(&self.paths.settings_file())?;
         let old = std::mem::replace(&mut *self.settings.write(), new.clone());
-        // The old source stops before the hub hears of the change, and the
-        // new one starts after it did.
-        let changed = self.source_changed(&old, &new);
-        let events = if changed {
-            let source = self.source.lock().take();
-            *self.remote_settings.write() = None;
-            source.map(|(acq, events)| {
-                acq.shutdown(Duration::from_secs(3));
-                events
-            })
-        } else {
-            None
-        };
         if old.sample_interval_ms != new.sample_interval_ms {
             let _ = self.send(AcqCommand::SetInterval(Duration::from_millis(
                 new.sample_interval_ms,
@@ -64,15 +51,10 @@ impl ServiceState {
             old: old.clone(),
             new: new.clone(),
         });
-        if old.api != new.api || changed {
+        if old.api != new.api || self.source_changed(&old, &new) {
             self.apply_api();
         }
         self.observer().settings_changed(self, &old, &new);
-        if let Some(events) = events
-            && let Err(e) = self.spawn_source(&new, events)
-        {
-            warn!("cannot start measuring: {e}");
-        }
         Ok(new)
     }
 
