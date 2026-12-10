@@ -12,7 +12,7 @@ rust-version.workspace = true
 default = []
 store = ["dep:rusqlite", "dep:chrono"]
 mqtt = ["dep:rumqttc", "dep:rustls", "dep:rustls-native-certs", "dep:serde_json"]
-api = ["store", "dep:axum", "dep:futures-util", "dep:tokio", "dep:serde_json"]
+api = ["store", "dep:axum", "dep:futures-util", "dep:tokio", "dep:serde_json", "dep:rustls", "rustls/aws_lc_rs", "dep:tokio-rustls", "dep:rcgen", "dep:aws-lc-rs"]
 xlsx = ["store", "dep:rust_xlsxwriter"]
 
 [dependencies]
@@ -32,9 +32,13 @@ rusqlite = { workspace = true, optional = true }
 rust_xlsxwriter = { version = "0.102", optional = true, features = ["constant_memory"] }
 axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "json", "query", "tokio"] }
 serde_json = { workspace = true, optional = true }
-tokio = { version = "1", optional = true, features = ["rt", "net", "sync", "time"] }
+tokio = { version = "1", optional = true, features = ["rt", "net", "sync", "time", "io-util", "macros"] }
 # Already in the tree through axum; streams the CSV export.
 futures-util = { version = "0.3", optional = true, default-features = false }
+# HTTPS for the API server: the TLS stack MQTT already links.
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["aws_lc_rs"] }
+aws-lc-rs = { version = "1", optional = true, default-features = false, features = ["aws-lc-sys"] }
+rcgen = { version = "0.14", optional = true, default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 i2cdev = "0.6"
