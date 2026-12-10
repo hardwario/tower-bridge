@@ -128,6 +128,7 @@ export interface ApiSettings {
   mcp: boolean;
   allow_control: boolean;
   token: string;
+  read_token: string;
 }
 
 export interface Settings {

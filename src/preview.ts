@@ -254,6 +254,7 @@ const settings: Settings = {
     mcp: true,
     allow_control: false,
     token: "3f9a1c0e7b2d4a6f8e1c3b5d7f9a1c3e5b7d9f1a3c5e7b9d",
+    read_token: "8c2e4a6b0d1f3e5a7c9b2d4f6a8c0e1b3d5f7a9c2e4b6d8f",
   },
 };
 
