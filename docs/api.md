@@ -79,7 +79,7 @@ alerts carry their `channel`.
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; 409 `not_formatted` when the tag is not NDEF formatted (format it with a phone app, for example NXP TagWriter) *(changes)* |
-| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20"}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/d#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
+| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "channel": 1}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/d?ch=<channel>#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `channel` the link shows both I²C channels. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, when `channel` is not 0 or 1, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -184,9 +184,10 @@ after `#` never leaves the browser in an address: the page sends it as
 `Authorization: Bearer` with its requests to `/api/v1/alerts`,
 `/api/v1/readings` and `/api/v1/events`. It shows the device state, the latest
 values, a chart of each quantity over a chosen span and the active alerts, in
-the phone's language and light or dark mode. Each open page holds one of the
-6 event streams of the read-only token. The traffic is plain HTTP: use it on a
-network you trust.
+the phone's language and light or dark mode. With `?ch=0` or `?ch=1` after
+`/d` it shows only the modules on that I²C channel. Each open page holds one
+of the 6 event streams of the read-only token. The traffic is plain HTTP: use
+it on a network you trust.
 
 ## MCP server
 

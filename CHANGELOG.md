@@ -15,6 +15,7 @@
 - NFC Tag: **Write dashboard link** writes the link to the dashboard for
   phones, with this computer's network address and the read-only token
   (`POST /api/v1/nfc/dashboard`, `tower-bridge-cli nfc write-dashboard`).
+  A link can show one I²C channel only (`/d?ch=1`).
 
 ## 1.1.1 (2026-11-10)
 
