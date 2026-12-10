@@ -253,6 +253,12 @@ impl ApiBackend for Backend {
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
+    fn dashboard_link(&self, host: Option<String>) -> Result<String, ApiError> {
+        self.state()?
+            .dashboard_link(host.as_deref())
+            .map_err(ApiError::BadRequest)
+    }
+
     fn mqtt(&self) -> serde_json::Value {
         self.state
             .upgrade()

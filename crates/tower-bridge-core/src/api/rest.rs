@@ -152,6 +152,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
+        .route("/api/v1/nfc/dashboard", post(write_dashboard_link))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/metrics", get(metrics))
@@ -645,6 +646,28 @@ async fn write_nfc(
     }
     let backend = ctx.backend.clone();
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
+}
+
+async fn write_dashboard_link(
+    State(ctx): State<Ctx>,
+    body: Bytes,
+) -> HttpResult<Json<crate::nfc::NfcInfo>> {
+    require_control(&ctx)?;
+    let body: Value = if body.iter().all(u8::is_ascii_whitespace) {
+        json!({})
+    } else {
+        serde_json::from_slice(&body).map_err(|e| HttpError::bad_request(e.to_string()))?
+    };
+    let host = match body.get("host") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or_else(|| HttpError::bad_request("'host' must be a string"))?
+                .to_string(),
+        ),
+    };
+    let url = ctx.backend.dashboard_link(host)?;
+    write_nfc(State(ctx), Ok(Json(json!({ "url": url })))).await
 }
 
 async fn relay(State(ctx): State<Ctx>) -> HttpResult<Json<RelayInfo>> {
