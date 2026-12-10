@@ -152,7 +152,7 @@ Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` 
 
 ### API a MCP {#api}
 
-Volitelný místní server nabízí REST API, metriky pro Prometheus a server MCP pro AI asistenty; ve výchozím stavu je vypnutý. Změny, jako jsou limity upozornění, přepínání relé nebo zápis do NFC Tagu, vyžadují **Povolit změny**. Jiné počítače musí posílat přístupový token uvedený v nastavení.
+Volitelný místní server nabízí REST API, metriky pro Prometheus a server MCP pro AI asistenty; ve výchozím stavu je vypnutý. Změny, jako jsou limity upozornění, přepínání relé nebo zápis do NFC Tagu, vyžadují **Povolit změny**. Jiné počítače musí posílat přístupový token uvedený v nastavení. **Token jen pro čtení** smí jen číst živé hodnoty, historii a upozornění; **Nový** ho nahradí a starému ukončí přístup.
 
 ### Aktualizace {#updates}
 

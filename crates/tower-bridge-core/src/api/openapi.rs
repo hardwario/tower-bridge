@@ -24,7 +24,7 @@ pub fn document(info: &ApiInfo) -> Value {
     let guarded = |mut responses: Value| {
         responses["401"] =
             json!({ "description": "Invalid access token, or one is required (network access)" });
-        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, or changes not allowed" });
+        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, changes not allowed, or `read_only`: the read-only token used beyond its paths" });
         responses
     };
     let unavailable = json!({ "description": "The bridge is not connected or failed", "content": error["content"].clone() });
@@ -39,7 +39,10 @@ pub fn document(info: &ApiInfo) -> Value {
             "license": { "name": "MIT" }
         },
         "components": {
-            "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
+            "securitySchemes": { "bearer": {
+                "type": "http", "scheme": "bearer",
+                "description": "The access token, or the read-only token, which may only GET /api/v1/events, /api/v1/readings and /api/v1/alerts"
+            } },
             "schemas": {
                 "Relay": {
                     "type": "object",

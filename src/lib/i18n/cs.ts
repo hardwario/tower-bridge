@@ -301,6 +301,8 @@ export const cs: Messages = {
       allowControlHint: "Klienti API a AI asistenti mohou měnit limity upozornění, přepínat relé, zapisovat do NFC Tagu a blikat LED.",
       token: "Přístupový token",
       tokenHint: "Posílá se jako „Authorization: Bearer …“. Vyžadován pro přístup ze sítě.",
+      readToken: "Token jen pro čtení",
+      readTokenHint: "Pro nástěnku v telefonu a její odkaz na NFC Tagu: čte živé hodnoty, historii a upozornění a nic nemění. Nový ukončí všechny odkazy se starým tokenem.",
       newToken: "Nový",
     },
     data: "Data",

@@ -152,7 +152,7 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 ### API i MCP {#api}
 
-Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
+Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. **Token tylko do odczytu** może tylko odczytywać bieżące wartości, historię i alarmy; **Nowy** go zastępuje i kończy dostęp starego.
 
 ### Aktualizacje {#updates}
 

@@ -5,6 +5,9 @@
 - Local API: `/api/v1/events` streams new readings, module changes and active
   alerts as Server-Sent Events, so a dashboard needs no polling (see
   [docs/api.md](docs/api.md#live-events)).
+- Local API: a second, read-only token (Settings, API & MCP) reads only the live
+  events, the readings and the alerts, and holds at most 6 of the 8 event
+  streams (see [docs/api.md](docs/api.md#access)).
 
 ## 1.1.1 (2026-11-10)
 

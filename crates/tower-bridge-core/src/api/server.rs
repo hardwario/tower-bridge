@@ -16,7 +16,7 @@ use tracing::{debug, info, warn};
 
 use super::ApiBackend;
 use super::mcp::McpServer;
-use super::rest::{Ctx, MAX_STREAMS, router};
+use super::rest::{Ctx, MAX_READ_STREAMS, MAX_STREAMS, router};
 
 pub struct ApiServer {
     addr: SocketAddr,
@@ -36,6 +36,7 @@ impl ApiServer {
             backend,
             lan: !local.ip().is_loopback(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            read_streams: Arc::new(Semaphore::new(MAX_READ_STREAMS)),
             stopping: rx.clone(),
         };
         let app = router(ctx);
@@ -331,6 +332,7 @@ mod tests {
     fn open_policy() -> Policy {
         Policy {
             token: "tok".into(),
+            read_token: "read".into(),
             allow_control: false,
             mcp: true,
         }
@@ -795,6 +797,44 @@ mod tests {
     }
 
     #[test]
+    fn read_only_token_only_reads() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let send = |method, path, token: &str, body: &[u8]| {
+            let auth = format!("Bearer {token}");
+            let headers = [
+                ("Authorization", auth.as_str()),
+                ("Content-Type", "application/json"),
+            ];
+            request(
+                server.local_addr(),
+                method,
+                path,
+                &headers,
+                body,
+                Duration::from_secs(5),
+            )
+        };
+        assert_eq!(send("GET", "/api/v1/alerts", "read", b"")?.status, 200);
+        for (method, path, body) in [
+            ("GET", "/api/v1/status", &b""[..]),
+            ("GET", "/api/v1/readings.csv", b""),
+            ("PUT", "/api/v1/relay", br#"{"state":true}"#),
+            ("PATCH", "/api/v1/alerts/humidity", br#"{"enabled":true}"#),
+            ("POST", "/mcp", b"{}"),
+        ] {
+            let r = send(method, path, "read", body)?;
+            assert_eq!(r.status, 403, "{method} {path}");
+            assert_eq!(json_body(&r)["error"]["code"], "read_only");
+        }
+        let r = send("PUT", "/api/v1/relay", "tok", br#"{"state":true}"#)?;
+        assert_eq!(r.status, 200);
+        Ok(())
+    }
+
+    #[test]
     fn port_in_use() -> std::io::Result<()> {
         let taken = std::net::TcpListener::bind("127.0.0.1:0")?;
         let backend = Arc::new(FakeBackend::new(open_policy()));
@@ -811,6 +851,7 @@ mod tests {
         use std::io::{Read, Write};
         let (mut server, _) = start(Policy {
             token: "tok".into(),
+            read_token: "read".into(),
             allow_control: false,
             mcp: false,
         })?;

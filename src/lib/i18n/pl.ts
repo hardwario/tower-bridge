@@ -302,6 +302,8 @@ export const pl: Messages = {
       allowControlHint: "Klienci API i asystenci AI mogą zmieniać limity alarmów, przełączać przekaźnik, zapisywać NFC Tag i migać diodą LED.",
       token: "Token dostępu",
       tokenHint: "Wysyłany jako „Authorization: Bearer …”. Wymagany przy dostępie z sieci.",
+      readToken: "Token tylko do odczytu",
+      readTokenHint: "Dla pulpitu w telefonie i jego linku na NFC Tagu: odczytuje bieżące wartości, historię i alarmy i niczego nie zmienia. Nowy kończy wszystkie linki ze starym tokenem.",
       newToken: "Nowy",
     },
     data: "Dane",

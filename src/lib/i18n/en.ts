@@ -290,6 +290,8 @@ export const en = {
       allowControlHint: "Let API clients and AI assistants change alert limits, switch the relay, write the NFC Tag and blink the LED.",
       token: "Access token",
       tokenHint: "Send as “Authorization: Bearer …”. Required for network access.",
+      readToken: "Read-only token",
+      readTokenHint: "For the phone dashboard and its NFC Tag link: reads the live values, the history and the alerts, and changes nothing. New ends every link with the old token.",
       newToken: "New",
     },
     data: "Data",

@@ -73,6 +73,8 @@ tower-bridge-cli alerts               # limits, active alerts, recent alert log
 tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config get api.token # the REST and MCP token (secrets show only by their own key)
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
+tower-bridge-cli config get api.read_token     # the token that only reads events, readings and alerts
+tower-bridge-cli config set api.read_token <token>  # the same rules; config set needs the service stopped
 ```
 
 `--help` after any command lists its options. `--simulate` uses a simulated

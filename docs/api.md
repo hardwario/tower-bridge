@@ -20,9 +20,16 @@ moved to another port at any time; no restart is needed.
 | *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
+| *Read-only token* | A second token that only reads; see below. |
 
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
+
+The *Read-only token* from the same page may only `GET` `/api/v1/events`,
+`/api/v1/readings` and `/api/v1/alerts`, what a dashboard needs. Any other
+request with it, `/api/v1/status` and `/mcp` included, gets 403 `read_only`.
+**New** next to a token replaces it: new requests with the old one are refused
+at once, and its open event streams end at their next event.
 
 Requests without a token are accepted only if they come over loopback and their
 `Host` header names `localhost`, `127.0.0.1` or `[::1]`, and their `Origin`, if
@@ -148,9 +155,10 @@ to date; values measured in between are in `/api/v1/readings`. A client that
 cannot keep up gets a new `snapshot` too, and the stream goes on. A comment
 line (`:`) every 15 seconds keeps a quiet connection open.
 
-At most 8 streams can be open at once; another one gets 503
-`too_many_streams`. The token is checked as for any other request; after the
-token is changed, a stream ends at its next event. It also ends when the
+At most 8 streams can be open at once, and at most 6 of them with the
+read-only token, so the full token always gets one; another one gets 503
+`too_many_streams`. The token is checked as for any other request; after
+either token is changed, a stream ends at its next event. It also ends when the
 server stops (the API turned off, or its port or network access changed).
 
 ```sh

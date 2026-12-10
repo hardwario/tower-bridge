@@ -1009,6 +1009,7 @@ mod tests {
     fn server(allow_control: bool) -> (McpServer, Arc<FakeBackend>) {
         let backend = Arc::new(FakeBackend::new(Policy {
             token: String::new(),
+            read_token: String::new(),
             allow_control,
             mcp: true,
         }));
