@@ -1,10 +1,10 @@
 <script lang="ts">
   import { flip } from "svelte/animate";
   import { api } from "../lib/api";
-  import { ChartGroup, dataExtent, panBounds, windowStats, zoomDetail, zoomHint } from "../lib/chart-group.svelte";
+  import { ChartGroup, dataExtent, panBounds, panelLines, zoomDetail, zoomHint } from "../lib/chart-group.svelte";
   import { deviceActions } from "../lib/device-actions.svelte";
   import Icon from "../lib/components/Icon.svelte";
-  import MetricCard, { type PanelLine } from "../lib/components/MetricCard.svelte";
+  import MetricCard from "../lib/components/MetricCard.svelte";
   import RelayCard from "../lib/components/RelayCard.svelte";
   import NfcCard from "../lib/components/NfcCard.svelte";
   import GpsCard from "../lib/components/GpsCard.svelte";
@@ -15,7 +15,7 @@
   import { layout } from "../lib/overview-layout.svelte";
   import { channelColor, chartStyle, lineColor } from "../lib/palette";
   import { theme } from "../lib/theme.svelte";
-  import { channelLabel, channelName, metricChannels, metricSource, moduleLines, sourcesOf } from "../lib/source";
+  import { channelLabel, moduleLines, sourcesOf } from "../lib/source";
   import { METRICS, OPTIONAL_METRICS, type History, type Metric } from "../lib/types";
   import { altitude } from "../lib/units";
   import { SPANS, type Span } from "../lib/time";
@@ -86,26 +86,6 @@
   const latest = $derived(ready ? live.latest : []);
   const newest = $derived(ready ? live.newestTs : null);
 
-  /** One line per I²C channel measuring `m` (none for CO₂ and VOC without a sensor or data). */
-  function panelLines(m: Metric): PanelLine[] {
-    // With the bridge working, only what is connected now: stored data of a
-    // module unplugged since is on the Data page (the user, 2026-10-18).
-    // Without it, the stored lines, over the whole span so a panel keeps its
-    // lines while zooming.
-    const fallback = !OPTIONAL_METRICS.includes(m);
-    const channels =
-      live.device.status === "ready"
-        ? metricChannels(live.device, m, null, [], false)
-        : metricChannels(live.device, m, [history, shown], latest, fallback);
-    return channels.map((channel) => ({
-      channel,
-      name: channelName(live.device, m, channel),
-      value: latest.find((r) => r.channel === channel)?.[m] ?? null,
-      stats: windowStats(shown, m, channel, group.zoom),
-      source: metricSource(live.device, m, channel),
-    }));
-  }
-
   /** Altitude estimated from each barometer, in channel order. */
   const altitudes = $derived(
     live.settings
@@ -137,7 +117,7 @@
       if (id === "gps") return !!live.gps;
       // A measurement nothing connected measures has no panel.
       if (live.device.status === "ready" || OPTIONAL_METRICS.includes(id as Metric))
-        return panelLines(id as Metric).length > 0;
+        return panelLines(live.device, id as Metric, history, shown, latest, group.zoom).length > 0;
       return true;
     }),
   );
@@ -283,7 +263,7 @@
             {@const m = id as Metric}
             <MetricCard
               metric={m}
-              lines={panelLines(m)}
+              lines={panelLines(live.device, m, history, shown, latest, group.zoom)}
               {unit}
               history={shown}
               {group}

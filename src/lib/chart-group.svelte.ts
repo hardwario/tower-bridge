@@ -1,6 +1,16 @@
 import { api } from "./api";
 import { fill, t } from "./i18n/index.svelte";
-import { METRICS, type History, type Metric, type Series } from "./types";
+import type { PanelLine } from "./components/MetricCard.svelte";
+import { channelName, metricChannels, metricSource } from "./source";
+import {
+  METRICS,
+  OPTIONAL_METRICS,
+  type DeviceState,
+  type History,
+  type Metric,
+  type Reading,
+  type Series,
+} from "./types";
 
 /** How to pan and zoom, with the platform's modifier key. */
 export function zoomHint(): string {
@@ -204,4 +214,28 @@ export function windowStats(
     max = Math.max(max, s.max[i] ?? v);
   });
   return n ? { min, max, avg: sum / n } : null;
+}
+
+/** One line per I²C channel measuring `m` (none for CO₂ and VOC without a sensor or data). */
+export function panelLines(
+  device: DeviceState,
+  m: Metric,
+  history: History | null,
+  shown: History | null,
+  latest: Reading[],
+  zoom: [number, number] | null,
+): PanelLine[] {
+  // With the bridge ready, only what is connected now; otherwise the stored lines over the whole span.
+  const fallback = !OPTIONAL_METRICS.includes(m);
+  const channels =
+    device.status === "ready"
+      ? metricChannels(device, m, null, [], false)
+      : metricChannels(device, m, [history, shown], latest, fallback);
+  return channels.map((channel) => ({
+    channel,
+    name: channelName(device, m, channel),
+    value: latest.find((r) => r.channel === channel)?.[m] ?? null,
+    stats: windowStats(shown, m, channel, zoom),
+    source: metricSource(device, m, channel),
+  }));
 }
