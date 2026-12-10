@@ -23,8 +23,7 @@ use crate::hub::HubMsg;
 use crate::remote::{Client, RemoteError};
 use crate::state::ServiceState;
 
-/// Twice the server's keep-alive: a dead connection (a laptop that slept)
-/// fails a read instead of waiting for ever.
+/// Twice the server's keep-alive, so a dead connection fails a read.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Seconds between attempts to connect, starting over after a stream opened.
 const RETRY: [u64; 4] = [1, 2, 5, 10];
@@ -106,7 +105,6 @@ struct Follower {
     client: Client,
     events: Sender<AcqEvent>,
     state: Weak<ServiceState>,
-    /// The open stream's socket, for stopping.
     socket: Arc<Mutex<Option<TcpStream>>>,
     /// Disconnected when the source stops.
     stop: Receiver<()>,

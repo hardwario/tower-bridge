@@ -127,7 +127,6 @@ pub struct Tr {
     pub several_bridges: &'static str,
     pub lost_title: &'static str,
     pub lost_body: &'static str,
-    /// `lost_body` for a remote bridge.
     pub remote_lost: &'static str,
     pub reconnected_title: &'static str,
     pub reconnected_body: &'static str,

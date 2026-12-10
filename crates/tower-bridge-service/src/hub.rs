@@ -241,8 +241,7 @@ impl Hub {
 
     fn on_reading(&mut self, mut r: Reading) {
         let settings = self.state.settings();
-        // A remote bridge's readings come complete, and it records and
-        // evaluates them itself.
+        // A remote bridge records and evaluates its readings itself.
         if !self.remote {
             r.altitude = r
                 .values

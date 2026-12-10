@@ -198,8 +198,7 @@ impl Service {
     pub fn shutdown(&self, timeout: Duration) {
         let _ = self.state.hub_tx.send(HubMsg::Shutdown);
         self.state.stop_api();
-        // The hub waits for the source's last events until every sender
-        // is gone.
+        // The hub waits for the source's last events until every sender is gone.
         let source = self.state.source.lock().take();
         if let Some((acq, events)) = source {
             drop(events);
