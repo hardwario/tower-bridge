@@ -171,7 +171,7 @@ impl Follower {
                 DeviceErrorKind::Unreachable,
                 format!("{}: {e}", self.client.address()),
             ),
-            _ => (DeviceErrorKind::Failed, e.to_string()),
+            _ => (DeviceErrorKind::RemoteFailed, e.to_string()),
         };
         DeviceState::Error { kind, message }
     }
