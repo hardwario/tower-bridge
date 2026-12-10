@@ -84,6 +84,9 @@ export const pl: Messages = {
     remoteUnauthorizedTitle: "Zdalny bridge odrzucił token",
     remoteUnauthorizedBody:
       "Wpisz jego token dostępu w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
+    remoteFailedTitle: "Błąd zdalnego bridge'a",
+    remoteFailedBody:
+      "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim starszy TOWER Bridge, zaktualizuj go do wersji tej aplikacji. Ponawianie.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",

@@ -83,6 +83,9 @@ export const sk: Messages = {
     remoteUnauthorizedTitle: "Vzdialený bridge odmietol token",
     remoteUnauthorizedBody:
       "Zadajte jeho prístupový token v Nastaveniach, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteFailedTitle: "Chyba vzdialeného bridge",
+    remoteFailedBody:
+      "Vzdialený bridge odpovedal chybou ({message}). Ak na ňom beží starší TOWER Bridge, aktualizujte ho na verziu tejto aplikácie. Skúšam znova.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",

@@ -81,6 +81,8 @@ CASES.push([
   ],
 ]);
 CASES.push(["lang=en&bridge=remote&state=unreachable", []]);
+CASES.push(["lang=en&bridge=remote&state=unauthorized", []]);
+CASES.push(["lang=en&bridge=remote&state=remote_failed", []]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",

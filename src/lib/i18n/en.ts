@@ -77,6 +77,9 @@ export const en = {
       "{message}. Check the address in Settings, and that tower-bridge-cli run is running there with network access to its API. Retrying.",
     remoteUnauthorizedTitle: "Remote bridge refused the token",
     remoteUnauthorizedBody: "Enter its access token in Settings, Bridge. On that computer, {command} prints it.",
+    remoteFailedTitle: "Remote bridge error",
+    remoteFailedBody:
+      "The remote bridge answered with an error ({message}). If it runs an older TOWER Bridge, update it to this app's version. Retrying.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",

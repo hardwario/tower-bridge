@@ -82,6 +82,9 @@ export const cs: Messages = {
       "{message}. Zkontrolujte adresu v Nastavení a že tam běží tower-bridge-cli run s API přístupným ze sítě. Zkouším znovu.",
     remoteUnauthorizedTitle: "Vzdálený bridge odmítl token",
     remoteUnauthorizedBody: "Zadejte jeho přístupový token v Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteFailedTitle: "Chyba vzdáleného bridge",
+    remoteFailedBody:
+      "Vzdálený bridge odpověděl chybou ({message}). Pokud na něm běží starší TOWER Bridge, aktualizujte ho na verzi této aplikace. Zkouším znovu.",
     noModuleTitle: "Senzory nenalezeny",
     noModuleBody:
       "Bridge Module je připojen, ale neodpovídá Climate Module ani žádný senzorový tag. Zkontrolujte, zda jsou pevně zasunuté.",

@@ -1,6 +1,6 @@
 // Development preview: runs the dashboard in a plain browser with a mocked
 // backend (no Tauri, no hardware). Open http://localhost:1420/preview.html
-// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission|unreachable|unauthorized
+// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission|unreachable|unauthorized|remote_failed
 //                   &action=identify|rescan
 //                   &theme=system|light|dark&lang=system|en|cs|sk|de|pl&date=auto|iso|dmy|dmy_slash|mdy&time=auto|h24|h12&decimal=auto|point|comma
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
@@ -204,6 +204,8 @@ const device: DeviceState = (() => {
       return { status: "error", kind: "unreachable", message: "raspberrypi.local: Connection refused (os error 111)" };
     case "unauthorized":
       return { status: "error", kind: "unauthorized", message: "invalid access token" };
+    case "remote_failed":
+      return { status: "error", kind: "remote_failed", message: "at most 8 event streams can be open at once" };
     default:
       return { status: "ready", device: info, sources: SOURCES };
   }

@@ -80,6 +80,9 @@ export const de: Messages = {
     remoteUnauthorizedTitle: "Entfernte Bridge hat das Token abgelehnt",
     remoteUnauthorizedBody:
       "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
+    remoteFailedTitle: "Fehler der entfernten Bridge",
+    remoteFailedBody:
+      "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
