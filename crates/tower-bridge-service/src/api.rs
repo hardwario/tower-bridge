@@ -38,6 +38,17 @@ pub fn bind_addr(settings: &Settings) -> SocketAddr {
     SocketAddr::new(ip, settings.api.port)
 }
 
+/// The address of the interface this computer reaches the network through.
+pub fn lan_address() -> Option<Ipv4Addr> {
+    // Connecting a UDP socket only picks the route; nothing is sent.
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
+}
+
 impl ServiceState {
     /// Start, stop or re-bind the server to match the settings. Token, MCP
     /// and control switches are read live and need no restart.
