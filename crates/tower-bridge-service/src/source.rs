@@ -176,7 +176,7 @@ impl Follower {
         DeviceState::Error { kind, message }
     }
 
-    /// Follow the stream until it ends; sets `opened` once it is open.
+    /// Follow the stream until it ends; sets `opened` once it delivered an event.
     fn follow(&self, opened: &mut bool) -> Result<(), RemoteError> {
         let status = self.client.status()?;
         let alerts = self.client.alert_rules()?;
@@ -189,7 +189,6 @@ impl Follower {
             *socket = Some(stream.try_clone()?);
         }
         let body = self.client.events(stream)?;
-        *opened = true;
         if let Some(state) = self.state.upgrade() {
             *state.remote_settings.write() = Some(RemoteSettings {
                 alerts,
@@ -212,6 +211,7 @@ impl Follower {
                 event = name.trim().to_string();
             } else if let Some(data) = line.strip_prefix("data:") {
                 self.dispatch(&event, data.trim())?;
+                *opened = true;
             }
         }
     }
