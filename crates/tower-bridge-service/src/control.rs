@@ -18,12 +18,6 @@ use crate::settings::Settings;
 use crate::state::ServiceState;
 
 impl ServiceState {
-    /// Validate, persist and apply new settings.
-    pub fn apply_settings(&self, new: Settings) -> std::io::Result<Arc<Settings>> {
-        let _guard = self.settings_lock.lock();
-        self.apply_locked(new)
-    }
-
     /// Change part of the current settings and apply them.
     pub fn update_settings(
         &self,
