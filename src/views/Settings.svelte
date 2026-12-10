@@ -5,6 +5,7 @@
   import Icon from "../lib/components/Icon.svelte";
   import SegmentedControl from "../lib/components/SegmentedControl.svelte";
   import Section from "../lib/components/Section.svelte";
+  import TokenField from "../lib/components/TokenField.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import { fmtClock, fmtDate, fmtDateTime, fmtInput, parseInput } from "../lib/format";
   import { LANGUAGES, type LanguagePref, fill, i18n, languageName, plural, t } from "../lib/i18n/index.svelte";
@@ -28,18 +29,6 @@
 
   const RETENTION = [7, 30, 90, 180, 365, 730, 1825];
   let loginError = $state<string | null>(null);
-  let showToken = $state(false);
-  let tokenCopied = $state(false);
-
-  async function copyToken(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      tokenCopied = true;
-      setTimeout(() => (tokenCopied = false), 2000);
-    } catch (e) {
-      console.error(e);
-    }
-  }
 
   const st = $derived(t().settings);
 
@@ -421,31 +410,12 @@
           onchange={(v) => live.save((x) => (x.api.allow_control = v))}
         />
       </Field>
-      <Field label={st.api.token} hint={st.api.tokenHint}>
-        <!-- Same length either way in a fixed-width monospace box, so toggling never reflows. -->
-        <code class="token" aria-label={st.api.token}>{showToken ? s.api.token : "•".repeat(s.api.token.length)}</code>
-        <button
-          class="btn ghost icon"
-          aria-pressed={showToken}
-          aria-label={showToken ? t().common.hide : t().common.show}
-          title={showToken ? t().common.hide : t().common.show}
-          onclick={() => (showToken = !showToken)}
-        >
-          <Icon name={showToken ? "eye-off" : "eye"} size={15} />
-        </button>
-        <button
-          class="btn ghost icon"
-          aria-label={t().common.copy}
-          title={t().common.copy}
-          onclick={() => copyToken(s.api.token)}
-        >
-          <Icon name={tokenCopied ? "check" : "copy"} size={15} />
-        </button>
-        <button class="btn" onclick={() => live.save((x) => (x.api.token = newToken()))}>
-          <Icon name="refresh" size={14} />
-          {st.api.newToken}
-        </button>
-      </Field>
+      <TokenField
+        label={st.api.token}
+        hint={st.api.tokenHint}
+        value={s.api.token}
+        onnew={() => live.save((x) => (x.api.token = newToken()))}
+      />
       {#if s.api.enabled && snippets}
         <div class="topics">
           <CopyBlock label="REST" text={snippets.curl} />
@@ -525,26 +495,6 @@
     overflow-x: auto;
     -webkit-user-select: text;
     user-select: text;
-  }
-  .token {
-    width: 240px;
-    flex: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: var(--surface-2);
-    -webkit-user-select: text;
-    user-select: text;
-  }
-  .btn.icon {
-    width: 30px;
-    padding: 0;
-    justify-content: center;
-    flex: none;
   }
   .small {
     font-size: 12.5px;
