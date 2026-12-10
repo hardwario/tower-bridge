@@ -334,4 +334,10 @@ export const sk: Messages = {
     days: p({ one: "{n} deň", few: "{n} dni", many: "{n} dňa", other: "{n} dní" }),
     years: p({ one: "{n} rok", few: "{n} roky", many: "{n} roka", other: "{n} rokov" }),
   },
+  web: {
+    noToken: "Otvorte túto stránku odkazom z NFC Tagu.",
+    invalidLink: "Tento odkaz už neplatí, jeho token bol nahradený. Požiadajte toho, kto TOWER Bridge spravuje, aby na tag zapísal nový.",
+    reconnecting: "Spojenie sa prerušilo. Pripájam sa znova…",
+    tooMany: "Túto stránku má otvorenú príliš veľa telefónov (najviac 6). Zatvorte ju na inom telefóne; táto stránka to skúsi znova.",
+  },
 };

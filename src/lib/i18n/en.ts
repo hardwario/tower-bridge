@@ -323,6 +323,12 @@ export const en = {
     days: p({ one: "{n} day", other: "{n} days" }),
     years: p({ one: "{n} year", other: "{n} years" }),
   },
+  web: {
+    noToken: "Open this page with the link from the NFC Tag.",
+    invalidLink: "This link no longer works: its token was replaced. Ask whoever looks after TOWER Bridge to write a new link to the tag.",
+    reconnecting: "Connection lost. Connecting again…",
+    tooMany: "Too many phones have this page open (at most 6). Close it on another phone; this page tries again.",
+  },
 };
 
 /** Shape every translation must match. */
