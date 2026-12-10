@@ -31,10 +31,13 @@ pub(crate) struct Ctx {
     pub mcp: Arc<McpServer>,
     pub lan: bool,
     pub streams: Arc<Semaphore>,
+    pub read_streams: Arc<Semaphore>,
     pub stopping: watch::Receiver<bool>,
 }
 
 pub(crate) const MAX_STREAMS: usize = 8;
+// Leaves streams for the full token however many phones are open.
+pub(crate) const MAX_READ_STREAMS: usize = 6;
 const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
 // Shorter than the server's idle timeout, which would close a quiet stream.
 const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
@@ -251,14 +254,29 @@ async fn latest(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     })))
 }
 
-async fn events(State(ctx): State<Ctx>) -> HttpResult<Response> {
-    let permit = ctx.streams.clone().try_acquire_owned().map_err(|_| {
+async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Response> {
+    let too_many = |max| {
         HttpError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "too_many_streams",
-            format!("at most {MAX_STREAMS} event streams can be open at once"),
+            format!("at most {max} event streams can be open at once"),
         )
-    })?;
+    };
+    let read_permit = match security::check(&headers, &ctx.backend.policy(), ctx.lan) {
+        Access::ReadOnly => Some(
+            ctx.read_streams
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| too_many(MAX_READ_STREAMS))?,
+        ),
+        _ => None,
+    };
+    let permit = ctx
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| too_many(MAX_STREAMS))?;
+    let permit = (permit, read_permit);
     let rx = ctx
         .backend
         .subscribe()

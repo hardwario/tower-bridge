@@ -16,7 +16,7 @@ use tracing::{debug, info, warn};
 
 use super::ApiBackend;
 use super::mcp::McpServer;
-use super::rest::{Ctx, MAX_STREAMS, router};
+use super::rest::{Ctx, MAX_READ_STREAMS, MAX_STREAMS, router};
 
 pub struct ApiServer {
     addr: SocketAddr,
@@ -36,6 +36,7 @@ impl ApiServer {
             backend,
             lan: !local.ip().is_loopback(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            read_streams: Arc::new(Semaphore::new(MAX_READ_STREAMS)),
             stopping: rx.clone(),
         };
         let app = router(ctx);
