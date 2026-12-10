@@ -83,6 +83,12 @@ export const de: Messages = {
     remoteFailedTitle: "Fehler der entfernten Bridge",
     remoteFailedBody:
       "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
+    remoteUntrustedTitle: "Fingerabdruck des Zertifikats der entfernten Bridge fehlt",
+    remoteUntrustedBody:
+      "Fügen Sie den Fingerabdruck des Zertifikats der entfernten Bridge unter Einstellungen, Bridge ein. Auf jenem Computer zeigt ihn {command}.",
+    remoteMismatchTitle: "Zertifikat der entfernten Bridge stimmt nicht überein",
+    remoteMismatchBody:
+      "Sein Fingerabdruck weicht von dem unter Einstellungen, Bridge ab. Kopieren Sie den Fingerabdruck erneut von jenem Computer, wo {command} ihn zeigt. Hat dort niemand das Zertifikat ersetzt, könnte jemand mithören.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
@@ -270,6 +276,11 @@ export const de: Messages = {
       addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
       token: "Zugriffstoken",
       tokenHint: "Das Zugriffstoken der entfernten Bridge; auf jenem Computer gibt tower-bridge-cli config get api.token es aus.",
+      https: "Verschlüsselte Verbindung (HTTPS)",
+      httpsHint: "Einschalten, wenn die entfernte Bridge HTTPS verwendet. Ohne HTTPS wird das Token unverschlüsselt übertragen.",
+      fingerprint: "Fingerabdruck des Zertifikats",
+      fingerprintHint:
+        "Kopieren Sie ihn von der entfernten Bridge: Dort zeigt ihn tower-bridge-cli status, während run läuft, die App unter Einstellungen, API und MCP.",
     },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",

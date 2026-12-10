@@ -85,6 +85,12 @@ export const cs: Messages = {
     remoteFailedTitle: "Chyba vzdáleného bridge",
     remoteFailedBody:
       "Vzdálený bridge odpověděl chybou ({message}). Pokud na něm běží starší TOWER Bridge, aktualizujte ho na verzi této aplikace. Zkouším znovu.",
+    remoteUntrustedTitle: "Chybí otisk certifikátu vzdáleného bridge",
+    remoteUntrustedBody:
+      "Vložte otisk certifikátu vzdáleného bridge do Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteMismatchTitle: "Certifikát vzdáleného bridge se neshoduje",
+    remoteMismatchBody:
+      "Jeho otisk se liší od otisku v Nastavení, Bridge. Zkopírujte otisk z toho počítače znovu, vypíše ho tam {command}. Pokud tam certifikát nikdo nevyměnil, může spojení někdo odposlouchávat.",
     noModuleTitle: "Senzory nenalezeny",
     noModuleBody:
       "Bridge Module je připojen, ale neodpovídá Climate Module ani žádný senzorový tag. Zkontrolujte, zda jsou pevně zasunuté.",
@@ -274,6 +280,11 @@ export const cs: Messages = {
       addressHint: "Název počítače nebo IP adresa, s :port, pokud to není 8180, například raspberrypi.local.",
       token: "Přístupový token",
       tokenHint: "Přístupový token vzdáleného bridge; na tom počítači ho vypíše tower-bridge-cli config get api.token.",
+      https: "Šifrované spojení (HTTPS)",
+      httpsHint: "Zapněte, když má vzdálený bridge zapnuté HTTPS. Bez něj jde token po síti nešifrovaně.",
+      fingerprint: "Otisk certifikátu",
+      fingerprintHint:
+        "Zkopírujte ho ze vzdáleného bridge: vypíše ho tam tower-bridge-cli status, když běží run, aplikace ho ukazuje v Nastavení, API a MCP.",
     },
     measurement: "Měření",
     seaLevel: "Tlak u hladiny moře",

@@ -80,6 +80,12 @@ export const en = {
     remoteFailedTitle: "Remote bridge error",
     remoteFailedBody:
       "The remote bridge answered with an error ({message}). If it runs an older TOWER Bridge, update it to this app's version. Retrying.",
+    remoteUntrustedTitle: "Remote bridge certificate fingerprint missing",
+    remoteUntrustedBody:
+      "Paste the remote bridge's certificate fingerprint in Settings, Bridge. On that computer, {command} prints it.",
+    remoteMismatchTitle: "Remote bridge certificate does not match",
+    remoteMismatchBody:
+      "Its fingerprint differs from the one in Settings, Bridge. Copy the fingerprint again from that computer, where {command} prints it. If nobody replaced the certificate there, someone may be listening in between.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",
@@ -263,6 +269,11 @@ export const en = {
       addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
       token: "Access token",
       tokenHint: "The remote bridge's access token; on that computer, tower-bridge-cli config get api.token prints it.",
+      https: "Encrypted connection (HTTPS)",
+      httpsHint: "Switch on when HTTPS is on at the remote bridge. Without it, the token travels unencrypted.",
+      fingerprint: "Certificate fingerprint",
+      fingerprintHint:
+        "Copy it from the remote bridge: tower-bridge-cli status prints it there while run is running, the app shows it in Settings, API & MCP.",
     },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",

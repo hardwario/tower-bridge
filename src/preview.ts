@@ -1,6 +1,6 @@
 // Development preview: runs the dashboard in a plain browser with a mocked
 // backend (no Tauri, no hardware). Open http://localhost:1420/preview.html
-// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission|unreachable|unauthorized|remote_failed
+// Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission|unreachable|unauthorized|remote_failed|untrusted|mismatch
 //                   &action=identify|rescan
 //                   &theme=system|light|dark&lang=system|en|cs|sk|de|pl&date=auto|iso|dmy|dmy_slash|mdy&time=auto|h24|h12&decimal=auto|point|comma
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
@@ -208,6 +208,9 @@ const device: DeviceState = (() => {
       return { status: "error", kind: "unauthorized", message: "invalid access token" };
     case "remote_failed":
       return { status: "error", kind: "remote_failed", message: "at most 8 event streams can be open at once" };
+    case "untrusted":
+    case "mismatch":
+      return { status: "error", kind: "untrusted_certificate", message: "the certificate is not trusted" };
     default:
       return { status: "ready", device: info, sources: SOURCES };
   }
@@ -268,8 +271,17 @@ const settings: Settings = {
   },
   bridge:
     params.get("bridge") === "remote"
-      ? { mode: "remote", address: "raspberrypi.local", token: "8d2e4f6a0b1c3d5e7f9a2b4c6d8e0f1a3b5c7d9e1f2a4b6c" }
-      : { mode: "local", address: "", token: "" },
+      ? {
+          mode: "remote",
+          address: "raspberrypi.local",
+          token: "8d2e4f6a0b1c3d5e7f9a2b4c6d8e0f1a3b5c7d9e1f2a4b6c",
+          tls: true,
+          fingerprint:
+            params.get("state") === "mismatch"
+              ? "FF:B6:12:9A:3C:0D:E4:71:58:2B:C9:06:AF:93:1E:D7:64:B0:8F:25:C1:4A:7E:39:D2:0B:66:F8:91:5C:3F:29"
+              : "",
+        }
+      : { mode: "local", address: "", token: "", tls: false, fingerprint: "" },
 };
 
 const now = Date.now();

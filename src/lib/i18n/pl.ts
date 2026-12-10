@@ -87,6 +87,12 @@ export const pl: Messages = {
     remoteFailedTitle: "Błąd zdalnego bridge'a",
     remoteFailedBody:
       "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim starszy TOWER Bridge, zaktualizuj go do wersji tej aplikacji. Ponawianie.",
+    remoteUntrustedTitle: "Brak odcisku certyfikatu zdalnego bridge'a",
+    remoteUntrustedBody:
+      "Wklej odcisk certyfikatu zdalnego bridge'a w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
+    remoteMismatchTitle: "Certyfikat zdalnego bridge'a się nie zgadza",
+    remoteMismatchBody:
+      "Jego odcisk różni się od odcisku w Ustawieniach, Bridge. Skopiuj odcisk ponownie z tamtego komputera, gdzie wypisuje go {command}. Jeśli nikt tam nie wymienił certyfikatu, ktoś może podsłuchiwać połączenie.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",
@@ -276,6 +282,11 @@ export const pl: Messages = {
       addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
       token: "Token dostępu",
       tokenHint: "Token dostępu zdalnego bridge'a; na tamtym komputerze wypisze go tower-bridge-cli config get api.token.",
+      https: "Szyfrowane połączenie (HTTPS)",
+      httpsHint: "Włącz, gdy zdalny bridge ma włączone HTTPS. Bez niego token jest przesyłany bez szyfrowania.",
+      fingerprint: "Odcisk certyfikatu",
+      fingerprintHint:
+        "Skopiuj go ze zdalnego bridge'a: wypisuje go tam tower-bridge-cli status, gdy działa run, aplikacja pokazuje go w Ustawieniach, API i MCP.",
     },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",

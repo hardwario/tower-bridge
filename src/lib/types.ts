@@ -45,7 +45,8 @@ export type DeviceErrorKind =
   | "failed"
   | "unreachable"
   | "unauthorized"
-  | "remote_failed";
+  | "remote_failed"
+  | "untrusted_certificate";
 
 export type DeviceState =
   | { status: "searching" }
@@ -147,6 +148,8 @@ export interface BridgeSettings {
   mode: BridgeMode;
   address: string;
   token: string;
+  tls: boolean;
+  fingerprint: string;
 }
 
 export interface Settings {

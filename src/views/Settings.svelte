@@ -303,6 +303,25 @@
             onchange={(e) => live.save((x) => (x.bridge.token = e.currentTarget.value))}
           />
         </Field>
+        <Field label={st.bridge.https} hint={st.bridge.httpsHint}>
+          <Toggle checked={s.bridge.tls} label={st.bridge.https} onchange={(v) => live.save((x) => (x.bridge.tls = v))} />
+        </Field>
+        {#if s.bridge.tls}
+          <Field label={st.bridge.fingerprint} hint={st.bridge.fingerprintHint}>
+            <input
+              class="input"
+              value={s.bridge.fingerprint}
+              spellcheck="false"
+              autocomplete="off"
+              onchange={(e) => {
+                const hex = (e.currentTarget.value.split("=").pop() ?? "").toUpperCase().replace(/[^0-9A-F]/g, "");
+                const fingerprint = hex.replace(/(..)(?=.)/g, "$1:");
+                e.currentTarget.value = fingerprint;
+                live.save((x) => (x.bridge.fingerprint = fingerprint));
+              }}
+            />
+          </Field>
+        {/if}
       {/if}
     </Section>
 
