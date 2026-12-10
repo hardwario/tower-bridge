@@ -147,7 +147,7 @@ impl Client {
         Err(RemoteError::Status {
             status: r.status,
             code: detail.code,
-            message: detail.message,
+            message: detail.message.chars().take(300).collect(),
         })
     }
 
