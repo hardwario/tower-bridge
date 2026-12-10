@@ -6,7 +6,7 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 **Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). Next step: the history, the charts and the Data page's export over the API; until then the Data page and the charts do not show the remote bridge's history.
 
-The user tried it on 2026-12-07 with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
+The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
 
 Open:
 
