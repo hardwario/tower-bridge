@@ -335,6 +335,8 @@ export const en = {
     invalidLink: "This link no longer works: its token was replaced. Ask whoever looks after TOWER Bridge to write a new link to the tag.",
     reconnecting: "Connection lost. Connecting again…",
     tooMany: "Too many phones have this page open (at most 6). Close it on another phone; this page tries again.",
+    badChannel: "This link asks for I²C channel {value}, which does not exist. Use ch=0 or ch=1.",
+    emptyChannel: "Nothing is connected on I²C channel {n}.",
   },
 };
 

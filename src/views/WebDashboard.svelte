@@ -6,7 +6,7 @@
   import SegmentedControl from "../lib/components/SegmentedControl.svelte";
   import StatusPill from "../lib/components/StatusPill.svelte";
   import { fmtDateTime } from "../lib/format";
-  import { t } from "../lib/i18n/index.svelte";
+  import { fill, t } from "../lib/i18n/index.svelte";
   import { mergeReading, pruneLatest } from "../lib/live.svelte";
   import { chartStyle } from "../lib/palette";
   import { SPANS, type Span } from "../lib/time";
@@ -24,6 +24,9 @@
   import { HttpError, getJson, streamEvents } from "../lib/web-api";
 
   const token = new URLSearchParams(location.hash.slice(1)).get("t");
+  const ch = new URLSearchParams(location.search).get("ch");
+  const channel = ch === "0" || ch === "1" ? Number(ch) : null;
+  const badChannel = ch !== null && channel === null;
 
   let device = $state<DeviceState>({ status: "searching" });
   let latest = $state<Reading[]>([]);
@@ -41,11 +44,18 @@
   let stream: AbortController | null = null;
   let retry = 0;
 
-  const newest = $derived(latest.reduce<number | null>((m, r) => (m === null || r.ts > m ? r.ts : m), null));
+  const inChannel = (x: { channel: number }) => channel === null || x.channel === channel;
+  const shown = $derived<DeviceState>(
+    device.status === "ready" ? { ...device, sources: device.sources.filter(inChannel) } : device,
+  );
+  const newest = $derived(
+    latest.filter(inChannel).reduce<number | null>((m, r) => (m === null || r.ts > m ? r.ts : m), null),
+  );
   const cards = $derived(
-    METRICS.map((m) => ({ m, lines: panelLines(device, m, history, history, latest, group.zoom) })).filter(
-      (c) => c.lines.length > 0,
-    ),
+    METRICS.map((m) => ({
+      m,
+      lines: panelLines(device, m, history, history, latest, group.zoom).filter(inChannel),
+    })).filter((c) => c.lines.length > 0),
   );
 
   function unauthorized(e: unknown): boolean {
@@ -113,7 +123,7 @@
   }
 
   async function connect() {
-    if (!token || problem === "invalidLink") return;
+    if (!token || problem === "invalidLink" || badChannel) return;
     stop();
     const mine = (stream = new AbortController());
     let next: typeof problem = "reconnecting";
@@ -152,8 +162,8 @@
 <main>
   <header>
     <h1>TOWER Bridge</h1>
-    {#if problem !== "noToken" && problem !== "invalidLink"}
-      <StatusPill {device} />
+    {#if problem !== "noToken" && problem !== "invalidLink" && !badChannel}
+      <StatusPill device={shown} />
     {/if}
     {#if newest !== null}
       <span class="updated"
@@ -162,7 +172,9 @@
       >
     {/if}
   </header>
-  {#if problem}
+  {#if badChannel}
+    <Banner kind="error" title={fill(t().web.badChannel, { value: ch })} />
+  {:else if problem}
     <Banner kind={problem === "invalidLink" ? "error" : "info"} title={t().web[problem]} />
   {:else}
     <SegmentedControl
@@ -171,6 +183,9 @@
       options={SPANS.map((s) => ({ value: s.key, label: t().chart.ranges[s.key] }))}
       onchange={setSpan}
     />
+    {#if channel !== null && device.status === "ready" && cards.length === 0}
+      <Banner kind="info" title={fill(t().web.emptyChannel, { n: channel })} />
+    {/if}
     {#each cards as { m, lines } (m)}
       <MetricCard
         metric={m}
@@ -179,7 +194,7 @@
         {history}
         {group}
         rule={rules?.[m]}
-        alerts={activeAlerts.filter((a) => a.metric === m)}
+        alerts={activeAlerts.filter((a) => a.metric === m && inChannel(a))}
         style={chartStyle(styles, m)}
         onstyle={(st) => (styles = { ...styles, [m]: st })}
       />

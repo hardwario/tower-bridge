@@ -346,5 +346,7 @@ export const cs: Messages = {
     invalidLink: "Tento odkaz už neplatí, jeho token byl nahrazen. Požádejte toho, kdo TOWER Bridge spravuje, aby na tag zapsal nový.",
     reconnecting: "Spojení se přerušilo. Připojuji se znovu…",
     tooMany: "Tuto stránku má otevřenou příliš mnoho telefonů (nejvýše 6). Zavřete ji na jiném telefonu; tato stránka to zkusí znovu.",
+    badChannel: "Odkaz míří na I²C kanál {value}, který neexistuje. Použijte ch=0 nebo ch=1.",
+    emptyChannel: "Na I²C kanálu {n} není nic připojeno.",
   },
 };

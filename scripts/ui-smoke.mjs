@@ -133,10 +133,12 @@ CASES.push([
   ],
 ]);
 for (const update of ["checking", "failed", "unchecked"]) CASES.push([`lang=de&update=${update}`, [["tab", "settings"]]]);
-// The phone dashboard: live, without a bridge, and with a link that no longer works.
+// The phone dashboard: live, no bridge, a replaced link, one I²C channel, a channel that does not exist.
 CASES.push(["#t=preview", [["hover", "article.metric .u-over"]], "dashboard.html"]);
 CASES.push(["state=not_found#t=preview", [], "dashboard.html"]);
 CASES.push(["#t=invalid", [], "dashboard.html"]);
+CASES.push(["ch=1#t=preview", [], "dashboard.html"]);
+CASES.push(["ch=9#t=preview", [], "dashboard.html"]);
 
 const server = await createServer({
   root: ROOT,
