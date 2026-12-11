@@ -147,6 +147,14 @@ export interface BridgeSettings {
   token: string;
 }
 
+/** An API server announced on the network. */
+export interface FoundBridge {
+  name: string;
+  /** IPv4 address and port. */
+  address: string;
+  version: string;
+}
+
 export interface Settings {
   version: number;
   theme: ThemePref;

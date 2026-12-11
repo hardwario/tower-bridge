@@ -83,6 +83,9 @@ CASES.push([
 CASES.push(["lang=en&bridge=remote&state=unreachable", []]);
 CASES.push(["lang=en&bridge=remote&state=unauthorized", []]);
 CASES.push(["lang=en&bridge=remote&state=remote_failed", []]);
+// The bridges found on the network, and none found.
+CASES.push(["lang=en&bridge=remote", [["tab", "settings"]]]);
+CASES.push(["lang=cs&bridge=remote&found=0", [["tab", "settings"]]]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",

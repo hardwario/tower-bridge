@@ -11,6 +11,7 @@
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 //                   &bridge=remote (following a remote bridge at raspberrypi.local)
+//                   &found=0 (no bridge announced on the network; two by default)
 
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -463,6 +464,21 @@ mockIPC(
             void emit("nfc-state", nfc);
             resolve(nfc);
           }, 500),
+        );
+      case "find_bridges":
+        return new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve(
+                params.get("found") === "0"
+                  ? []
+                  : [
+                      { name: "greenhouse", address: "192.168.1.42:8180", version: "1.2.0" },
+                      { name: "raspberrypi", address: "192.168.1.27:8180", version: "1.2.0" },
+                    ],
+              ),
+            600,
+          ),
         );
       case "rescan_device":
         return new Promise((resolve) => setTimeout(() => resolve({ status: "found", sources: SOURCES }), 600));

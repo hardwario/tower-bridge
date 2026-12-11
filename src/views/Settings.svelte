@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api, errorMessage } from "../lib/api";
   import CopyBlock from "../lib/components/CopyBlock.svelte";
   import Field from "../lib/components/Field.svelte";
@@ -21,6 +22,7 @@
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
+    type FoundBridge,
     type Metric,
     type SensorSource,
     type TemperatureUnit,
@@ -43,6 +45,32 @@
   }
 
   const st = $derived(t().settings);
+
+  let found = $state<FoundBridge[] | null>(null);
+  let searchFailed = $state(false);
+
+  async function search() {
+    found = null;
+    searchFailed = false;
+    try {
+      found = await api.findBridges();
+    } catch (e) {
+      console.error("find_bridges:", e);
+      searchFailed = true;
+      found = [];
+    }
+  }
+
+  const remoteMode = $derived(live.settings?.bridge.mode === "remote");
+  $effect(() => {
+    if (remoteMode) untrack(search);
+  });
+
+  function foundHint(): string {
+    if (found === null) return st.bridge.searching;
+    if (searchFailed) return st.bridge.searchFailed;
+    return found.length ? st.bridge.pickHint : st.bridge.noneFound;
+  }
 
   /** Today at 14:05, so the examples show the 12/24-hour difference. */
   const sample = new Date().setHours(14, 5, 0, 0);
@@ -293,6 +321,32 @@
             autocomplete="off"
             onchange={(e) => live.save((x) => (x.bridge.address = e.currentTarget.value))}
           />
+        </Field>
+        <Field label={st.bridge.found} hint={foundHint()}>
+          {#if found?.length}
+            <select
+              class="select"
+              aria-label={st.bridge.found}
+              value={found.some((b) => b.address === s.bridge.address) ? s.bridge.address : ""}
+              onchange={(e) => {
+                const v = e.currentTarget.value;
+                if (v === s.bridge.address) return;
+                live.save((x) => {
+                  x.bridge.address = v;
+                  x.bridge.token = "";
+                });
+              }}
+            >
+              <option value="" disabled>{st.bridge.choose}</option>
+              {#each found as b (b.name)}
+                <option value={b.address}>{b.name} ({b.address.split(":")[0]}{b.version ? `, v${b.version}` : ""})</option>
+              {/each}
+            </select>
+          {/if}
+          <button class="btn" disabled={found === null} onclick={search}>
+            <Icon name="refresh" size={14} />
+            {st.bridge.searchAgain}
+          </button>
         </Field>
         <Field label={st.bridge.token} hint={st.bridge.tokenHint}>
           <input
