@@ -24,7 +24,7 @@ pub use export::{CsvOptions, export_to_file, write_csv};
 pub use history::{History, HistoryQuery, Series, bucket_for, query as history};
 pub use retention::purge_older_than;
 #[cfg(feature = "xlsx")]
-pub use xlsx::{XlsxLabels, export_xlsx_to_file};
+pub use xlsx::{ExportRow, XlsxLabels, export_xlsx_to_file, write_xlsx};
 
 use crate::alerts::{AlertEvent, AlertKind, Bound};
 use crate::model::Reading;

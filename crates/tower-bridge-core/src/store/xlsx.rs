@@ -111,6 +111,16 @@ fn excel_time<Tz: TimeZone>(t: &DateTime<Tz>) -> Result<ExcelDateTime> {
         .map_err(xlsx_err)
 }
 
+/// One exported row; the values are temperature, humidity, illuminance,
+/// pressure (hPa), altitude, CO2 and VOC in the units of the export.
+#[derive(Debug, PartialEq)]
+pub struct ExportRow {
+    pub ts: i64,
+    pub device: String,
+    pub channel: i64,
+    pub values: [Option<f64>; 7],
+}
+
 /// Export readings in `[from, to)` to `path`, one row per cycle and I2C
 /// channel (written to `<path>.part`, renamed on success). `progress(done, total)` may return `false` to cancel.
 pub fn export_xlsx_to_file(
@@ -120,9 +130,53 @@ pub fn export_xlsx_to_file(
     to: i64,
     opts: CsvOptions,
     labels: &XlsxLabels,
-    mut progress: impl FnMut(u64, u64) -> bool,
+    progress: impl FnMut(u64, u64) -> bool,
 ) -> Result<u64> {
     let total = super::count(conn, from, to)?;
+    let mut stmt = conn.prepare(
+        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
+         FROM readings r JOIN devices d ON d.id = r.device_id
+         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
+    )?;
+    let rows = stmt.query_map(params![from, to], |r| {
+        let t: Option<f64> = r.get(2)?;
+        let p: Option<f64> = r.get(5)?;
+        Ok(ExportRow {
+            ts: r.get(0)?,
+            device: r.get(1)?,
+            channel: r.get(6)?,
+            values: [
+                if opts.fahrenheit {
+                    t.map(celsius_to_fahrenheit)
+                } else {
+                    t
+                },
+                r.get(3)?,
+                r.get(4)?,
+                p.map(|p| p / 100.0),
+                p.map(|p| altitude(p, opts.sea_level_pa)),
+                r.get(7)?,
+                r.get(8)?,
+            ],
+        })
+    })?;
+    write_xlsx(
+        path,
+        rows.map(|r| r.map_err(StoreError::from)),
+        total,
+        labels,
+        progress,
+    )
+}
+
+/// Write `rows` to `path` (through `<path>.part`); `total` only feeds `progress`.
+pub fn write_xlsx(
+    path: &Path,
+    rows: impl Iterator<Item = Result<ExportRow>>,
+    total: u64,
+    labels: &XlsxLabels,
+    mut progress: impl FnMut(u64, u64) -> bool,
+) -> Result<u64> {
     let formats = Formats {
         header: Format::new()
             .set_bold()
@@ -140,20 +194,14 @@ pub fn export_xlsx_to_file(
     };
 
     let mut workbook = Workbook::new();
-    let mut stmt = conn.prepare(
-        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
-         FROM readings r JOIN devices d ON d.id = r.device_id
-         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
-    )?;
-    let mut rows = stmt.query(params![from, to])?;
-
     let mut n = 0u64;
     let mut sheet_index = 0usize;
     let mut row: u32 = 0;
     let mut sheet = start_sheet(&mut workbook, labels, sheet_index, &formats)?;
     let mut last_row_per_sheet = Vec::new();
 
-    while let Some(r) = rows.next()? {
+    for r in rows {
+        let r = r?;
         if row == MAX_DATA_ROWS {
             last_row_per_sheet.push(row);
             sheet_index += 1;
@@ -161,41 +209,21 @@ pub fn export_xlsx_to_file(
             sheet = start_sheet(&mut workbook, labels, sheet_index, &formats)?;
         }
         row += 1;
-        let ts: i64 = r.get(0)?;
-        let serial: String = r.get(1)?;
-        let t: Option<f64> = r.get(2)?;
-        let t = if opts.fahrenheit {
-            t.map(celsius_to_fahrenheit)
-        } else {
-            t
-        };
-        let p: Option<f64> = r.get(5)?;
-        let values = [
-            t,
-            r.get::<_, Option<f64>>(3)?,
-            r.get::<_, Option<f64>>(4)?,
-            p.map(|p| p / 100.0),
-            p.map(|p| altitude(p, opts.sea_level_pa)),
-            r.get::<_, Option<f64>>(7)?,
-            r.get::<_, Option<f64>>(8)?,
-        ];
-
-        if let Some(local) = Local.timestamp_millis_opt(ts).single() {
+        if let Some(local) = Local.timestamp_millis_opt(r.ts).single() {
             sheet
                 .write_datetime_with_format(row, 0, &excel_time(&local)?, &formats.time)
                 .map_err(xlsx_err)?;
         }
-        if let Some(utc) = Utc.timestamp_millis_opt(ts).single() {
+        if let Some(utc) = Utc.timestamp_millis_opt(r.ts).single() {
             sheet
                 .write_datetime_with_format(row, 1, &excel_time(&utc)?, &formats.time)
                 .map_err(xlsx_err)?;
         }
-        sheet.write_string(row, 2, serial).map_err(xlsx_err)?;
-        let channel: i64 = r.get(6)?;
+        sheet.write_string(row, 2, r.device).map_err(xlsx_err)?;
         sheet
-            .write_number(row, 3, channel as f64)
+            .write_number(row, 3, r.channel as f64)
             .map_err(xlsx_err)?;
-        for (i, v) in values.iter().enumerate() {
+        for (i, v) in r.values.iter().enumerate() {
             if let Some(v) = v {
                 sheet
                     .write_number_with_format(row, 4 + i as u16, *v, &formats.numbers[i])
