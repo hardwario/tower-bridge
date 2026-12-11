@@ -16,7 +16,7 @@ use tracing::warn;
 use crate::format;
 use crate::format::SettingsExt;
 use crate::i18n::{Lang, fill};
-use crate::settings::{BridgeMode, Settings, TemperatureUnit};
+use crate::settings::{Settings, TemperatureUnit};
 use crate::state::MqttState;
 
 const TRAY_ID: &str = "main";
@@ -273,7 +273,7 @@ impl TrayController {
             MqttState::Connecting { .. } => format!("MQTT ({})", tr.mqtt_connecting),
         };
         // A remote bridge publishes to MQTT itself.
-        let mqtt_item = (on, label, settings.bridge.mode != BridgeMode::Remote);
+        let mqtt_item = (on, label, settings.bridge.selected().is_none());
 
         let (icon_key, icon) = self.icon_for(ready, tray_value, settings, lang);
         let mut next = Shown {

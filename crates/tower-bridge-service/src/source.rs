@@ -251,7 +251,7 @@ mod tests {
     use crate::observer::Silent;
     use crate::paths::Paths;
     use crate::service::{Mode, Service, ServiceConfig};
-    use crate::settings::{BridgeMode, Settings};
+    use crate::settings::{RemoteBridge, Settings};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -307,9 +307,12 @@ mod tests {
             sample_interval_ms: 4_000,
             ..Settings::default()
         };
-        settings.bridge.mode = BridgeMode::Remote;
-        settings.bridge.address = format!("127.0.0.1:{port}");
-        settings.bridge.token = "not-the-token-at-all".into();
+        settings.bridge.remotes.push(RemoteBridge {
+            name: "A".into(),
+            address: format!("127.0.0.1:{port}"),
+            token: "not-the-token-at-all".into(),
+        });
+        settings.bridge.selected = "A".into();
         settings.save(&dir_b.path().join("settings.json"))?;
         let b = start(dir_b.path(), true)?;
         wait("a refused token", || {
@@ -323,7 +326,7 @@ mod tests {
         })?;
 
         let token = a.settings().api.token.clone();
-        b.update_settings(|s| s.bridge.token = token)?;
+        b.update_settings(|s| s.bridge.remotes[0].token = token)?;
         wait("the remote bridge", || {
             matches!(*b.device.read(), DeviceState::Ready { .. })
                 && !b.latest.read().is_empty()
@@ -349,7 +352,7 @@ mod tests {
         assert_eq!(a.relay.read().and_then(|r| r.state), Some(true));
         assert!(!has_data(&b)?, "nothing recorded from the remote bridge");
 
-        b.update_settings(|s| s.bridge.mode = BridgeMode::Local)?;
+        b.update_settings(|s| s.bridge.selected.clear())?;
         wait("readings of its own", || has_data(&b).unwrap_or(false))?;
         let shown = b.shown_settings();
         assert_eq!(shown.alerts, Settings::default().alerts);

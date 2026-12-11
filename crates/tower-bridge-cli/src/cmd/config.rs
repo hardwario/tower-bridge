@@ -11,7 +11,7 @@ use crate::cli::ConfigAction;
 use crate::{exit, output};
 
 /// Keys whose values are secrets: shown as "(set)" by `show`.
-const SECRETS: &[&str] = &["mqtt.password", "api.token", "bridge.token"];
+const SECRETS: &[&str] = &["mqtt.password", "api.token"];
 
 /// Values made up while there is no settings file (a new token on every
 /// read): shown as such until the service first starts and stores them.
@@ -115,7 +115,7 @@ pub fn config(ctx: &Ctx, out: Out, action: Option<ConfigAction>) -> Result<()> {
                 )
             })?;
             let new = new.validated();
-            let stored = serde_json::to_value(&new)?;
+            let mut stored = serde_json::to_value(&new)?;
             // A secret is shown masked, so one replaced by the checks (a
             // token too short, which becomes a random one) must not pass
             // for the value given.
@@ -127,6 +127,7 @@ pub fn config(ctx: &Ctx, out: Out, action: Option<ConfigAction>) -> Result<()> {
                 ));
             }
             new.save(&file)?;
+            mask(&mut stored);
             let shown = if SECRETS.contains(&key.as_str()) {
                 Value::String("(set)".into())
             } else {
@@ -142,8 +143,14 @@ pub fn config(ctx: &Ctx, out: Out, action: Option<ConfigAction>) -> Result<()> {
     Ok(())
 }
 
-/// The password and the token as "(set)".
 fn mask(v: &mut Value) {
+    if let Some(Value::Array(remotes)) = lookup_mut(v, "bridge.remotes") {
+        for secret in remotes.iter_mut().filter_map(|r| r.get_mut("token")) {
+            if secret.as_str().is_some_and(|s| !s.is_empty()) {
+                *secret = Value::String("(set)".into());
+            }
+        }
+    }
     for key in SECRETS {
         if let Some(secret) = lookup_mut(v, key)
             && secret
