@@ -249,18 +249,26 @@ impl TrayController {
         let newest = readings.iter().max_by_key(|r| r.ts);
         let now = chrono::Utc::now().timestamp_millis();
         let status = status_text(device, newest, settings, lang, now);
+        let remote = settings.bridge.selected().map(|r| r.name.as_str());
         if let Some(text) = &status {
-            let _ = i.status.set_text(text);
+            let _ = match remote {
+                Some(name) => i.status.set_text(format!("{name} · {text}")),
+                None => i.status.set_text(text),
+            };
         }
 
         let summary: Vec<String> = Metric::ALL
             .iter()
             .filter_map(|m| joined(*m, readings, unit, dec))
             .collect();
+        let app = match remote {
+            Some(name) => format!("TOWER Bridge · {name}"),
+            None => "TOWER Bridge".to_string(),
+        };
         let tooltip = if summary.is_empty() {
-            format!("TOWER Bridge\n{}", status.as_deref().unwrap_or_default())
+            format!("{app}\n{}", status.as_deref().unwrap_or_default())
         } else {
-            format!("TOWER Bridge\n{}", summary.join(" · "))
+            format!("{app}\n{}", summary.join(" · "))
         };
         let tray_value = settings.tray_metric.and_then(|m| value(m).map(|v| (m, v)));
         let title = tray_value.map(|(m, v)| format::short(m, v, unit, dec));
