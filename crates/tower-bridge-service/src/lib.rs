@@ -7,6 +7,7 @@ pub mod api;
 pub mod control;
 mod hub;
 pub mod lock;
+pub mod mdns;
 pub mod observer;
 pub mod paths;
 pub mod remote;

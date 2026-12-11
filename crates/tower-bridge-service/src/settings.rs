@@ -329,6 +329,8 @@ pub struct ApiSettings {
     pub port: u16,
     /// Listen on all interfaces; the access token is then required.
     pub allow_lan: bool,
+    /// Announce the server on the network over mDNS (only with `allow_lan`).
+    pub announce: bool,
     /// Serve the MCP endpoint at /mcp.
     pub mcp: bool,
     /// Let API and MCP clients change alert limits and blink the LED.
@@ -342,6 +344,7 @@ impl Default for ApiSettings {
             enabled: false,
             port: 8180,
             allow_lan: false,
+            announce: true,
             mcp: false,
             allow_control: false,
             token: String::new(),
