@@ -511,6 +511,11 @@ impl Hub {
                 *self.state.remote_settings.write() = None;
                 self.remote = self.state.is_remote(new);
                 self.presence = Presence::default();
+                self.state.latest.write().clear();
+                self.on_device(DeviceState::Searching);
+                self.on_relay(None);
+                self.on_nfc(None);
+                self.on_gps(None);
                 if let Err(e) = self.state.spawn_source(new, events) {
                     warn!("cannot start measuring: {e}");
                 }
