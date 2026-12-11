@@ -34,6 +34,13 @@ network sees the token and the readings, and with *Allow changes* on can
 switch the relay or rewrite the NFC Tag with that token. Use it on a network
 you trust.
 
+With network access on, the server also announces itself over mDNS (DNS-SD)
+as `_tower-bridge._tcp`, so the desktop app can offer it under *Found on the
+network*. The instance is named after the computer's host name and its TXT
+record holds `version=<version>`; the token is not announced. The
+announcement starts and stops with the server, and *Announce on the network*
+(`api.announce`, on by default) turns it off.
+
 The server serves up to 64 connections at once, at most 16 of them from one
 address on the network (local clients are not limited). It closes a
 connection that waited 30 seconds for an answer: idle after its last

@@ -145,7 +145,7 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 
 Bridge Module môže byť pripojený aj k inému počítaču, napríklad k Raspberry Pi, na ktorom beží `tower-bridge-cli run` ([Príkazový riadok](#cli)). Tam zastavte `run` a zapnite jeho API server s prístupom zo siete a so zmenami: `tower-bridge-cli config set api.enabled true` a to isté s `api.allow_lan` a `api.allow_control`. Zmeny dovolia tejto aplikácii prepínať relé, zapisovať NFC Tag a meniť limity upozornení. Prístupový token vypíše `tower-bridge-cli config get api.token`. Potom `run` znova spustite.
 
-V tejto aplikácii zvoľte v časti Bridge **Vzdialený** a vyplňte pole **Adresa** (napríklad `raspberrypi.local`, s `:port`, ak nie je 8180) a **Prístupový token**. Nástenka, relé, GPS, NFC a upozornenia potom fungujú rovnako ako s Bridge Module pri tomto počítači a aplikácia sa po výpadku spojenia pripojí sama znova. Históriu ukladá, limity upozornení stráži a do MQTT publikuje ten druhý počítač: limity zmenené tu sa uložia tam, interval merania sa nastavuje tam a časti Meranie, MQTT a API a MCP sú tu skryté. Stránka Dáta a grafy jeho históriu zatiaľ neukazujú.
+V tejto aplikácii zvoľte v časti Bridge **Vzdialený** a vyplňte pole **Adresa** (napríklad `raspberrypi.local`, s `:port`, ak nie je 8180) a **Prístupový token**. **Nájdené v sieti** ukazuje počítače, ktorých API server sa v sieti ohlasuje (pozri [API a MCP](#api)); výber jedného vyplní Adresu jeho IP adresou a portom. Výber nájdeného bridge zmaže prístupový token, zadajte preto token vybraného bridge. Jeho IP adresa sa môže zmeniť, keď router pridelí novú; názov ako raspberrypi.local platí ďalej. Nástenka, relé, GPS, NFC a upozornenia potom fungujú rovnako ako s Bridge Module pri tomto počítači a aplikácia sa po výpadku spojenia pripojí sama znova. Históriu ukladá, limity upozornení stráži a do MQTT publikuje ten druhý počítač: limity zmenené tu sa uložia tam, interval merania sa nastavuje tam a časti Meranie, MQTT a API a MCP sú tu skryté. Stránka Dáta a grafy jeho históriu zatiaľ neukazujú.
 
 Token ide po sieti nešifrovaný, preto vzdialený bridge používajte len v sieti, ktorej dôverujete. Kým aplikácia sleduje vzdialený bridge, nebeží v nej API server, takže príkazy `tower-bridge-cli` na tomto počítači skončia s návratovým kódom 3.
 
@@ -161,7 +161,7 @@ So zapnutým **Povoliť ovládanie relé** prijíma relé `true` alebo `false` n
 
 ### API a MCP {#api}
 
-Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach.
+Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach. Keď je zapnuté **Povoliť prístup zo siete** a **Ohlasovať v sieti** (predvolene zapnuté), nájdu ostatné počítače tento server v nastaveniach Bridge pod **Nájdené v sieti**.
 
 ### Aktualizácie {#updates}
 

@@ -145,7 +145,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 The Bridge Module can also sit on another computer, such as a Raspberry Pi, that runs `tower-bridge-cli run` ([Command line](#cli)). Stop `run` there and switch on its API server with network access and changes: `tower-bridge-cli config set api.enabled true`, then the same with `api.allow_lan` and `api.allow_control`. Changes let this app switch the relay, write the NFC Tag and change alert limits. `tower-bridge-cli config get api.token` prints the access token. Then start `run` again.
 
-In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
+In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. **Found on the network** lists the computers whose API server announces itself (see [API and MCP](#api)); choosing one fills in the Address with its IP address and port. Choosing a found bridge clears the access token, so enter that bridge's token. Its IP address can change when the router hands out a new one; a name such as raspberrypi.local stays valid. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
 
 The token travels unencrypted, so use a remote bridge only on a network you trust. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
 
@@ -161,7 +161,7 @@ With **Allow relay control** switched on, the relay accepts `true` or `false` on
 
 ### API and MCP {#api}
 
-The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings.
+The optional local server offers a REST API, Prometheus metrics and an MCP server for AI assistants; it is off by default. Changes such as alert limits, switching the relay or writing the NFC Tag need **Allow changes**. Other computers must send the access token shown in the settings. With **Announce on the network** (on by default) and **Allow network access**, other computers on the network find this server under Found on the network in their Bridge settings.
 
 ### Updates {#updates}
 
