@@ -258,9 +258,6 @@ export const en = {
       title: "Bridge",
       description:
         "Bridges on other computers (such as a Raspberry Pi) that run TOWER Bridge or tower-bridge-cli run with network access. Choose the one the app follows in the menu at the top of the sidebar. The token travels unencrypted: use it only on a network you trust.",
-      mode: "Connection",
-      local: "Local",
-      remote: "Remote",
       name: "Name",
       add: "Add bridge",
       remove: "Remove",

@@ -265,9 +265,6 @@ export const de: Messages = {
       title: "Bridge",
       description:
         "Bridges an anderen Computern (etwa einem Raspberry Pi), auf denen TOWER Bridge oder tower-bridge-cli run mit Netzwerkzugriff läuft. Welcher die App folgt, wählen Sie im Menü oben in der Seitenleiste. Das Token wird unverschlüsselt übertragen: nur in einem Netzwerk verwenden, dem Sie vertrauen.",
-      mode: "Verbindung",
-      local: "Lokal",
-      remote: "Entfernt",
       name: "Name",
       add: "Bridge hinzufügen",
       remove: "Entfernen",

@@ -270,9 +270,6 @@ export const sk: Messages = {
       title: "Bridge",
       description:
         "Bridge na iných počítačoch (napríklad Raspberry Pi), na ktorých beží TOWER Bridge alebo tower-bridge-cli run s prístupom zo siete. Ktorý z nich aplikácia sleduje, vyberiete v ponuke hore v bočnom paneli. Token ide po sieti nešifrovane: používajte ho len v sieti, ktorej dôverujete.",
-      mode: "Pripojenie",
-      local: "Lokálny",
-      remote: "Vzdialený",
       name: "Názov",
       add: "Pridať bridge",
       remove: "Odobrať",

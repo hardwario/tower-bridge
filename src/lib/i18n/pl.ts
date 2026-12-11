@@ -271,9 +271,6 @@ export const pl: Messages = {
       title: "Bridge",
       description:
         "Bridge'e na innych komputerach (np. Raspberry Pi), na których działa TOWER Bridge lub tower-bridge-cli run z dostępem z sieci. Który z nich śledzi aplikacja, wybierasz w menu u góry panelu bocznego. Token jest przesyłany bez szyfrowania: używaj go tylko w zaufanej sieci.",
-      mode: "Połączenie",
-      local: "Lokalny",
-      remote: "Zdalny",
       name: "Nazwa",
       add: "Dodaj bridge",
       remove: "Usuń",
