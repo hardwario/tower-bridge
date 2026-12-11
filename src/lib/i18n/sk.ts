@@ -326,6 +326,8 @@ export const sk: Messages = {
       port: "Port API servera",
       allowLan: "Povoliť prístup zo siete",
       allowLanHint: "Počúvať na všetkých rozhraniach. Ostatné počítače musia posielať prístupový token.",
+      announce: "Ohlasovať v sieti",
+      announceHint: "Ostatné počítače v sieti tento počítač nájdu pod Nájdené v sieti. Len s Povoliť prístup zo siete.",
       mcp: "MCP server",
       mcpHint: "Nástroje pre AI asistentov (Claude, Cursor, VS Code…) na adrese /mcp.",
       allowControl: "Povoliť zmeny",

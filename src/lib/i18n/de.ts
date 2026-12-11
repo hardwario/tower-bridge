@@ -322,6 +322,8 @@ export const de: Messages = {
       port: "Port des API-Servers",
       allowLan: "Netzwerkzugriff erlauben",
       allowLanHint: "Auf allen Schnittstellen lauschen. Andere Computer müssen das Zugriffstoken senden.",
+      announce: "Im Netzwerk ankündigen",
+      announceHint: "Andere Computer im Netzwerk finden diesen unter Im Netzwerk gefunden. Nur mit Netzwerkzugriff erlauben.",
       mcp: "MCP-Server",
       mcpHint: "Werkzeuge für KI-Assistenten (Claude, Cursor, VS Code…) unter /mcp.",
       allowControl: "Änderungen erlauben",

@@ -314,6 +314,8 @@ export const en = {
       port: "API server port",
       allowLan: "Allow network access",
       allowLanHint: "Listen on all interfaces. Other computers must send the access token.",
+      announce: "Announce on the network",
+      announceHint: "Other computers on the network find this one under Found on the network. Only with Allow network access.",
       mcp: "MCP server",
       mcpHint: "Tools for AI assistants (Claude, Cursor, VS Code…) at /mcp.",
       allowControl: "Allow changes",

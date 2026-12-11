@@ -327,6 +327,8 @@ export const pl: Messages = {
       port: "Port serwera API",
       allowLan: "Zezwalaj na dostęp z sieci",
       allowLanHint: "Nasłuchuj na wszystkich interfejsach. Inne komputery muszą wysyłać token dostępu.",
+      announce: "Ogłaszaj w sieci",
+      announceHint: "Inne komputery w sieci znajdą ten komputer w części Znalezione w sieci. Tylko z Zezwalaj na dostęp z sieci.",
       mcp: "Serwer MCP",
       mcpHint: "Narzędzia dla asystentów AI (Claude, Cursor, VS Code…) pod adresem /mcp.",
       allowControl: "Zezwalaj na zmiany",

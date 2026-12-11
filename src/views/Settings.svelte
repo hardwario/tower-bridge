@@ -503,6 +503,9 @@
       <Field label={st.api.allowLan} hint={st.api.allowLanHint}>
         <Toggle checked={s.api.allow_lan} label={st.api.allowLan} onchange={(v) => live.save((x) => (x.api.allow_lan = v))} />
       </Field>
+      <Field label={st.api.announce} hint={st.api.announceHint}>
+        <Toggle checked={s.api.announce} label={st.api.announce} onchange={(v) => live.save((x) => (x.api.announce = v))} />
+      </Field>
       <Field label={st.api.mcp} hint={st.api.mcpHint}>
         <Toggle checked={s.api.mcp} label={st.api.mcp} onchange={(v) => live.save((x) => (x.api.mcp = v))} />
       </Field>

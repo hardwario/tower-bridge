@@ -133,6 +133,7 @@ export interface ApiSettings {
   enabled: boolean;
   port: number;
   allow_lan: boolean;
+  announce: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;

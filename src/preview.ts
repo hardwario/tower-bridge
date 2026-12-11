@@ -260,6 +260,7 @@ const settings: Settings = {
     enabled: true,
     port: 8180,
     allow_lan: false,
+    announce: true,
     mcp: true,
     allow_control: false,
     token: "3f9a1c0e7b2d4a6f8e1c3b5d7f9a1c3e5b7d9f1a3c5e7b9d",
