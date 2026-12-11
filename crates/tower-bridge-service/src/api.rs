@@ -292,3 +292,91 @@ pub fn mcp_stdio(paths: &Paths, info: ApiInfo) -> Result<(), String> {
     };
     stdio::run(info, target).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::net::{SocketAddr, TcpListener};
+    use std::time::{Duration, Instant};
+
+    use tower_bridge_core::api::request;
+    use tower_bridge_core::model::Values;
+    use tower_bridge_core::store::Store;
+
+    use super::*;
+    use crate::observer::Silent;
+    use crate::service::{Service, ServiceConfig};
+
+    #[test]
+    fn a_week_of_history_loads_quickly() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths {
+            data_dir: dir.path().to_path_buf(),
+            portable: false,
+            custom: true,
+        };
+        let to = tower_bridge_core::acquisition::unix_ms();
+        let from = to - 7 * 86_400_000;
+        let readings: Vec<Reading> = (from..to)
+            .step_by(20_000)
+            .flat_map(|ts| {
+                [0u8, 1].map(|channel| Reading {
+                    ts,
+                    device: "SN1".into(),
+                    channel,
+                    values: Values {
+                        temperature: Some(20.0 + (ts % 1000) as f64 / 100.0),
+                        humidity: Some(40.0),
+                        illuminance: Some(300.0),
+                        pressure: Some(100_000.0),
+                        co2: None,
+                        voc: None,
+                    },
+                    altitude: None,
+                })
+            })
+            .collect();
+        Store::open(&paths.db_file())?.insert_many(&readings)?;
+        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let mut settings = Settings::default();
+        settings.api.enabled = true;
+        settings.api.port = port;
+        settings.save(&paths.settings_file())?;
+        let service = Service::start(ServiceConfig {
+            paths,
+            mode: Mode::Full,
+            simulated: true,
+            program: "test".into(),
+            version: "0".into(),
+            observer: Arc::new(Silent),
+            remote_bridge: false,
+        })?;
+        let started = Instant::now();
+        while !matches!(*service.api.read(), ApiState::Running { .. }) {
+            assert!(started.elapsed() < Duration::from_secs(10), "no API server");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let get = |path: &str| request(addr, "GET", path, &[], b"", Duration::from_secs(30));
+
+        let t = Instant::now();
+        let r = get(&format!(
+            "/api/v1/readings?from={from}&to={to}&max_points=900"
+        ))?;
+        let history_time = t.elapsed();
+        assert_eq!(r.status, 200);
+        let h: History = serde_json::from_slice(&r.body)?;
+        assert!((300..=900).contains(&h.t.len()), "{} points", h.t.len());
+
+        let t = Instant::now();
+        let r = get(&format!("/api/v1/readings.csv?from={from}&to={to}"))?;
+        let csv_time = t.elapsed();
+        assert_eq!(r.status, 200);
+        let lines = r.body.iter().filter(|&&b| b == b'\n').count();
+        assert_eq!(lines, readings.len() + 1);
+
+        service.shutdown(Duration::from_secs(2));
+        assert!(history_time < Duration::from_secs(2), "{history_time:?}");
+        assert!(csv_time < Duration::from_secs(5), "{csv_time:?}");
+        Ok(())
+    }
+}
