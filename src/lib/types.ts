@@ -138,13 +138,17 @@ export interface ApiSettings {
   token: string;
 }
 
-export type BridgeMode = "local" | "remote";
-
-/** Where the bridge is: here, or another instance followed through its API. */
-export interface BridgeSettings {
-  mode: BridgeMode;
+/** Another instance's bridge, followed through its API. */
+export interface RemoteBridge {
+  name: string;
   address: string;
   token: string;
+}
+
+/** Where the bridge is: here (`selected` empty), or the remote bridge named `selected`. */
+export interface BridgeSettings {
+  selected: string;
+  remotes: RemoteBridge[];
 }
 
 export interface Settings {

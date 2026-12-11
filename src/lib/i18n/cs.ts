@@ -48,6 +48,8 @@ export const cs: Messages = {
     academy: "Otevřít HARDWARIO Academy",
     collapse: "Sbalit",
     expand: "Rozbalit postranní panel",
+    bridge: "Bridge",
+    thisComputer: "Tento počítač",
     activeAlerts: p({
       one: "{n} aktivní upozornění",
       few: "{n} aktivní upozornění",
@@ -266,10 +268,16 @@ export const cs: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Použijte TOWER Bridge Module připojený k tomuto počítači, nebo k jinému počítači (třeba Raspberry Pi), na kterém běží tower-bridge-cli run. Token jde po síti nešifrovaně: používejte ho jen v síti, které důvěřujete.",
+        "Bridge na jiných počítačích (třeba Raspberry Pi), na kterých běží TOWER Bridge nebo tower-bridge-cli run s přístupem ze sítě. Který z nich aplikace sleduje, vyberete v nabídce nahoře v postranním panelu. Token jde po síti nešifrovaně: používejte ho jen v síti, které důvěřujete.",
       mode: "Připojení",
       local: "Lokální",
       remote: "Vzdálený",
+      name: "Název",
+      add: "Přidat bridge",
+      remove: "Odebrat",
+      newName: "Bridge {n}",
+      nameTaken: "Tento název už má jiný bridge.",
+      nameEmpty: "Bridge musí mít název.",
       address: "Adresa",
       addressHint: "Název počítače nebo IP adresa, s :port, pokud to není 8180, například raspberrypi.local.",
       token: "Přístupový token",

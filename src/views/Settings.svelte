@@ -17,7 +17,6 @@
     DECIMAL_SEPARATORS,
     METRICS,
     TIME_FORMATS,
-    type BridgeMode,
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
@@ -31,6 +30,7 @@
   let loginError = $state<string | null>(null);
   let showToken = $state(false);
   let tokenCopied = $state(false);
+  let nameProblem = $state<{ i: number; text: string } | null>(null);
 
   async function copyToken(token: string) {
     try {
@@ -43,6 +43,35 @@
   }
 
   const st = $derived(t().settings);
+
+  function renameBridge(i: number, input: HTMLInputElement) {
+    const remotes = live.settings?.bridge.remotes ?? [];
+    const old = remotes[i].name;
+    const name = input.value.trim();
+    const problem = !name
+      ? st.bridge.nameEmpty
+      : remotes.some((r, j) => j !== i && r.name === name)
+        ? st.bridge.nameTaken
+        : null;
+    nameProblem = problem ? { i, text: problem } : null;
+    if (problem) {
+      input.value = old;
+      return;
+    }
+    live.save((x) => {
+      x.bridge.remotes[i].name = name;
+      if (x.bridge.selected === old) x.bridge.selected = name;
+    });
+  }
+
+  function addBridge() {
+    live.save((x) => {
+      const name = (n: number) => fill(st.bridge.newName, { n });
+      let n = 1;
+      while (x.bridge.remotes.some((r) => r.name === name(n))) n++;
+      x.bridge.remotes.push({ name: name(n), address: "", token: "" });
+    });
+  }
 
   /** Today at 14:05, so the examples show the 12/24-hour difference. */
   const sample = new Date().setHours(14, 5, 0, 0);
@@ -164,7 +193,7 @@
 
   {#if live.settings}
     {@const s = live.settings}
-    {@const remote = s.bridge.mode === "remote"}
+    {@const remote = live.remote !== undefined}
     <Section title={st.general}>
       <Field label={st.appearance}>
         <SegmentedControl
@@ -272,38 +301,48 @@
     </Section>
 
     <Section title={st.bridge.title} description={st.bridge.description}>
-      <Field label={st.bridge.mode}>
-        <SegmentedControl
-          label={st.bridge.mode}
-          value={s.bridge.mode}
-          options={[
-            { value: "local" as BridgeMode, label: st.bridge.local },
-            { value: "remote" as BridgeMode, label: st.bridge.remote },
-          ]}
-          onchange={(v) => live.save((x) => (x.bridge.mode = v))}
-        />
-      </Field>
-      {#if remote}
+      {#each s.bridge.remotes as r, i (i)}
+        <Field label={st.bridge.name} hint={nameProblem?.i === i ? nameProblem.text : undefined}>
+          <input
+            class="input"
+            value={r.name}
+            spellcheck="false"
+            autocomplete="off"
+            onchange={(e) => renameBridge(i, e.currentTarget)}
+          />
+          <button
+            class="btn"
+            onclick={() => {
+              nameProblem = null;
+              live.save((x) => x.bridge.remotes.splice(i, 1));
+            }}
+          >
+            {st.bridge.remove}
+          </button>
+        </Field>
         <Field label={st.bridge.address} hint={st.bridge.addressHint}>
           <input
             class="input"
-            value={s.bridge.address}
+            value={r.address}
             placeholder="raspberrypi.local"
             spellcheck="false"
             autocomplete="off"
-            onchange={(e) => live.save((x) => (x.bridge.address = e.currentTarget.value))}
+            onchange={(e) => live.save((x) => (x.bridge.remotes[i].address = e.currentTarget.value))}
           />
         </Field>
         <Field label={st.bridge.token} hint={st.bridge.tokenHint}>
           <input
             class="input"
             type="password"
-            value={s.bridge.token}
+            value={r.token}
             autocomplete="off"
-            onchange={(e) => live.save((x) => (x.bridge.token = e.currentTarget.value))}
+            onchange={(e) => live.save((x) => (x.bridge.remotes[i].token = e.currentTarget.value))}
           />
         </Field>
-      {/if}
+      {/each}
+      <div class="add-bridge">
+        <button class="btn" onclick={addBridge}><Icon name="plus" size={14} /> {st.bridge.add}</button>
+      </div>
     </Section>
 
     {#if !remote}
@@ -552,6 +591,9 @@
 </div>
 
 <style>
+  .add-bridge {
+    padding: 10px 14px;
+  }
   .topics {
     padding: 12px 14px 14px;
     display: flex;
