@@ -2720,7 +2720,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - concurrent-queue 2.5.0: Apache-2.0 OR MIT, used under MIT, https://github.com/smol-rs/concurrent-queue
 - constant_time_eq 0.6.1: CC0-1.0 OR MIT-0 OR Apache-2.0, used under Apache-2.0, https://codeberg.org/cesarb/constant_time_eq
 - convert_case 0.10.0: MIT, https://github.com/rutrum/convert-case
-- cookie 0.18.2: MIT OR Apache-2.0, used under MIT, https://github.com/SergioBenitez/cookie-rs
+- cookie 0.18.3: MIT OR Apache-2.0, used under MIT, https://github.com/SergioBenitez/cookie-rs
 - core-foundation 0.10.1: MIT OR Apache-2.0, used under MIT, https://github.com/servo/core-foundation-rs
 - core-foundation-sys 0.8.7: MIT OR Apache-2.0, used under MIT, https://github.com/servo/core-foundation-rs
 - core-graphics 0.25.0: MIT OR Apache-2.0, used under MIT, https://github.com/servo/core-foundation-rs
@@ -2793,7 +2793,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - foreign-types 0.5.0: MIT/Apache-2.0, used under MIT, https://github.com/sfackler/foreign-types
 - foreign-types-macros 0.2.4: MIT/Apache-2.0, used under MIT, https://github.com/sfackler/foreign-types
 - foreign-types-shared 0.3.1: MIT/Apache-2.0, used under MIT, https://github.com/sfackler/foreign-types
-- form_urlencoded 1.2.2: MIT OR Apache-2.0, used under MIT, https://github.com/servo/rust-url
+- form_urlencoded 1.2.3: MIT OR Apache-2.0, used under MIT, https://github.com/servo/rust-url
 - futures-channel 0.3.34: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/futures-rs
 - futures-core 0.3.34: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/futures-rs
 - futures-executor 0.3.34: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/futures-rs
@@ -3027,7 +3027,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - serde_core 1.0.229: MIT OR Apache-2.0, used under MIT, https://github.com/serde-rs/serde
 - serde_derive 1.0.229: MIT OR Apache-2.0, used under MIT, https://github.com/serde-rs/serde
 - serde_derive_internals 0.29.1: MIT OR Apache-2.0, used under MIT, https://github.com/serde-rs/serde
-- serde_json 1.0.154: MIT OR Apache-2.0, used under MIT, https://github.com/serde-rs/json
+- serde_json 1.0.157: MIT OR Apache-2.0, used under MIT, https://github.com/serde-rs/json
 - serde_path_to_error 0.1.20: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/path-to-error
 - serde_repr 0.1.21: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/serde-repr
 - serde_spanned 0.6.9: MIT OR Apache-2.0, used under MIT, https://github.com/toml-rs/toml
@@ -3136,7 +3136,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - untrusted 0.9.0: ISC, https://github.com/briansmith/untrusted
 - ureq 3.5.1: MIT OR Apache-2.0, used under MIT, https://github.com/algesten/ureq
 - ureq-proto 0.7.1: MIT OR Apache-2.0, used under MIT, https://github.com/algesten/ureq-proto
-- url 2.5.8: MIT OR Apache-2.0, used under MIT, https://github.com/servo/rust-url
+- url 2.5.9: MIT OR Apache-2.0, used under MIT, https://github.com/servo/rust-url
 - urlpattern 0.6.0: MIT, https://github.com/denoland/rust-urlpattern
 - utf8-zero 0.8.1: MIT OR Apache-2.0, used under MIT, https://github.com/algesten/utf8-zero
 - utf8_iter 1.1.0: Apache-2.0 OR MIT, used under MIT, https://github.com/hsivonen/utf8_iter
@@ -3209,7 +3209,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - zvariant_utils 4.2.0: MIT, https://github.com/z-galaxy/zbus/
 
 <details>
-<summary>MIT: adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atk 0.18.2, atk-sys 0.18.2, atomic-waker 1.1.2, blocking 1.7.0, cairo-rs 0.18.5, cairo-sys-rs 0.18.2, camino 1.2.6, cargo-platform 0.1.9, cargo_metadata 0.19.2, concurrent-queue 2.5.0, ctor 1.0.13, ctrlc 3.5.2, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, finl_unicode 1.5.1, flume 0.11.1, futures-lite 2.6.1, gdk 0.18.2, gdk-pixbuf 0.18.5, gdk-pixbuf-sys 0.18.0, gdk-sys 0.18.2, gdkwayland-sys 0.18.2, gdkx11 0.18.2, gdkx11-sys 0.18.2, gio 0.18.4, gio-sys 0.18.1, glib 0.18.5, glib-macros 0.18.5, glib-sys 0.18.1, gobject-sys 0.18.0, gtk 0.18.2, gtk-sys 0.18.2, gtk3-macros 0.18.2, indoc 2.0.8, itoa 1.0.19, lazy_static 1.5.1, linux-raw-sys 0.12.1, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, pango 0.18.3, pango-sys 0.18.0, parking 2.2.1, pest 2.9.5, pest_derive 2.9.5, pest_generator 2.9.5, pest_meta 2.9.5, pest_stack_guard 1.0.1, pin-project-lite 0.2.17, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustix 1.1.6, rustversion 1.0.23, semver 1.0.28, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_path_to_error 0.1.20, serde_repr 0.1.21, servo_arc 0.4.3, siphasher 1.0.4, syn 1.0.109, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, tinyvec 1.13.3, typed-path 0.13.0, typeid 1.0.3, utf8-zero 0.8.1, winnow 0.5.40, winnow 1.0.5, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0</summary>
+<summary>MIT: adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atk 0.18.2, atk-sys 0.18.2, atomic-waker 1.1.2, blocking 1.7.0, cairo-rs 0.18.5, cairo-sys-rs 0.18.2, camino 1.2.6, cargo-platform 0.1.9, cargo_metadata 0.19.2, concurrent-queue 2.5.0, ctor 1.0.13, ctrlc 3.5.2, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, finl_unicode 1.5.1, flume 0.11.1, futures-lite 2.6.1, gdk 0.18.2, gdk-pixbuf 0.18.5, gdk-pixbuf-sys 0.18.0, gdk-sys 0.18.2, gdkwayland-sys 0.18.2, gdkx11 0.18.2, gdkx11-sys 0.18.2, gio 0.18.4, gio-sys 0.18.1, glib 0.18.5, glib-macros 0.18.5, glib-sys 0.18.1, gobject-sys 0.18.0, gtk 0.18.2, gtk-sys 0.18.2, gtk3-macros 0.18.2, indoc 2.0.8, itoa 1.0.19, lazy_static 1.5.1, linux-raw-sys 0.12.1, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, pango 0.18.3, pango-sys 0.18.0, parking 2.2.1, pest 2.9.5, pest_derive 2.9.5, pest_generator 2.9.5, pest_meta 2.9.5, pest_stack_guard 1.0.1, pin-project-lite 0.2.17, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustix 1.1.6, rustversion 1.0.23, semver 1.0.28, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_repr 0.1.21, servo_arc 0.4.3, siphasher 1.0.4, syn 1.0.109, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, tinyvec 1.13.3, typed-path 0.13.0, typeid 1.0.3, utf8-zero 0.8.1, winnow 0.5.40, winnow 1.0.5, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0</summary>
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -4272,7 +4272,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: cookie 0.18.2</summary>
+<summary>MIT: cookie 0.18.3</summary>
 
 ```text
 Copyright (c) 2017 Sergio Benitez
@@ -5488,7 +5488,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: form_urlencoded 1.2.2</summary>
+<summary>MIT: form_urlencoded 1.2.3</summary>
 
 ```text
 Copyright (c) 2013-2016 The rust-url developers
@@ -6135,7 +6135,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: idna 1.1.0, percent-encoding 2.3.2, url 2.5.8</summary>
+<summary>MIT: idna 1.1.0, percent-encoding 2.3.2, url 2.5.9</summary>
 
 ```text
 Copyright (c) 2013-2025 The rust-url developers
