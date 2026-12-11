@@ -67,6 +67,9 @@ impl ApiBackend for OfflineBackend {
     fn history(&self, _: i64, _: i64, _: usize) -> Result<History, ApiError> {
         Self::unavailable()
     }
+    fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError> {
+        Self::unavailable()
+    }
     fn csv(&self, _: i64, _: i64, _: &mut dyn std::io::Write) -> Result<(), ApiError> {
         Self::unavailable()
     }

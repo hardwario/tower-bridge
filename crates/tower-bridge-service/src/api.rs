@@ -166,6 +166,10 @@ impl ApiBackend for Backend {
         store::history(&conn, &query).map_err(|e| ApiError::Internal(e.to_string()))
     }
 
+    fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError> {
+        store::data_range(&self.reader()?).map_err(|e| ApiError::Internal(e.to_string()))
+    }
+
     fn csv(&self, from: i64, to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {
         let conn = self.reader()?;
         let settings = self.state()?.settings();

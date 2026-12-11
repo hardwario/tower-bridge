@@ -58,6 +58,7 @@ alerts carry their `channel`.
 | GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
 | GET | `/api/v1/readings/latest` | Latest reading of each channel (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
+| GET | `/api/v1/readings/range` | Time of the first and the last stored reading, `{"first": …, "last": …}` in Unix milliseconds; 204 when none are stored |
 | GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
 | GET | `/api/v1/events` | Live readings, module changes and active alerts as Server-Sent Events, see [Live events](#live-events) |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |

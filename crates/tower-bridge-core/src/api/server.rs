@@ -337,6 +337,17 @@ mod tests {
     }
 
     #[test]
+    fn readings_range() -> std::io::Result<()> {
+        let (server, _) = start(open_policy())?;
+        let r = get(&server, "/api/v1/readings/range", &[])?;
+        assert_eq!(r.status, 200);
+        let v = json_body(&r);
+        assert_eq!(v["first"], crate::api::testing::NOW - 86_400_000);
+        assert_eq!(v["last"], crate::api::testing::NOW);
+        Ok(())
+    }
+
+    #[test]
     fn rest_read_endpoints() -> std::io::Result<()> {
         let (server, _) = start(open_policy())?;
         let r = get(&server, "/api/v1/readings/latest", &[])?;
