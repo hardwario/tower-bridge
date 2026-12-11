@@ -48,6 +48,8 @@ export const pl: Messages = {
     academy: "Otwórz HARDWARIO Academy",
     collapse: "Zwiń",
     expand: "Rozwiń panel boczny",
+    bridge: "Bridge",
+    thisComputer: "Ten komputer",
     activeAlerts: p({
       one: "{n} aktywny alarm",
       few: "{n} aktywne alarmy",
@@ -268,10 +270,13 @@ export const pl: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Użyj TOWER Bridge Module podłączonego do tego komputera albo do innego komputera (np. Raspberry Pi), na którym działa tower-bridge-cli run. Token jest przesyłany bez szyfrowania: używaj go tylko w zaufanej sieci.",
-      mode: "Połączenie",
-      local: "Lokalny",
-      remote: "Zdalny",
+        "Bridge'e na innych komputerach (np. Raspberry Pi), na których działa TOWER Bridge lub tower-bridge-cli run z dostępem z sieci. Który z nich śledzi aplikacja, wybierasz w menu u góry panelu bocznego. Token jest przesyłany bez szyfrowania: używaj go tylko w zaufanej sieci.",
+      name: "Nazwa",
+      add: "Dodaj bridge",
+      remove: "Usuń",
+      newName: "Bridge {n}",
+      nameTaken: "Tę nazwę ma już inny bridge.",
+      nameEmpty: "Bridge musi mieć nazwę.",
       address: "Adres",
       addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
       token: "Token dostępu",

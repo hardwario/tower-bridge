@@ -21,7 +21,7 @@ use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, History, HistoryQuery};
 use tower_bridge_service::lock::InstanceLock;
-use tower_bridge_service::settings::{BridgeMode, Settings, TemperatureUnit};
+use tower_bridge_service::settings::{Settings, TemperatureUnit};
 use tower_bridge_service::{
     Mode, MqttState, Observer, Paths, Service, ServiceConfig, ServiceState, StartError,
 };
@@ -124,14 +124,14 @@ impl Access {
         let paths = ctx.paths()?;
         if let Some(holder) = InstanceLock::holder(&paths.lock_file()) {
             let settings = Settings::read(&paths.settings_file());
-            if settings.bridge.mode == BridgeMode::Remote
+            if let Some(remote) = settings.bridge.selected()
                 && holder.program.as_deref() != Some("tower-bridge-cli")
             {
                 return Err(crate::failure(
                     exit::BUSY,
                     format!(
                         "{holder} is running and follows the remote bridge at {}",
-                        settings.bridge.address
+                        remote.address
                     ),
                     Some("run the command on that computer, or stop it"),
                 ));

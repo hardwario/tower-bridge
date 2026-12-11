@@ -43,6 +43,7 @@
   <header class="page-head">
     <h1>{t().alerts.title}</h1>
   </header>
+  {#if live.remote}<p class="bridge-name muted">{live.remote.name}</p>{/if}
 
   {#if live.settings}
     {@const s = live.settings}
@@ -77,7 +78,7 @@
       </Field>
     </Section>
 
-    {#if live.settings.bridge.mode !== "remote"}
+    {#if !live.remote}
     <Section title={t().alerts.recent}>
       {#if log.length === 0}
         <div class="empty muted">{t().alerts.none}</div>
@@ -110,6 +111,9 @@
 </div>
 
 <style>
+  .bridge-name {
+    margin: -12px 0 0;
+  }
   .empty {
     padding: 16px 14px;
   }

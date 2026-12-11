@@ -47,6 +47,8 @@ export const en = {
     academy: "Open HARDWARIO Academy",
     collapse: "Collapse",
     expand: "Expand the sidebar",
+    bridge: "Bridge",
+    thisComputer: "This computer",
     activeAlerts: p({ one: "{n} active alert", other: "{n} active alerts" }),
   },
   status: {
@@ -255,10 +257,13 @@ export const en = {
     bridge: {
       title: "Bridge",
       description:
-        "Use the TOWER Bridge Module plugged into this computer, or one on another computer (such as a Raspberry Pi) running tower-bridge-cli run. The token travels unencrypted: use it only on a network you trust.",
-      mode: "Connection",
-      local: "Local",
-      remote: "Remote",
+        "Bridges on other computers (such as a Raspberry Pi) that run TOWER Bridge or tower-bridge-cli run with network access. Choose the one the app follows in the menu at the top of the sidebar. The token travels unencrypted: use it only on a network you trust.",
+      name: "Name",
+      add: "Add bridge",
+      remove: "Remove",
+      newName: "Bridge {n}",
+      nameTaken: "Another bridge has this name.",
+      nameEmpty: "A bridge needs a name.",
       address: "Address",
       addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
       token: "Access token",

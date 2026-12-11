@@ -86,6 +86,22 @@
         <img src={theme.effective === "dark" ? logoReversed : logo} alt="" width="132" height="36" />
       {/if}
     </a>
+    {#if !collapsed && live.settings?.bridge.remotes.length}
+      <select
+        class="select bridge"
+        aria-label={t().nav.bridge}
+        value={live.settings.bridge.selected}
+        onchange={(e) => {
+          const name = e.currentTarget.value;
+          live.save((x) => (x.bridge.selected = name));
+        }}
+      >
+        <option value="">{t().nav.thisComputer}</option>
+        {#each live.settings.bridge.remotes as r}
+          <option value={r.name}>{r.name}</option>
+        {/each}
+      </select>
+    {/if}
     <nav>
       {#each TABS as tab_ (tab_.key)}
         <button
@@ -165,6 +181,8 @@
         </button>
       </div>
     {/if}
+    <!-- Another bridge: the views load its history again. -->
+    {#key live.source}
     {#if failed}
       <div class="center muted">{fill(t().common.backendError, { error: failed })}</div>
     {:else if !live.ready}
@@ -180,6 +198,7 @@
     {:else}
       <Settings />
     {/if}
+    {/key}
   </main>
 </div>
 
@@ -245,6 +264,9 @@
   }
   .brand img {
     display: block;
+  }
+  .bridge {
+    flex-shrink: 0;
   }
   nav {
     display: flex;
