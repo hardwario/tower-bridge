@@ -349,7 +349,8 @@ fn device_status(d: &DeviceState) -> (&'static str, Option<String>) {
                 DeviceErrorKind::Busy => "busy",
                 DeviceErrorKind::Failed
                 | DeviceErrorKind::Unreachable
-                | DeviceErrorKind::Unauthorized => "error",
+                | DeviceErrorKind::Unauthorized
+                | DeviceErrorKind::RemoteFailed => "error",
             },
             Some(message.clone()),
         ),

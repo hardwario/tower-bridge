@@ -13,8 +13,8 @@
   `tower-bridge-cli run`, through its API: the Dashboard, relay, GPS, NFC and
   alerts work as with a local bridge, and the app reconnects by itself (see
   the manual's Remote bridge section).
-- Not yet with a remote bridge: the history, the charts and the Data page's
-  export still show this computer's own data.
+- Not yet with a remote bridge: the Data page and the charts do not show its
+  history.
 - XLSX exports have a **Time (UTC)** column right after the time, so the
   hour repeated at the end of daylight saving time can be told apart. The
   columns after it move one to the right; CSV exports are unchanged.

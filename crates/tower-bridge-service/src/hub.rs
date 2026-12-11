@@ -115,6 +115,7 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+    remote: bool,
 }
 
 pub fn spawn(
@@ -128,6 +129,7 @@ pub fn spawn(
         .name("hub".into())
         .spawn(move || {
             let engine = AlertEngine::new(state.settings().alerts.clone());
+            let remote = state.is_remote(&state.settings());
             let mut hub = Hub {
                 state,
                 store,
@@ -136,6 +138,7 @@ pub fn spawn(
                 mqtt_commands,
                 last_retention: None,
                 presence: Presence::default(),
+                remote,
             };
             // A panic must not silently end storage, alerts and MQTT while
             // the front end looks alive.
@@ -187,7 +190,9 @@ impl Hub {
                 },
                 recv(hub_rx) -> msg => match msg {
                     Ok(HubMsg::Init) => self.on_init(),
-                    Ok(HubMsg::SettingsChanged { old, new }) => self.on_settings(&old, &new),
+                    Ok(HubMsg::SettingsChanged { old, new }) => {
+                        self.on_settings(&old, &new, acq_rx);
+                    }
                     Ok(HubMsg::RemoteAlerts(active)) => self.set_active_alerts(active),
                     Ok(HubMsg::RemoteAlert(ev)) => self.state.observer().alert(&self.state, &ev),
                     Ok(HubMsg::Shutdown) => {
@@ -236,9 +241,8 @@ impl Hub {
 
     fn on_reading(&mut self, mut r: Reading) {
         let settings = self.state.settings();
-        // A remote bridge's readings come complete, and it records and
-        // evaluates them itself.
-        if !self.state.is_remote(&settings) {
+        // A remote bridge records and evaluates its readings itself.
+        if !self.remote {
             r.altitude = r
                 .values
                 .pressure
@@ -494,11 +498,23 @@ impl Hub {
         }
     }
 
-    fn on_settings(&mut self, old: &Settings, new: &Settings) {
+    fn on_settings(&mut self, old: &Settings, new: &Settings, acq_rx: &Receiver<AcqEvent>) {
         let source_changed = self.state.source_changed(old, new);
         if source_changed {
             self.engine = AlertEngine::new(new.alerts.clone());
             self.set_active_alerts(Vec::new());
+            let source = self.state.source.lock().take();
+            if let Some((acq, events)) = source {
+                acq.shutdown(Duration::from_secs(3));
+                // What the stopped source still sent is not the next one's.
+                while acq_rx.try_recv().is_ok() {}
+                *self.state.remote_settings.write() = None;
+                self.remote = self.state.is_remote(new);
+                self.presence = Presence::default();
+                if let Err(e) = self.state.spawn_source(new, events) {
+                    warn!("cannot start measuring: {e}");
+                }
+            }
         }
         if old.alerts != new.alerts {
             self.engine.set_rules(new.alerts.clone());

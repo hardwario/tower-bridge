@@ -90,6 +90,8 @@
     <Banner kind="error" title={b.remoteUnauthorizedTitle}>
       <Rich text={b.remoteUnauthorizedBody} codes={{ command: "tower-bridge-cli config get api.token" }} />
     </Banner>
+  {:else if d.kind === "remote_failed"}
+    <Banner kind="error" title={b.remoteFailedTitle}>{fill(b.remoteFailedBody, { message: d.message })}</Banner>
   {:else}
     <Banner kind="error" title={b.errorTitle}>{fill(b.errorBody, { message: d.message })}</Banner>
   {/if}

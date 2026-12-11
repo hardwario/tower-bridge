@@ -147,7 +147,7 @@ Bridge Module może być też podłączony do innego komputera, na przykład Ras
 
 W tej aplikacji wybierz w części Bridge **Zdalny** i wpisz **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli nie 8180) oraz **Token dostępu**. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja połączy się sama ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
 
-Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
+Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge'a tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 
 ### MQTT {#mqtt}
 

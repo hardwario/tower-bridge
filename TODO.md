@@ -4,7 +4,18 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
-**Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). Next step: the history, the charts and the Data page's export over the API; until then they show this computer's own data.
+**Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). Next step: the history, the charts and the Data page's export over the API; until then the Data page and the charts do not show the remote bridge's history.
+
+The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
+
+Open:
+
+- When the read-only token and this change meet: `/api/v1/events` must give the read-only token only `snapshot` without `relay`, `nfc` and `gps`, and the events `reading`, `device` and `alerts`, with a test in `server.rs`.
+- A remote source whose command waits for an unreachable bridge stops only when that call ends (up to 20 s); its late events then reach the next source.
+- A save sent at the moment the remote bridge first answers can send this computer's alert limits to it.
+- Events from a remote bridge are not throttled: a faulty or hostile one can flood the app with readings and notifications.
+- On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
+- A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
 
 **Fourth review and dependency updates** (asked for on 2026-11-10, done overnight without the user; merged from pull request #1 with CI, Cross and Audit green on all platforms, tagged v1.1.1 on 2026-11-10; the draft release waits for docs/release.md steps 3 to 5: approve the signing jobs, check and publish the draft, submit the Windows exes to AVG and Avast). Dependencies: `cargo update` (Tauri 2.12.5, tokio 1.54, rustls-webpki 0.103.16 for RUSTSEC-2026-0382), rusqlite 0.41 (bundled SQLite 3.54, for RUSTSEC-2026-0459), rust_xlsxwriter 0.102, npm patch and minor updates (marked 18.1.3, vite 8.3.6, vitest 5.1, playwright-core 1.65; versions published in the last two days skipped). Kept back: parking_lot 0.13 (crossterm and Tauri still use 0.12, so it would be in the tree twice), TypeScript 7 (svelte-check 4.7.8 still wants TypeScript 5 or 6), softprops/action-gh-release 3.0.4 (five days old, dependencies only). Seven parallel reviews (hardware, storage and MQTT, API security, service and CLI, Tauri shell, frontend, CI and release) found 39 issues; 33 are fixed, with tests where the code allows (see the CHANGELOG's 1.1.1 entry), one was already documented (the README asks for Safari 16.2 on macOS 11), and the rest are below. The version is 1.1.1 (unreleased). Checked: every command of the checklist in AGENTS.md, a simulated `run` against a local mosquitto (the relay's switch-back reaches the broker at a stop), a simulated app stopped by SIGTERM during a pulse (switched back, log complete), the palette and theme keys in Chrome. A final independent review of the whole diff found two regressions in these fixes (a failed switch-back retried at once instead of every second; an NFC write with a space reported as failed) and two gaps (a hung app ignored `kill`; the response header cap skipped lines without a colon), all fixed and tested.
 

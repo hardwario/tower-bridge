@@ -204,7 +204,8 @@ pub fn device(d: &DeviceState) -> String {
             DeviceErrorKind::I2cDevNotLoaded => "the i2c-dev kernel module is not loaded".into(),
             DeviceErrorKind::Failed
             | DeviceErrorKind::Unreachable
-            | DeviceErrorKind::Unauthorized => message.clone(),
+            | DeviceErrorKind::Unauthorized
+            | DeviceErrorKind::RemoteFailed => message.clone(),
         },
     }
 }

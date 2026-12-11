@@ -23,8 +23,7 @@ use crate::hub::HubMsg;
 use crate::remote::{Client, RemoteError};
 use crate::state::ServiceState;
 
-/// Twice the server's keep-alive: a dead connection (a laptop that slept)
-/// fails a read instead of waiting for ever.
+/// Twice the server's keep-alive, so a dead connection fails a read.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Seconds between attempts to connect, starting over after a stream opened.
 const RETRY: [u64; 4] = [1, 2, 5, 10];
@@ -106,7 +105,6 @@ struct Follower {
     client: Client,
     events: Sender<AcqEvent>,
     state: Weak<ServiceState>,
-    /// The open stream's socket, for stopping.
     socket: Arc<Mutex<Option<TcpStream>>>,
     /// Disconnected when the source stops.
     stop: Receiver<()>,
@@ -171,12 +169,12 @@ impl Follower {
                 DeviceErrorKind::Unreachable,
                 format!("{}: {e}", self.client.address()),
             ),
-            _ => (DeviceErrorKind::Failed, e.to_string()),
+            _ => (DeviceErrorKind::RemoteFailed, e.to_string()),
         };
         DeviceState::Error { kind, message }
     }
 
-    /// Follow the stream until it ends; sets `opened` once it is open.
+    /// Follow the stream until it ends; sets `opened` once it delivered an event.
     fn follow(&self, opened: &mut bool) -> Result<(), RemoteError> {
         let status = self.client.status()?;
         let alerts = self.client.alert_rules()?;
@@ -189,7 +187,6 @@ impl Follower {
             *socket = Some(stream.try_clone()?);
         }
         let body = self.client.events(stream)?;
-        *opened = true;
         if let Some(state) = self.state.upgrade() {
             *state.remote_settings.write() = Some(RemoteSettings {
                 alerts,
@@ -212,6 +209,7 @@ impl Follower {
                 event = name.trim().to_string();
             } else if let Some(data) = line.strip_prefix("data:") {
                 self.dispatch(&event, data.trim())?;
+                *opened = true;
             }
         }
     }

@@ -38,7 +38,14 @@ export interface DeviceInfo {
 }
 
 export type DeviceErrorKind =
-  "not_found" | "permission_denied" | "i2c_dev_not_loaded" | "busy" | "failed" | "unreachable" | "unauthorized";
+  | "not_found"
+  | "permission_denied"
+  | "i2c_dev_not_loaded"
+  | "busy"
+  | "failed"
+  | "unreachable"
+  | "unauthorized"
+  | "remote_failed";
 
 export type DeviceState =
   | { status: "searching" }

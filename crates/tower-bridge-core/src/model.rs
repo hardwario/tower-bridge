@@ -217,6 +217,8 @@ pub enum DeviceErrorKind {
     Unreachable,
     /// A remote bridge's API server refused the token.
     Unauthorized,
+    /// A remote bridge answered with an error.
+    RemoteFailed,
 }
 
 /// Connection state reported by the acquisition thread.
