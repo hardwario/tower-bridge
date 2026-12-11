@@ -12,6 +12,7 @@ use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
+use tower_bridge_service::remote::RemoteError;
 
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, AppState, MqttState};
@@ -44,6 +45,18 @@ fn acq_error(e: AcqError) -> CmdError {
             AcqError::Bus(_) => "bus",
             AcqError::ControlDisabled => "control_disabled",
         }),
+        message: e.to_string(),
+    }
+}
+
+fn remote_error(e: RemoteError) -> CmdError {
+    let code = match e {
+        RemoteError::Status { status: 401, .. } => "unauthorized",
+        RemoteError::Io(_) => "unreachable",
+        e => return acq_error(e.into()),
+    };
+    CmdError {
+        code: Some(code),
         message: e.to_string(),
     }
 }
@@ -125,8 +138,11 @@ pub struct DataRange {
 #[tauri::command]
 pub async fn get_data_range(app: AppHandle) -> CmdResult<Option<DataRange>> {
     let state = app.state::<AppState>();
-    if state.remote().is_some() {
-        return Ok(None);
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.data_range())
+            .await?
+            .map(|r| r.map(|(first, last)| DataRange { first, last }))
+            .map_err(remote_error);
     }
     let db = state.paths.db_file();
     tauri::async_runtime::spawn_blocking(move || {
@@ -146,15 +162,18 @@ pub async fn get_history(
     max_points: Option<usize>,
 ) -> CmdResult<History> {
     let state = app.state::<AppState>();
-    if state.remote().is_some() {
-        return Ok(History::default());
+    let max_points = max_points.unwrap_or(1000).clamp(10, 5000);
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.history(from, to, max_points))
+            .await?
+            .map_err(remote_error);
     }
     let db = state.paths.db_file();
     let interval_ms = i64::try_from(state.settings().sample_interval_ms).unwrap_or(i64::MAX);
     let query = HistoryQuery {
         from,
         to,
-        max_points: max_points.unwrap_or(1000).clamp(10, 5000),
+        max_points,
         sample_interval_ms: interval_ms,
     };
     tauri::async_runtime::spawn_blocking(move || {
@@ -167,8 +186,14 @@ pub async fn get_history(
 
 #[tauri::command]
 pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Vec<AlertLogEntry>> {
-    let db = app.state::<AppState>().paths.db_file();
+    let state = app.state::<AppState>();
     let limit = limit.unwrap_or(50).min(1000);
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.alert_log(limit))
+            .await?
+            .map_err(remote_error);
+    }
+    let db = state.paths.db_file();
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
         store::alert_log(&conn, limit)

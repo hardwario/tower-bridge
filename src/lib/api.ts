@@ -86,7 +86,15 @@ export function errorCode(e: unknown): string | undefined {
 
 /** Message of an error rejected by a Tauri command. */
 export function errorMessage(e: unknown): string {
-  if (errorCode(e) === "control_disabled") return t().overview.controlDisabled;
+  const { overview, banners, data } = t();
+  const text = {
+    control_disabled: overview.controlDisabled,
+    no_data: data.empty,
+    not_connected: overview.notConnectedError,
+    unreachable: banners.remoteUnreachableTitle,
+    unauthorized: banners.remoteUnauthorizedTitle,
+  }[errorCode(e) ?? ""];
+  if (text) return text;
   if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
   return String(e);
 }
