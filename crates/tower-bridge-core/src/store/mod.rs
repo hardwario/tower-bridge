@@ -20,7 +20,9 @@ pub use rusqlite::Connection;
 use rusqlite::{OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-pub use export::{CsvOptions, export_to_file, write_csv};
+#[cfg(feature = "xlsx")]
+pub use export::csv_rows;
+pub use export::{CsvOptions, export_to_file, write_atomically, write_csv};
 pub use history::{History, HistoryQuery, Series, bucket_for, query as history};
 pub use retention::purge_older_than;
 #[cfg(feature = "xlsx")]

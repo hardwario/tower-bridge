@@ -265,6 +265,16 @@ impl Client {
         )
     }
 
+    /// The readings of `[from, to)` as CSV, read as they arrive.
+    pub fn readings_csv(&self, from: i64, to: i64) -> Result<Body, RemoteError> {
+        self.open(
+            self.connect(TIMEOUT)?,
+            "GET",
+            &format!("/api/v1/readings.csv?from={from}&to={to}"),
+            None,
+        )
+    }
+
     /// Open the live events (Server-Sent Events) on `stream`.
     pub fn events(&self, stream: TcpStream) -> Result<Body, RemoteError> {
         self.open(stream, "GET", "/api/v1/events", None)

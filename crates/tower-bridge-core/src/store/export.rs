@@ -90,6 +90,41 @@ pub fn write_csv<W: Write>(
     Ok(n)
 }
 
+/// Read the rows of a CSV in the layout of `write_csv`; also says whether
+/// its temperature is in °F.
+#[cfg(feature = "xlsx")]
+pub fn csv_rows(
+    mut r: impl std::io::BufRead,
+) -> Result<(bool, impl Iterator<Item = Result<super::ExportRow>>)> {
+    let mut header = String::new();
+    r.read_line(&mut header)?;
+    let fahrenheit = header.split(',').nth(4) == Some("temperature_f");
+    let rows = r.lines().map(|line| {
+        let line = line?;
+        let invalid = || {
+            let row: String = line.chars().take(100).collect();
+            StoreError::Export(format!("unexpected CSV row: {row}"))
+        };
+        let f: Vec<&str> = line.split(',').collect();
+        if f.len() != 11 {
+            return Err(invalid());
+        }
+        let mut values = [None; 7];
+        for (v, s) in values.iter_mut().zip(&f[4..]) {
+            if !s.is_empty() {
+                *v = Some(s.parse().map_err(|_| invalid())?);
+            }
+        }
+        Ok(super::ExportRow {
+            ts: f[1].parse().map_err(|_| invalid())?,
+            device: f[2].to_string(),
+            channel: f[3].parse().map_err(|_| invalid())?,
+            values,
+        })
+    });
+    Ok((fahrenheit, rows))
+}
+
 /// Export into `path` atomically: write `<path>.part`, then rename.
 pub fn export_to_file(
     conn: &Connection,
@@ -206,6 +241,34 @@ mod tests {
                 .map(|(a, b)| (a.to_string(), b.to_string()))
                 .collect();
         assert_eq!(keys, expected);
+        Ok(())
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn csv_rows_read_what_write_csv_wrote() -> Result<()> {
+        let mut s = Store::open_in_memory()?;
+        s.insert(&reading(1000, 21.5))?;
+        let mut r = reading(1000, 20.0);
+        r.channel = 1;
+        r.values.humidity = None;
+        s.insert(&r)?;
+        let mut buf = Vec::new();
+        let opts = CsvOptions {
+            fahrenheit: true,
+            sea_level_pa: 101_325.0,
+        };
+        write_csv(s.conn(), 0, i64::MAX, opts, &mut buf, |_, _| true)?;
+        let (fahrenheit, rows) = csv_rows(&buf[..])?;
+        let rows = rows.collect::<Result<Vec<_>>>()?;
+        let row = |channel, t, h| crate::store::ExportRow {
+            ts: 1000,
+            device: "SN1".into(),
+            channel,
+            values: [Some(t), h, None, Some(1000.0), Some(110.9), None, None],
+        };
+        assert!(fahrenheit);
+        assert_eq!(rows, vec![row(0, 70.7, Some(40.0)), row(1, 68.0, None)]);
         Ok(())
     }
 

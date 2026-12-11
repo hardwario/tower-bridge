@@ -1,18 +1,22 @@
 //! Tauri commands used by the dashboard.
 
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
+use tower_bridge_core::api::{Body, read_line};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Reading};
+use tower_bridge_core::model::{
+    DeviceState, Reading, celsius_to_fahrenheit, fahrenheit_to_celsius,
+};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
-use tower_bridge_service::remote::RemoteError;
+use tower_bridge_service::remote::{Client, RemoteError};
 
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, AppState, MqttState};
@@ -236,9 +240,47 @@ struct ExportProgress {
     total: u64,
 }
 
+fn remote_csv(client: &Client, from: i64, to: i64) -> CmdResult<BufReader<Body>> {
+    let mut csv = BufReader::new(client.readings_csv(from, to).map_err(remote_error)?);
+    if csv.fill_buf()?.is_empty() {
+        return Err(CmdError {
+            code: Some("no_data"),
+            message: "no readings in this range".into(),
+        });
+    }
+    Ok(csv)
+}
+
+fn download_csv(
+    client: &Client,
+    path: &Path,
+    from: i64,
+    to: i64,
+    handle: &AppHandle,
+) -> CmdResult<u64> {
+    let mut csv = remote_csv(client, from, to)?;
+    store::write_atomically(path, |f| -> CmdResult<u64> {
+        let mut out = BufWriter::new(f);
+        let mut line = String::new();
+        let mut lines = 0u64;
+        while read_line(&mut csv, &mut line).map_err(|e| remote_error(e.into()))? > 0 {
+            out.write_all(line.as_bytes())?;
+            line.clear();
+            lines += 1;
+            if lines.is_multiple_of(10_000) {
+                let done = lines - 1;
+                let _ = handle.emit("export-progress", ExportProgress { done, total: 0 });
+            }
+        }
+        out.flush()?;
+        Ok(lines - 1)
+    })
+}
+
 #[tauri::command]
 pub async fn export_csv(app: AppHandle, from: i64, to: i64) -> CmdResult<Option<ExportResult>> {
     let state = app.state::<AppState>();
+    let remote = state.remote();
     let db = state.paths.db_file();
     let settings = state.settings();
     let name = format!(
@@ -258,6 +300,10 @@ pub async fn export_csv(app: AppHandle, from: i64, to: i64) -> CmdResult<Option<
             return Ok(None);
         };
         let path = path.into_path()?;
+        if let Some(client) = remote {
+            let rows = download_csv(&client, &path, from, to, &handle)?;
+            return Ok(Some(ExportResult { path, rows }));
+        }
         let conn = store::open_reader(&db)?;
         let opts = CsvOptions {
             fahrenheit: settings.temperature_unit == TemperatureUnit::Fahrenheit,
@@ -293,6 +339,7 @@ pub async fn export_xlsx(
     datetime_format: Option<String>,
 ) -> CmdResult<Option<ExportResult>> {
     let state = app.state::<AppState>();
+    let remote = state.remote();
     let db = state.paths.db_file();
     let settings = state.settings();
     let name = format!(
@@ -313,7 +360,6 @@ pub async fn export_xlsx(
             return Ok(None);
         };
         let path = path.into_path()?;
-        let conn = store::open_reader(&db)?;
         let fahrenheit = settings.temperature_unit == TemperatureUnit::Fahrenheit;
         let opts = CsvOptions {
             fahrenheit,
@@ -339,11 +385,36 @@ pub async fn export_xlsx(
             co2: format!("{} (ppm)", tr.metric(Metric::Co2)),
             voc: format!("{} (ppb)", tr.metric(Metric::Voc)),
         };
-        let rows =
-            store::export_xlsx_to_file(&conn, &path, from, to, opts, &labels, |done, total| {
-                let _ = handle.emit("export-progress", ExportProgress { done, total });
-                true
-            })?;
+        let progress = |done, total| {
+            let _ = handle.emit("export-progress", ExportProgress { done, total });
+            true
+        };
+        if let Some(client) = remote {
+            let (csv_fahrenheit, rows) = store::csv_rows(remote_csv(&client, from, to)?)?;
+            let read_failed = std::cell::Cell::new(false);
+            let rows = rows.map(|r| {
+                read_failed.set(matches!(r, Err(store::StoreError::Io(_))));
+                r.map(|mut r| {
+                    // The bridge writes the temperature in its own unit.
+                    if csv_fahrenheit != fahrenheit {
+                        r.values[0] = r.values[0].map(if fahrenheit {
+                            celsius_to_fahrenheit
+                        } else {
+                            fahrenheit_to_celsius
+                        });
+                    }
+                    r
+                })
+            });
+            let rows =
+                store::write_xlsx(&path, rows, 0, &labels, progress).map_err(|e| match e {
+                    store::StoreError::Io(e) if read_failed.get() => remote_error(e.into()),
+                    e => e.into(),
+                })?;
+            return Ok(Some(ExportResult { path, rows }));
+        }
+        let conn = store::open_reader(&db)?;
+        let rows = store::export_xlsx_to_file(&conn, &path, from, to, opts, &labels, progress)?;
         Ok(Some(ExportResult { path, rows }))
     })
     .await?
