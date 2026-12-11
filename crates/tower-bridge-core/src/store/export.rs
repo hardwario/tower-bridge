@@ -99,10 +99,7 @@ pub fn export_to_file(
     opts: CsvOptions,
     progress: impl FnMut(u64, u64) -> bool,
 ) -> Result<u64> {
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let part = std::path::PathBuf::from(part);
-    let result = File::create(&part).map_err(StoreError::from).and_then(|f| {
+    write_atomically(path, |f| {
         write_csv(
             conn,
             from,
@@ -111,11 +108,21 @@ pub fn export_to_file(
             BufWriter::with_capacity(64 * 1024, f),
             progress,
         )
-    });
-    match result {
-        Ok(n) => {
+    })
+}
+
+/// Write `path` through `<path>.part`: renamed when `write` succeeds, removed when it fails.
+pub fn write_atomically<T, E: From<std::io::Error>>(
+    path: &Path,
+    write: impl FnOnce(File) -> std::result::Result<T, E>,
+) -> std::result::Result<T, E> {
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = std::path::PathBuf::from(part);
+    match File::create(&part).map_err(E::from).and_then(write) {
+        Ok(v) => {
             std::fs::rename(&part, path)?;
-            Ok(n)
+            Ok(v)
         }
         Err(e) => {
             let _ = std::fs::remove_file(&part);
