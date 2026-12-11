@@ -112,7 +112,7 @@ Ukazuje moduly nalezené na jednotlivých kanálech I²C (včetně Relay Module)
 
 ## Data {#data}
 
-Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Exporty mají jeden řádek pro každé měření a kanál I²C. Grafy jsou na Nástěnce.
+Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Soubory XLSX uvádějí každý čas dvakrát, místní a v UTC (sloupec **Čas (UTC)**), takže hodinu, která se na konci letního času opakuje, lze rozlišit; v CSV nese sloupec `timestamp` posun od UTC. Exporty mají jeden řádek pro každé měření a kanál I²C. Grafy jsou na Nástěnce. Když aplikace sleduje [vzdálený bridge](#remote-bridge), tabulka, grafy, poslední upozornění i oba exporty pocházejí z druhého počítače; soubory CSV se uloží tak, jak je zapíše on, s teplotou v jednotce nastavené tam.
 
 ![Data](images/cs/data.webp)
 
@@ -145,7 +145,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 Bridge Module může být připojený i k jinému počítači, třeba k Raspberry Pi, na kterém běží `tower-bridge-cli run` ([Příkazová řádka](#cli)). Tam zastavte `run` a zapněte jeho API server s přístupem ze sítě a se změnami: `tower-bridge-cli config set api.enabled true` a totéž s `api.allow_lan` a `api.allow_control`. Změny dovolí této aplikaci přepínat relé, zapisovat NFC Tag a měnit limity upozornění. Přístupový token vypíše `tower-bridge-cli config get api.token`. Pak `run` znovu spusťte.
 
-V této aplikaci zvolte v části Bridge **Vzdálený** a vyplňte pole **Adresa** (například `raspberrypi.local`, s `:port`, pokud není 8180) a **Přístupový token**. Nástěnka, relé, GPS, NFC a upozornění pak fungují stejně jako s Bridge Module u tohoto počítače a aplikace se po výpadku spojení připojí sama znovu. Historii ukládá, limity upozornění hlídá a do MQTT publikuje ten druhý počítač: limity změněné tady se uloží tam, interval měření se nastavuje tam a části Měření, MQTT a API a MCP jsou tady skryté. Stránka Data a grafy jeho historii zatím neukazují.
+V této aplikaci zvolte v části Bridge **Vzdálený** a vyplňte pole **Adresa** (například `raspberrypi.local`, s `:port`, pokud není 8180) a **Přístupový token**. Nástěnka, relé, GPS, NFC a upozornění pak fungují stejně jako s Bridge Module u tohoto počítače a aplikace se po výpadku spojení připojí sama znovu. Historii ukládá, limity upozornění hlídá a do MQTT publikuje ten druhý počítač: limity změněné tady se uloží tam, interval měření se nastavuje tam a části Měření, MQTT a API a MCP jsou tady skryté.
 
 Token jde po síti nešifrovaný, proto vzdálený bridge používejte jen v síti, které důvěřujete. Dokud aplikace sleduje vzdálený bridge, neběží v ní API server, takže příkazy `tower-bridge-cli` na tomto počítači skončí s návratovým kódem 3.
 

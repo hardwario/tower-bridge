@@ -18,13 +18,15 @@ use std::path::Path;
 
 pub use rusqlite::Connection;
 use rusqlite::{OpenFlags, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-pub use export::{CsvOptions, export_to_file, write_csv};
+#[cfg(feature = "xlsx")]
+pub use export::csv_rows;
+pub use export::{CsvOptions, export_to_file, write_atomically, write_csv};
 pub use history::{History, HistoryQuery, Series, bucket_for, query as history};
 pub use retention::purge_older_than;
 #[cfg(feature = "xlsx")]
-pub use xlsx::{XlsxLabels, export_xlsx_to_file};
+pub use xlsx::{ExportRow, XlsxLabels, export_xlsx_to_file, write_xlsx};
 
 use crate::alerts::{AlertEvent, AlertKind, Bound};
 use crate::model::Reading;
@@ -240,7 +242,7 @@ pub fn open_reader(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AlertLogEntry {
     pub ts: i64,

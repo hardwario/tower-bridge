@@ -90,6 +90,8 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn latest(&self) -> Vec<Reading>;
     fn sample_interval_ms(&self) -> u64;
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError>;
+    /// Time of the first and the last stored reading; `None` when there are none.
+    fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError>;
     /// CSV export of individual readings in `[from, to)`.
     /// Write the readings of the range as CSV into `out`, row by row.
     fn csv(&self, from: i64, to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError>;
@@ -303,6 +305,9 @@ pub(crate) mod testing {
                 co2: Vec::new(),
                 voc: Vec::new(),
             })
+        }
+        fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError> {
+            Ok(Some((NOW - 86_400_000, NOW)))
         }
         fn csv(&self, _from: i64, _to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {
             out.write_all(b"timestamp,unix_ms\n")

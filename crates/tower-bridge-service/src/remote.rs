@@ -16,7 +16,7 @@ use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
-use tower_bridge_core::store::History;
+use tower_bridge_core::store::{AlertLogEntry, History};
 
 use crate::settings::ApiSettings;
 use crate::state::MqttState;
@@ -69,6 +69,12 @@ struct Alerts {
 #[derive(Deserialize)]
 struct Latest {
     readings: Vec<Reading>,
+}
+
+#[derive(Deserialize)]
+struct Range {
+    first: i64,
+    last: i64,
 }
 
 #[derive(Deserialize)]
@@ -194,6 +200,25 @@ impl Client {
         )
     }
 
+    pub fn data_range(&self) -> Result<Option<(i64, i64)>, RemoteError> {
+        let body = self.open(
+            self.connect(TIMEOUT)?,
+            "GET",
+            "/api/v1/readings/range",
+            None,
+        )?;
+        let raw = read_body(body)?;
+        if raw.is_empty() {
+            return Ok(None);
+        }
+        let r: Range = serde_json::from_slice(&raw)?;
+        Ok(Some((r.first, r.last)))
+    }
+
+    pub fn alert_log(&self, limit: usize) -> Result<Vec<AlertLogEntry>, RemoteError> {
+        self.call("GET", &format!("/api/v1/alerts/log?limit={limit}"), None)
+    }
+
     pub fn identify(&self) -> Result<(), RemoteError> {
         self.call::<Value>("POST", "/api/v1/device/identify", Some(json!({})))
             .map(|_| ())
@@ -237,6 +262,16 @@ impl Client {
             "PUT",
             &format!("/api/v1/alerts/{}", metric.as_str()),
             Some(serde_json::to_value(rule)?),
+        )
+    }
+
+    /// The readings of `[from, to)` as CSV, read as they arrive.
+    pub fn readings_csv(&self, from: i64, to: i64) -> Result<Body, RemoteError> {
+        self.open(
+            self.connect(TIMEOUT)?,
+            "GET",
+            &format!("/api/v1/readings.csv?from={from}&to={to}"),
+            None,
         )
     }
 

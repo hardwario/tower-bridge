@@ -112,7 +112,7 @@ Shows the modules found on each I²C channel (the Relay Module included). **Iden
 
 ## Data {#data}
 
-Shows the stored readings for the same time spans as the Dashboard, 1 hour up to 365 days, or for a custom range, as a table with the newest first. Each row averages a stretch of time that grows with the range; the line under the table says how long. **Export CSV** and **Export XLSX** save every individual reading of the selected range; XLSX files use your date and time format. Exports have one row per measurement and I²C channel. The charts are on the Dashboard.
+Shows the stored readings for the same time spans as the Dashboard, 1 hour up to 365 days, or for a custom range, as a table with the newest first. Each row averages a stretch of time that grows with the range; the line under the table says how long. **Export CSV** and **Export XLSX** save every individual reading of the selected range; XLSX files use your date and time format. XLSX files give each time twice, in local time and in UTC (the column **Time (UTC)**), so the hour repeated at the end of daylight saving time can be told apart; in CSV the `timestamp` carries the UTC offset. Exports have one row per measurement and I²C channel. The charts are on the Dashboard. When the app follows a [remote bridge](#remote-bridge), the table, the charts, the recent alerts and both exports come from the other computer; CSV files are saved as it writes them, with the temperature in the unit set there.
 
 ![Data](images/en/data.webp)
 
@@ -145,7 +145,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 The Bridge Module can also sit on another computer, such as a Raspberry Pi, that runs `tower-bridge-cli run` ([Command line](#cli)). Stop `run` there and switch on its API server with network access and changes: `tower-bridge-cli config set api.enabled true`, then the same with `api.allow_lan` and `api.allow_control`. Changes let this app switch the relay, write the NFC Tag and change alert limits. `tower-bridge-cli config get api.token` prints the access token. Then start `run` again.
 
-In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
+In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here.
 
 The token travels unencrypted, so use a remote bridge only on a network you trust. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
 
