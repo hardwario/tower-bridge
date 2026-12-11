@@ -145,7 +145,7 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 Bridge Module może być też podłączony do innego komputera, na przykład Raspberry Pi, na którym działa `tower-bridge-cli run` ([Wiersz poleceń](#cli)). Zatrzymaj tam `run` i włącz jego serwer API z dostępem z sieci i ze zmianami: `tower-bridge-cli config set api.enabled true` i to samo z `api.allow_lan` oraz `api.allow_control`. Zmiany pozwalają tej aplikacji przełączać przekaźnik, zapisywać NFC Tag i zmieniać limity alarmów. Token dostępu wypisze `tower-bridge-cli config get api.token`. Potem uruchom `run` ponownie.
 
-W tej aplikacji wybierz w części Bridge **Zdalny** i wpisz **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli nie 8180) oraz **Token dostępu**. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja połączy się sama ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
+W tej aplikacji wybierz w części Bridge **Zdalny** i wpisz **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli nie 8180) oraz **Token dostępu**. **Znalezione w sieci** pokazuje komputery, których serwer API ogłasza się w sieci (zob. [API i MCP](#api)); wybranie jednego wpisuje jego adres IP i port w pole Adres. Wybór znalezionego bridge'a usuwa token dostępu, wpisz więc token wybranego bridge'a. Jego adres IP może się zmienić, gdy router przydzieli nowy; nazwa taka jak raspberrypi.local pozostaje ważna. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja połączy się sama ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
 
 Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge'a tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 
@@ -161,7 +161,7 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 ### API i MCP {#api}
 
-Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
+Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. Z opcją **Ogłaszaj w sieci** (domyślnie włączona) i **Zezwalaj na dostęp z sieci** inne komputery w sieci znajdą ten serwer w ustawieniach Bridge pod Znalezione w sieci.
 
 ### Aktualizacje {#updates}
 

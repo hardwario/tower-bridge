@@ -51,6 +51,8 @@ const LABELS = [
   "settings.bridge.remote",
   "settings.bridge.address",
   "settings.bridge.token",
+  "settings.bridge.found",
+  "settings.api.announce",
   "overview.interval",
   "nfc.write",
   "manual.notices",

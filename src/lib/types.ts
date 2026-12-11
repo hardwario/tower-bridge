@@ -133,6 +133,7 @@ export interface ApiSettings {
   enabled: boolean;
   port: number;
   allow_lan: boolean;
+  announce: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;
@@ -145,6 +146,14 @@ export interface BridgeSettings {
   mode: BridgeMode;
   address: string;
   token: string;
+}
+
+/** An API server announced on the network. */
+export interface FoundBridge {
+  name: string;
+  /** IPv4 address and port. */
+  address: string;
+  version: string;
 }
 
 export interface Settings {

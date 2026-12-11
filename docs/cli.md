@@ -177,6 +177,7 @@ tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config set api.enabled true          # the other commands, the dashboard, REST
 tower-bridge-cli config set api.mcp true              # MCP for AI assistants
 tower-bridge-cli config set api.allow_control true    # switching the relay, writing the NFC Tag
+tower-bridge-cli config set api.announce false        # no mDNS announcement with api.allow_lan
 ```
 
 ### systemd (Linux, Raspberry Pi)

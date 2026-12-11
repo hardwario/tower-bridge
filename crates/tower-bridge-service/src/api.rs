@@ -17,6 +17,7 @@ use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
 
+use crate::mdns::Announcer;
 use crate::paths::Paths;
 use crate::service::Mode;
 use crate::settings::{Settings, TemperatureUnit};
@@ -26,6 +27,7 @@ use crate::state::{ApiState, ServiceState};
 #[derive(Default)]
 pub(crate) struct ApiController {
     server: Mutex<Option<(SocketAddr, ApiServer)>>,
+    announcer: Mutex<Option<(u16, Announcer)>>,
 }
 
 /// Where the server listens with these settings.
@@ -48,6 +50,9 @@ impl ServiceState {
         let mut guard = self.api_server.server.lock();
         let current = guard.as_ref().map(|(addr, _)| *addr);
         if current == desired && !matches!(*self.api.read(), ApiState::Error { .. }) {
+            let port = guard.as_ref().map(|(_, server)| server.local_addr().port());
+            drop(guard);
+            self.announce(&settings, port);
             return;
         }
         if let Some((_, mut server)) = guard.take() {
@@ -78,12 +83,30 @@ impl ServiceState {
                 }
             },
         };
+        let port = guard.as_ref().map(|(_, server)| server.local_addr().port());
         drop(guard);
+        self.announce(&settings, port);
         *self.api.write() = state.clone();
         self.observer().api(self, &state);
     }
 
+    fn announce(&self, settings: &Settings, port: Option<u16>) {
+        let port = port.filter(|_| settings.api.allow_lan && settings.api.announce);
+        let mut announcer = self.api_server.announcer.lock();
+        if announcer.as_ref().map(|(p, _)| *p) == port {
+            return;
+        }
+        *announcer = None;
+        if let Some(port) = port {
+            match Announcer::new(port, &self.version) {
+                Ok(a) => *announcer = Some((port, a)),
+                Err(e) => warn!("mDNS: cannot announce the API server: {e}"),
+            }
+        }
+    }
+
     pub(crate) fn stop_api(&self) {
+        self.api_server.announcer.lock().take();
         if let Some((_, mut server)) = self.api_server.server.lock().take() {
             server.stop();
         }
