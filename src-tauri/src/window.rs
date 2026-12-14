@@ -97,13 +97,16 @@ pub fn show_dashboard(app: &AppHandle) {
         && let Some(dir) = state.paths.webview_dir()
     {
         // WKWebView takes no folder; macOS 14 and newer take a store id.
+        // Tauri 2.13 renamed it profile_identifier and passes the same bytes
+        // to the same WebKit store, so the saved layouts stay. Only on macOS:
+        // on Windows it would be a new WebView2 profile, losing them.
         #[cfg(target_os = "macos")]
         {
             let mut id = [0u8; 16];
             for (i, b) in dir.to_string_lossy().bytes().enumerate() {
                 id[i % 16] = id[i % 16].wrapping_mul(31).wrapping_add(b);
             }
-            builder = builder.data_store_identifier(id);
+            builder = builder.profile_identifier(id);
         }
         builder = builder.data_directory(dir);
     }
