@@ -38,6 +38,9 @@
 - A Climate Module R1 is recognized only when all four of its parts answer at
   their default addresses. A Humidity Tag and a Temperature Tag on one channel
   were taken for an R1 before; now they show as the two tags.
+- **Rescan** looks for the NFC Tag and the GPS Module right away, with the
+  sensors. Before, one plugged in later was found only at the next
+  once-a-minute probe.
 
 ## 1.1.2 (2026-12-14)
 
