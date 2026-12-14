@@ -65,6 +65,10 @@ impl MockBus {
         self.channels[channel].insert(addr, dev);
     }
 
+    pub fn detach(&mut self, channel: usize, addr: u8) {
+        self.channels[channel].remove(&addr);
+    }
+
     pub fn detach_all(&mut self, channel: usize) {
         self.channels[channel].clear();
     }
