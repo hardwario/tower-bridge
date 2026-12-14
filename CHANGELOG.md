@@ -41,6 +41,14 @@
 - **Rescan** looks for the NFC Tag and the GPS Module right away, with the
   sensors. Before, one plugged in later was found only at the next
   once-a-minute probe.
+- `tower-bridge-cli` and the MCP stdio bridge send the access token only to
+  the API server of the instance running in the data folder (its port is in
+  `api-port.txt`), not to whatever program listens on the configured port.
+  Next to a TOWER Bridge older than 1.2.0 the CLI stops with exit code 3.
+- The dashboard window may only listen to the app's events and call its
+  commands, instead of the whole default set of Tauri permissions.
+- The Linux CLI builds use the `cross` images pinned by digest, so a moved
+  tag cannot change what they are built in.
 
 ## 1.1.2 (2026-12-14)
 
@@ -56,14 +64,6 @@
   rustls 0.23.49, tokio 1.54.2, rust_xlsxwriter 0.105, Svelte 5.60, Vite 8.4,
   and other updates. Building from source needs Node.js 26, the current LTS,
   instead of 22.
-- `tower-bridge-cli` and the MCP stdio bridge send the access token only to
-  the API server of the instance running in the data folder (its port is in
-  `api-port.txt`), not to whatever program listens on the configured port.
-  Next to a TOWER Bridge older than 1.2.0 the CLI stops with exit code 3.
-- The dashboard window may only listen to the app's events and call its
-  commands, instead of the whole default set of Tauri permissions.
-- The Linux CLI builds use the `cross` images pinned by digest, so a moved
-  tag cannot change what they are built in.
 
 ## 1.1.1 (2026-11-10)
 
