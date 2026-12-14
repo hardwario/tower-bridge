@@ -18,6 +18,17 @@
   and a menu at the top of the sidebar switches between them and this
   computer. The app follows the selected one, and notifications, the tray and
   the Alerts page name it.
+- Local API: with network access on, **HTTPS** (`api.tls`) makes other
+  computers connect over HTTPS, with a self-signed certificate created in the
+  data folder (`api-cert.pem`, `api-key.pem`); its SHA-256 fingerprint shows
+  in Settings, in the log and in `tower-bridge-cli status`. Plain HTTP still
+  works over loopback and gets `400 https_required` from the network
+  (see [docs/api.md](docs/api.md#https)).
+- Remote bridge: **Encrypted connection (HTTPS)** in Settings, Bridge connects
+  to a remote bridge with HTTPS on. Its certificate's fingerprint is pasted
+  there like the token; nothing, not even the token, is sent to a certificate
+  with another one, and the Dashboard says when it does not match (see the
+  manual's Remote bridge section).
 - Not yet with a remote bridge: the Data page and the charts do not show its
   history.
 

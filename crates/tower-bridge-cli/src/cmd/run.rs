@@ -92,7 +92,7 @@ impl Observer for LogObserver {
     fn api(&self, state: &ServiceState, a: &ApiState) {
         match a {
             ApiState::Disabled => {}
-            ApiState::Running { address, url } => {
+            ApiState::Running { address, url, .. } => {
                 let s = state.settings();
                 info!(
                     "API server on {address} ({url}{}{})",
@@ -105,7 +105,7 @@ impl Observer for LogObserver {
                 );
             }
             ApiState::Error { port, message } => {
-                warn!("API server cannot listen on port {port}: {message}")
+                warn!("API server on port {port} did not start: {message}")
             }
         }
     }

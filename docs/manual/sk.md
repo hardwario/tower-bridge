@@ -149,7 +149,9 @@ V tejto aplikácii otvorte Nastavenia, v časti Bridge kliknite na **Pridať bri
 
 Pre každý počítač pridajte jeden bridge, napríklad Kancelária a Sklad. Aplikácia sleduje len vybraný bridge; jeho názov je na začiatku oznámení, v ponuke v lište ponúk alebo v oblasti oznámení a pod nadpisom stránky Upozornenia. Názov nesmie byť prázdny ani rovnaký ako pri inom bridge. **Odobrať** bridge hneď a bez otázky zmaže zo zoznamu; ak bol vybraný, aplikácia sa vráti k tomuto počítaču. Výber zostane aj po reštarte aplikácie.
 
-Token ide po sieti nešifrovaný, preto vzdialený bridge používajte len v sieti, ktorej dôverujete. Kým aplikácia sleduje vzdialený bridge, nebeží v nej API server, takže príkazy `tower-bridge-cli` na tomto počítači skončia s návratovým kódom 3.
+Pre šifrované spojenie tam pred spustením `run` zadajte ešte `tower-bridge-cli config set api.tls true`; jeho log a `tower-bridge-cli status` potom ukážu odtlačok certifikátu (SHA-256). Tu zapnite **Šifrované spojenie (HTTPS)** a ten odtlačok vložte do poľa **Odtlačok certifikátu**. Aplikácia sa pripojí len k vzdialenému bridge, ktorého certifikát mu zodpovedá, a inému nepošle nič, ani token. Keď sa certifikát neskôr zmení (lebo ho tam niekto zmazal a vytvoril znova), Nástenka hlási, že sa nezhoduje, kým nevložíte nový odtlačok; ak ho nikto nevymenil, môže spojenie niekto odpočúvať.
+
+Bez HTTPS idú token aj dáta po sieti nešifrovane, preto vzdialený bridge používajte len v sieti, ktorej dôverujete. Spojenie zašifruje aj VPN ako Tailscale alebo WireGuard a dosiahne na vzdialený bridge aj mimo miestnej siete; adresou je potom jeho adresa vo VPN. Kým aplikácia sleduje vzdialený bridge, nebeží v nej API server, takže príkazy `tower-bridge-cli` na tomto počítači skončia s návratovým kódom 3.
 
 ### MQTT {#mqtt}
 
@@ -163,7 +165,7 @@ So zapnutým **Povoliť ovládanie relé** prijíma relé `true` alebo `false` n
 
 ### API a MCP {#api}
 
-Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach.
+Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach. So zapnutým **HTTPS** sa navyše musia pripojiť cez HTTPS; nastavenia ukazujú odtlačok certifikátu (SHA-256), ktorý vložte v Nastaveniach, Bridge na počítači, ktorý sa sem pripája. Certifikát je v priečinku s dátami ako `api-cert.pem` a `api-key.pem`; pre nový oba zmažte a API server vypnite a znova zapnite.
 
 ### Aktualizácie {#updates}
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::json;
+use tower_bridge_core::api::tls;
 use tower_bridge_core::model::{DeviceState, Metric};
 use tower_bridge_service::{Mode, MqttState, Silent};
 
@@ -40,6 +41,17 @@ pub fn status(ctx: &Ctx, out: Out) -> Result<()> {
         output::json(&json!({ "via": access.describe(), "status": &snap }))?;
     } else if failure.is_none() {
         print_snapshot(out, &snap, &access.describe());
+        // Only a running instance serves HTTPS, so only it has a fingerprint.
+        if matches!(access, Access::Remote(_))
+            && let (Ok(s), Ok(paths)) = (ctx.settings(), ctx.paths())
+            && s.api.enabled
+            && s.api.allow_lan
+            && s.api.tls
+            && let Ok(fingerprint) = tls::file_fingerprint(&paths.api_cert_file())
+        {
+            let text = format!("HTTPS, certificate SHA-256 {fingerprint}");
+            line(out, "API server", &text);
+        }
     }
     access.close();
     failure.map_or(Ok(()), Err)

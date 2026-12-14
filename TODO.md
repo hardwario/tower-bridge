@@ -17,6 +17,15 @@ Open:
 - On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
 - A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
 
+**HTTPS for the API server and the remote bridge** (asked for on 2026-12-07). Done: HTTPS on the API server (`api.tls`: a self-signed certificate in the data folder; its fingerprint in Settings, API & MCP, in the log and in `status`; plain HTTP from the network gets 400 `https_required`) and the desktop app's remote bridge over HTTPS (`bridge.tls`, the fingerprint pasted in Settings, Bridge as `bridge.fingerprint`), with the manual's note on Tailscale and WireGuard. The user tried both on 2026-12-09 on Linux with a real bridge (Climate Module R2 on channel 0, Humidity Tag on channel 1): HTTPS and the 400 for plain HTTP, the same fingerprint in the log, `status` and openssl, a missing key file, a new certificate, a missing, pasted and wrong fingerprint, HTTPS switched off and on again, a server without HTTPS, the USB cable pulled while following.
+
+Open:
+
+- With several remote bridges (#38): `tls` and `fingerprint` are per remote (done in the merge on `dev-hynek-host`).
+- The mDNS announcement carries no HTTPS flag, so a found bridge with HTTPS first shows the banner about HTTPS at one end only.
+- History and exports from a remote bridge: a certificate error must not read "Bridge Module is not connected".
+- The manual should say to replace the token after turning HTTPS on: it travelled unencrypted before.
+
 **Several remote bridges** (Settings keeps named remote bridges in `bridge.remotes`; the menu at the top of the sidebar chooses the one followed, `bridge.selected`). Not tried on hardware yet.
 
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14; the draft release waits for docs/release.md steps 3 to 5: approve the signing jobs, check and publish the draft, submit the Windows exes to AVG and Avast). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):

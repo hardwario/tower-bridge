@@ -86,7 +86,7 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   alerts.rs                 pure alert engine (limits, hysteresis, repeat interval)
   store/                    SQLite schema, bucketed history, retention, CSV and XLSX export
   mqtt.rs                   client of the user's broker (rumqttc), publishing, relay commands
-  api/                      REST, OpenAPI, live events (SSE), MCP (HTTP and stdio), security
+  api/                      REST, OpenAPI, live events (SSE), MCP (HTTP and stdio), security, HTTPS (tls.rs)
 crates/tower-bridge-service/ the service the app and the CLI share; no Tauri dependency
   service.rs                start and stop: instance lock, settings, store, acquisition, hub, API (Mode::Full or Session)
   hub.rs                    fans out acquisition events to the store, alerts, MQTT, the Observer and the API's event stream
@@ -310,3 +310,5 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-12-14. rustls 0.23.49 deprecated `ClientConfig::builder()`, which took the provider from the crate features. The MQTT TLS setup names aws-lc-rs (`builder_with_provider`, then `with_safe_default_protocol_versions`), as the update check already did.
 - 2026-12-14. Tauri 2.13 renamed `data_store_identifier` to `profile_identifier`. On macOS the same 16 bytes reach the same WKWebsiteDataStore, so the dashboard's localStorage stays. On Windows `profile_identifier` selects a WebView2 named profile, a new and empty storage, so it stays macOS-only. The tray's template icon is now `icon_templated` and `set_icon_templated`. On Linux it moved to gtk 0.19 and webkit2gtk 3, which need the same system libraries (WebKitGTK 4.1 2.40, GTK 3.24, GLib 2.70), so Ubuntu 22.04's packages still do; libxdo is no longer used.
 - 2026-12-14. A pulse's end by the wall clock is a `SystemTime` (`PendingPulse::until`), not Unix milliseconds: rounded down to the millisecond, the wall clock ended pulses up to 1 ms short, and `pulse_switches_over_and_back` failed about once in 40 runs (once in CI). The API still reports `pulse_until` in milliseconds.
+- 2026-12-07. The API server serves HTTPS and plain HTTP on one port and tells them apart by the first byte (0x16 starts a TLS handshake): the CLI, the MCP stdio bridge and local scripts keep plain HTTP on loopback, while plain HTTP from the network gets `https_required`. The handshake runs in a task of its own (`server.rs`, `secure`) under the idle timeout, so a slow client cannot hold up `accept`.
+- 2026-12-07. rcgen's `aws_lc_rs` feature names `x509-parser?/verify-aws`, a weak feature of a dependency nobody enables; Cargo still puts x509-parser and its dependencies (asn1-rs, der-parser, oid-registry and more) into Cargo.lock and `cargo metadata`, so the third-party notices list them although they are not built (`cargo tree -e normal` shows only rcgen, pem and yasna).

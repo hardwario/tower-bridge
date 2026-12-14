@@ -294,6 +294,10 @@ pub struct RemoteBridge {
     /// The remote instance's API server, `host` or `host:port`.
     pub address: String,
     pub token: String,
+    /// Connect over HTTPS.
+    pub tls: bool,
+    /// SHA-256 fingerprint of the trusted certificate; empty until the user pastes one.
+    pub fingerprint: String,
 }
 
 /// Where the desktop app's bridge is: plugged in here (`selected` empty), or
@@ -338,6 +342,8 @@ pub struct ApiSettings {
     pub port: u16,
     /// Listen on all interfaces; the access token is then required.
     pub allow_lan: bool,
+    /// With `allow_lan`, take only HTTPS from the network.
+    pub tls: bool,
     /// Serve the MCP endpoint at /mcp.
     pub mcp: bool,
     /// Let API and MCP clients change alert limits and blink the LED.
@@ -351,6 +357,7 @@ impl Default for ApiSettings {
             enabled: false,
             port: 8180,
             allow_lan: false,
+            tls: false,
             mcp: false,
             allow_control: false,
             token: String::new(),
@@ -1188,6 +1195,7 @@ mod tests {
             name: " Sklad ".into(),
             address: " pi.local ".into(),
             token: " t ".into(),
+            ..Default::default()
         });
         s.bridge.selected = "Sklad".into();
         let s = s.validated();

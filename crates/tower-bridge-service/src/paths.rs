@@ -65,6 +65,15 @@ impl Paths {
         self.data_dir.join("tower-bridge.db")
     }
 
+    /// The API server's HTTPS certificate and its key.
+    pub fn api_cert_file(&self) -> PathBuf {
+        self.data_dir.join("api-cert.pem")
+    }
+
+    pub fn api_key_file(&self) -> PathBuf {
+        self.data_dir.join("api-key.pem")
+    }
+
     pub fn logs_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
     }

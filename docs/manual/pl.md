@@ -149,7 +149,9 @@ W tej aplikacji otwórz Ustawienia, w części Bridge kliknij **Dodaj bridge** i
 
 Dodaj jeden bridge dla każdego komputera, na przykład Biuro i Magazyn. Aplikacja śledzi tylko wybrany bridge; jego nazwa jest na początku powiadomień, w menu na pasku menu lub w zasobniku oraz pod tytułem strony Alarmy. Nazwa nie może być pusta ani taka sama jak nazwa innego bridge'a. **Usuń** od razu i bez pytania usuwa bridge z listy; jeśli był wybrany, aplikacja wraca do tego komputera. Wybór zostaje zachowany po ponownym uruchomieniu aplikacji.
 
-Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge'a tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
+Aby połączenie było szyfrowane, przed uruchomieniem `run` wpisz tam jeszcze `tower-bridge-cli config set api.tls true`; jego log i `tower-bridge-cli status` pokażą wtedy odcisk certyfikatu (SHA-256). Tutaj włącz **Szyfrowane połączenie (HTTPS)** i wklej ten odcisk w polu **Odcisk certyfikatu**. Aplikacja połączy się tylko ze zdalnym bridge'em, którego certyfikat do niego pasuje, a innemu nie wyśle nic, nawet tokenu. Jeśli certyfikat później się zmieni (tam usunięty i utworzony ponownie), Pulpit zgłasza, że się nie zgadza, dopóki nie wkleisz nowego odcisku; jeśli nikt go nie wymienił, ktoś może podsłuchiwać połączenie.
+
+Bez HTTPS token i dane są przesyłane bez szyfrowania, więc wtedy używaj zdalnego bridge'a tylko w sieci, której ufasz. Połączenie zaszyfruje też VPN, taki jak Tailscale lub WireGuard, i dosięgnie zdalnego bridge'a również spoza sieci lokalnej; adresem jest wtedy jego adres w VPN. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 
 ### MQTT {#mqtt}
 
@@ -163,7 +165,7 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 ### API i MCP {#api}
 
-Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach.
+Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. Przy włączonym **HTTPS** muszą też łączyć się przez HTTPS; ustawienia pokazują odcisk certyfikatu (SHA-256), który wklej w Ustawieniach, Bridge na komputerze, który łączy się tutaj. Certyfikat leży w folderze danych jako `api-cert.pem` i `api-key.pem`; aby uzyskać nowy, usuń oba pliki i wyłącz oraz włącz serwer API.
 
 ### Aktualizacje {#updates}
 

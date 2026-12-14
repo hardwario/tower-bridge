@@ -20,7 +20,7 @@ use crate::observer::Observer;
 use crate::paths::Paths;
 use crate::remote::Client;
 use crate::service::Mode;
-use crate::settings::Settings;
+use crate::settings::{RemoteBridge, Settings};
 use crate::source::{self, RemoteSettings};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +56,8 @@ pub enum ApiState {
         address: String,
         /// URL usable from this computer.
         url: String,
+        /// SHA-256 of the HTTPS certificate, when the network gets HTTPS.
+        fingerprint: Option<String>,
     },
     #[serde(rename_all = "snake_case")]
     Error {
@@ -129,15 +131,14 @@ impl ServiceState {
     pub fn remote(&self) -> Option<Client> {
         let settings = self.settings();
         let r = settings.bridge.selected().filter(|_| self.remote_bridge)?;
-        Some(Client::new(&r.address, &r.token))
+        Some(client(r))
     }
 
     /// Whether the change needs another source.
     pub(crate) fn source_changed(&self, old: &Settings, new: &Settings) -> bool {
         self.is_remote(old) != self.is_remote(new)
             || (self.is_remote(new)
-                && old.bridge.selected().map(|r| (&r.address, &r.token))
-                    != new.bridge.selected().map(|r| (&r.address, &r.token)))
+                && old.bridge.selected().map(connection) != new.bridge.selected().map(connection))
     }
 
     pub(crate) fn spawn_source(
@@ -148,8 +149,7 @@ impl ServiceState {
         if self.is_remote(settings)
             && let Some(r) = settings.bridge.selected()
         {
-            let client = Client::new(&r.address, &r.token);
-            let acq = source::spawn_remote(client, self.me.clone(), events.clone())?;
+            let acq = source::spawn_remote(client(r), self.me.clone(), events.clone())?;
             *self.source.lock() = Some((acq, events));
             return Ok(());
         }
@@ -171,4 +171,13 @@ impl ServiceState {
         *self.source.lock() = Some((acq, events));
         Ok(())
     }
+}
+
+fn client(r: &RemoteBridge) -> Client {
+    Client::new(&r.address, &r.token, r.tls.then(|| r.fingerprint.clone()))
+}
+
+/// What the connection to a remote bridge depends on; a new name alone keeps it.
+fn connection(r: &RemoteBridge) -> (&str, &str, bool, &str) {
+    (&r.address, &r.token, r.tls, &r.fingerprint)
 }

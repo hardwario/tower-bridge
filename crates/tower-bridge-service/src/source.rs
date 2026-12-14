@@ -150,6 +150,11 @@ impl Follower {
                         failing = true;
                     }
                     self.send(AcqEvent::Device(self.device_error(&e)));
+                    // Each attempt sends the token unencrypted.
+                    if matches!(&e, RemoteError::Status { code, .. } if code == "https_required") {
+                        let _ = self.stop.recv();
+                        return;
+                    }
                 }
             }
             let wait = Duration::from_secs(RETRY[attempt.min(RETRY.len() - 1)]);
@@ -162,6 +167,11 @@ impl Follower {
 
     fn device_error(&self, e: &RemoteError) -> DeviceState {
         let (kind, message) = match e {
+            RemoteError::Certificate(_) => (DeviceErrorKind::UntrustedCertificate, e.to_string()),
+            RemoteError::NotTls(_) => (DeviceErrorKind::HttpsMismatch, e.to_string()),
+            RemoteError::Status { code, .. } if code == "https_required" => {
+                (DeviceErrorKind::HttpsMismatch, e.to_string())
+            }
             RemoteError::Status { status: 401, .. } => {
                 (DeviceErrorKind::Unauthorized, e.to_string())
             }
@@ -327,6 +337,7 @@ mod tests {
             name: "A".into(),
             address: format!("127.0.0.1:{port}"),
             token: "not-the-token-at-all".into(),
+            ..Default::default()
         });
         settings.bridge.selected = "A".into();
         settings.save(&dir_b.path().join("settings.json"))?;

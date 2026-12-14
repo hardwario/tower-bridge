@@ -504,6 +504,8 @@ fn status_text(
             DeviceErrorKind::Unauthorized => tr.remote_unauthorized,
             DeviceErrorKind::RemoteFailed => tr.remote_error,
             DeviceErrorKind::OwnAddress => tr.remote_own_address,
+            DeviceErrorKind::UntrustedCertificate => tr.remote_untrusted,
+            DeviceErrorKind::HttpsMismatch => tr.remote_error,
         }
         .into(),
     })

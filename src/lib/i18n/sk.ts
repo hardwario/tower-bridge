@@ -91,6 +91,15 @@ export const sk: Messages = {
     remoteOwnAddressTitle: "Adresa vzdialeného bridge je tento počítač",
     remoteOwnAddressBody:
       "Adresa v Nastaveniach, Bridge vedie na tento počítač a nič na nej neodpovedá. Zadajte adresu počítača, ku ktorému je TOWER Bridge Module pripojený.",
+    remoteUntrustedTitle: "Chýba odtlačok certifikátu vzdialeného bridge",
+    remoteUntrustedBody:
+      "Vložte odtlačok certifikátu vzdialeného bridge do Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteMismatchTitle: "Certifikát vzdialeného bridge sa nezhoduje",
+    remoteMismatchBody:
+      "Jeho odtlačok sa líši od odtlačku v Nastaveniach, Bridge. Skopírujte odtlačok z toho počítača znova, vypíše ho tam {command}. Ak tam certifikát nikto nevymenil, môže spojenie niekto odpočúvať.",
+    remoteHttpsTitle: "Vzdialený bridge a táto aplikácia sa nezhodnú na HTTPS",
+    remoteHttpsBody:
+      "Na jednej strane je HTTPS zapnuté a na druhej vypnuté. V Nastaveniach, Bridge nastavte Šifrované spojenie (HTTPS) rovnako, ako ho má vzdialený bridge: na tom počítači to ukazujú Nastavenia, API a MCP, alebo príkaz {command}.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",
@@ -283,6 +292,11 @@ export const sk: Messages = {
       addressHint: "Názov počítača alebo IP adresa, s :port, ak to nie je 8180, napríklad raspberrypi.local.",
       token: "Prístupový token",
       tokenHint: "Prístupový token vzdialeného bridge; na tom počítači ho vypíše tower-bridge-cli config get api.token.",
+      https: "Šifrované spojenie (HTTPS)",
+      httpsHint: "Zapnite, keď má vzdialený bridge zapnuté HTTPS. Bez neho ide token po sieti nešifrovane.",
+      fingerprint: "Odtlačok certifikátu",
+      fingerprintHint:
+        "Skopírujte ho zo vzdialeného bridge: vypíše ho tam tower-bridge-cli status, keď beží run, aplikácia ho ukazuje v Nastaveniach, API a MCP.",
     },
     measurement: "Meranie",
     seaLevel: "Tlak na hladine mora",
@@ -326,6 +340,9 @@ export const sk: Messages = {
       port: "Port API servera",
       allowLan: "Povoliť prístup zo siete",
       allowLanHint: "Počúvať na všetkých rozhraniach. Ostatné počítače musia posielať prístupový token.",
+      https: "HTTPS",
+      httpsHint: "Ostatné počítače sa musia pripojiť cez HTTPS. Bez neho idú token aj dáta po sieti nešifrovane. Certifikát vznikne v priečinku s dátami; programy na tomto počítači môžu ďalej používať HTTP na 127.0.0.1.",
+      fingerprint: "Odtlačok certifikátu (SHA-256): na počítači, ktorý sa sem pripája, ho vložte do Nastavení, Bridge",
       mcp: "MCP server",
       mcpHint: "Nástroje pre AI asistentov (Claude, Cursor, VS Code…) na adrese /mcp.",
       allowControl: "Povoliť zmeny",

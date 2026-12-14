@@ -69,7 +69,7 @@
       const name = (n: number) => fill(st.bridge.newName, { n });
       let n = 1;
       while (x.bridge.remotes.some((r) => r.name === name(n))) n++;
-      x.bridge.remotes.push({ name: name(n), address: "", token: "" });
+      x.bridge.remotes.push({ name: name(n), address: "", token: "", tls: false, fingerprint: "" });
     });
   }
 
@@ -339,6 +339,29 @@
             onchange={(e) => live.save((x) => (x.bridge.remotes[i].token = e.currentTarget.value))}
           />
         </Field>
+        <Field label={st.bridge.https} hint={st.bridge.httpsHint}>
+          <Toggle
+            checked={r.tls}
+            label={st.bridge.https}
+            onchange={(v) => live.save((x) => (x.bridge.remotes[i].tls = v))}
+          />
+        </Field>
+        {#if r.tls}
+          <Field label={st.bridge.fingerprint} hint={st.bridge.fingerprintHint}>
+            <input
+              class="input"
+              value={r.fingerprint}
+              spellcheck="false"
+              autocomplete="off"
+              onchange={(e) => {
+                const hex = (e.currentTarget.value.split("=").pop() ?? "").toUpperCase().replace(/[^0-9A-F]/g, "");
+                const fingerprint = hex.replace(/(..)(?=.)/g, "$1:");
+                e.currentTarget.value = fingerprint;
+                live.save((x) => (x.bridge.remotes[i].fingerprint = fingerprint));
+              }}
+            />
+          </Field>
+        {/if}
       {/each}
       <div class="add-bridge">
         <button class="btn" onclick={addBridge}><Icon name="plus" size={14} /> {st.bridge.add}</button>
@@ -488,6 +511,16 @@
       <Field label={st.api.allowLan} hint={st.api.allowLanHint}>
         <Toggle checked={s.api.allow_lan} label={st.api.allowLan} onchange={(v) => live.save((x) => (x.api.allow_lan = v))} />
       </Field>
+      {#if s.api.allow_lan}
+        <Field label={st.api.https} hint={st.api.httpsHint}>
+          <Toggle checked={s.api.tls} label={st.api.https} onchange={(v) => live.save((x) => (x.api.tls = v))} />
+        </Field>
+        {#if s.api.tls && live.api.status === "running" && live.api.fingerprint}
+          <div class="topics">
+            <CopyBlock label={st.api.fingerprint} text={live.api.fingerprint} />
+          </div>
+        {/if}
+      {/if}
       <Field label={st.api.mcp} hint={st.api.mcpHint}>
         <Toggle checked={s.api.mcp} label={st.api.mcp} onchange={(v) => live.save((x) => (x.api.mcp = v))} />
       </Field>

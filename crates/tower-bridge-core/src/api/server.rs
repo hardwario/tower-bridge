@@ -10,13 +10,16 @@ use std::time::{Duration, Instant};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::TcpStream;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
+use tokio_rustls::TlsAcceptor;
 use tracing::{debug, info, warn};
 
 use super::ApiBackend;
 use super::mcp::McpServer;
 use super::rest::{Ctx, MAX_STREAMS, router};
+use super::tls::Identity;
 
 pub struct ApiServer {
     addr: SocketAddr,
@@ -25,8 +28,13 @@ pub struct ApiServer {
 }
 
 impl ApiServer {
-    /// Bind `addr` and start serving. Bind errors are returned immediately.
-    pub fn start(addr: SocketAddr, backend: Arc<dyn ApiBackend>) -> std::io::Result<Self> {
+    /// Bind `addr` and start serving, with HTTPS when `tls` is given (plain
+    /// HTTP then only from loopback). Bind errors are returned immediately.
+    pub fn start(
+        addr: SocketAddr,
+        backend: Arc<dyn ApiBackend>,
+        tls: Option<Identity>,
+    ) -> std::io::Result<Self> {
         let listener = std::net::TcpListener::bind(addr)?;
         listener.set_nonblocking(true)?;
         let local = listener.local_addr()?;
@@ -39,6 +47,10 @@ impl ApiServer {
             stopping: rx.clone(),
         };
         let app = router(ctx);
+        let listening = match &tls {
+            Some(tls) => format!("https://{local} (certificate SHA-256 {})", tls.fingerprint),
+            None => format!("http://{local}"),
+        };
         let join = std::thread::Builder::new()
             .name("api-server".into())
             .spawn(move || {
@@ -54,10 +66,20 @@ impl ApiServer {
                 };
                 runtime.block_on(async move {
                     let listener = match tokio::net::TcpListener::from_std(listener) {
-                        Ok(l) => Guarded {
-                            listener: l,
-                            slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
-                            peers: Arc::default(),
+                        Ok(listener) => Guarded {
+                            tcp: Tcp {
+                                listener,
+                                slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
+                                peers: Arc::default(),
+                            },
+                            tls: tls.map(|tls| {
+                                let (ready_tx, ready_rx) = mpsc::unbounded_channel();
+                                Tls {
+                                    acceptor: TlsAcceptor::from(tls.config),
+                                    ready_tx,
+                                    ready_rx,
+                                }
+                            }),
                         },
                         Err(e) => {
                             warn!("API server listener failed: {e}");
@@ -75,7 +97,7 @@ impl ApiServer {
                     }
                 });
             })?;
-        info!("API server listening on http://{local}");
+        info!("API server listening on {listening}");
         Ok(Self {
             addr: local,
             shutdown: Some(tx),
@@ -130,16 +152,24 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 30
 /// The listener with a cap on connections, in all and per address, and a
 /// timeout on each.
 struct Guarded {
+    tcp: Tcp,
+    tls: Option<Tls>,
+}
+
+struct Tcp {
     listener: tokio::net::TcpListener,
     slots: Arc<Semaphore>,
     peers: Arc<Mutex<HashMap<IpAddr, usize>>>,
 }
 
-impl axum::serve::Listener for Guarded {
-    type Io = GuardedStream;
-    type Addr = SocketAddr;
+struct Tls {
+    acceptor: TlsAcceptor,
+    ready_tx: mpsc::UnboundedSender<(GuardedStream, SocketAddr)>,
+    ready_rx: mpsc::UnboundedReceiver<(GuardedStream, SocketAddr)>,
+}
 
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+impl Tcp {
+    async fn accept(&self) -> (TcpStream, SocketAddr, OwnedSemaphorePermit, PeerSlot) {
         loop {
             let Ok(permit) = self.slots.clone().acquire_owned().await else {
                 // Never closed; wait as for a failed accept.
@@ -154,17 +184,7 @@ impl axum::serve::Listener for Guarded {
                             debug!("API server: too many connections from {}", addr.ip());
                             continue;
                         };
-                        let idle = Box::pin(tokio::time::sleep(IDLE_TIMEOUT));
-                        return (
-                            GuardedStream {
-                                stream,
-                                idle,
-                                answered: true,
-                                _permit: permit,
-                                _peer: peer,
-                            },
-                            addr,
-                        );
+                        return (stream, addr, permit, peer);
                     }
                     Err(e) => {
                         // Out of file descriptors and the like: wait, retry.
@@ -175,10 +195,82 @@ impl axum::serve::Listener for Guarded {
             }
         }
     }
+}
+
+impl axum::serve::Listener for Guarded {
+    type Io = GuardedStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        let Some(tls) = &mut self.tls else {
+            let (stream, addr, permit, peer) = self.tcp.accept().await;
+            return (GuardedStream::new(Box::new(stream), permit, peer), addr);
+        };
+        loop {
+            // A slow handshake must not hold up the next connection.
+            tokio::select! {
+                (stream, addr, permit, peer) = self.tcp.accept() => {
+                    let acceptor = tls.acceptor.clone();
+                    let ready = tls.ready_tx.clone();
+                    tokio::spawn(async move {
+                        let secured = secure(stream, addr, acceptor);
+                        if let Ok(Some(io)) = tokio::time::timeout(IDLE_TIMEOUT, secured).await {
+                            let _ = ready.send((GuardedStream::new(io, permit, peer), addr));
+                        }
+                    });
+                }
+                Some(ready) = tls.ready_rx.recv() => return ready,
+            }
+        }
+    }
 
     fn local_addr(&self) -> std::io::Result<Self::Addr> {
-        self.listener.local_addr()
+        self.tcp.listener.local_addr()
     }
+}
+
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+
+async fn secure(
+    mut stream: TcpStream,
+    addr: SocketAddr,
+    acceptor: TlsAcceptor,
+) -> Option<Box<dyn Io>> {
+    let mut first = [0u8; 1];
+    stream.peek(&mut first).await.ok()?;
+    if first[0] == 0x16 {
+        return match acceptor.accept(stream).await {
+            Ok(tls) => Some(Box::new(tls)),
+            Err(e) => {
+                debug!("API server: TLS handshake with {addr} failed: {e}");
+                None
+            }
+        };
+    }
+    if addr.ip().to_canonical().is_loopback() {
+        return Some(Box::new(stream));
+    }
+    // Closing a socket with unread data resets it and loses the answer.
+    let mut buf = [0u8; 4096];
+    let _ = stream.read(&mut buf).await;
+    stream.write_all(&https_required()).await.ok()?;
+    stream.shutdown().await.ok()?;
+    while stream.read(&mut buf).await.is_ok_and(|n| n > 0) {}
+    None
+}
+
+fn https_required() -> Vec<u8> {
+    let body = serde_json::json!({ "error": {
+        "code": "https_required",
+        "message": "this server takes only HTTPS from the network",
+    }})
+    .to_string();
+    format!(
+        "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .into_bytes()
 }
 
 /// One connection counted against its address while it lasts.
@@ -229,13 +321,25 @@ impl Drop for PeerSlot {
 
 /// A connection holding its slot; reading fails once it waited too long.
 struct GuardedStream {
-    stream: tokio::net::TcpStream,
+    stream: Box<dyn Io>,
     idle: Pin<Box<tokio::time::Sleep>>,
     /// Nothing was read since the last response (or since the connection
     /// was accepted): the next byte starts a request, and the clock.
     answered: bool,
     _permit: OwnedSemaphorePermit,
     _peer: PeerSlot,
+}
+
+impl GuardedStream {
+    fn new(stream: Box<dyn Io>, permit: OwnedSemaphorePermit, peer: PeerSlot) -> Self {
+        Self {
+            stream,
+            idle: Box::pin(tokio::time::sleep(IDLE_TIMEOUT)),
+            answered: true,
+            _permit: permit,
+            _peer: peer,
+        }
+    }
 }
 
 impl AsyncRead for GuardedStream {
@@ -305,6 +409,7 @@ mod tests {
         let server = ApiServer::start(
             "127.0.0.1:0".parse().map_err(std::io::Error::other)?,
             backend.clone(),
+            None,
         )?;
         Ok((server, backend))
     }
@@ -766,11 +871,14 @@ mod tests {
     #[test]
     fn lan_mode_requires_token() -> std::io::Result<()> {
         let backend = Arc::new(FakeBackend::new(open_policy()));
-        let server =
-            match ApiServer::start("0.0.0.0:0".parse().map_err(std::io::Error::other)?, backend) {
-                Ok(s) => s,
-                Err(_) => return Ok(()), // no permission to bind all interfaces in this environment
-            };
+        let server = match ApiServer::start(
+            "0.0.0.0:0".parse().map_err(std::io::Error::other)?,
+            backend,
+            None,
+        ) {
+            Ok(s) => s,
+            Err(_) => return Ok(()), // no permission to bind all interfaces in this environment
+        };
         let addr: SocketAddr = format!("127.0.0.1:{}", server.local_addr().port())
             .parse()
             .map_err(std::io::Error::other)?;
@@ -799,8 +907,58 @@ mod tests {
     fn port_in_use() -> std::io::Result<()> {
         let taken = std::net::TcpListener::bind("127.0.0.1:0")?;
         let backend = Arc::new(FakeBackend::new(open_policy()));
-        assert!(ApiServer::start(taken.local_addr()?, backend).is_err());
+        assert!(ApiServer::start(taken.local_addr()?, backend, None).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn https_and_local_http_on_one_port() -> std::io::Result<()> {
+        use rustls::pki_types::CertificateDer;
+        use rustls::pki_types::pem::PemObject;
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir()?;
+        let cert = dir.path().join("cert.pem");
+        let tls = crate::api::tls::load_or_create(&cert, &dir.path().join("key.pem"))?;
+        let backend = Arc::new(FakeBackend::new(open_policy()));
+        let addr = "127.0.0.1:0".parse().map_err(std::io::Error::other)?;
+        let server = ApiServer::start(addr, backend, Some(tls))?;
+
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from_pem_file(&cert).map_err(std::io::Error::other)?)
+            .map_err(std::io::Error::other)?;
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(std::io::Error::other)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let name = "tower-bridge".try_into().map_err(std::io::Error::other)?;
+        let client =
+            rustls::ClientConnection::new(Arc::new(config), name).map_err(std::io::Error::other)?;
+        let tcp = std::net::TcpStream::connect(server.local_addr())?;
+        let mut https = rustls::StreamOwned::new(client, tcp);
+        https.write_all(
+            b"GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )?;
+        let mut response = String::new();
+        https.read_to_string(&mut response)?;
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+
+        let r = get(&server, "/api/v1/status", &[])?;
+        assert_eq!(r.status, 200, "plain HTTP from this computer");
+        Ok(())
+    }
+
+    #[test]
+    fn plain_http_from_the_network_is_told_to_use_https() {
+        let response = String::from_utf8(https_required()).unwrap_or_default();
+        let (head, body) = response.split_once("\r\n\r\n").unwrap_or_default();
+        assert!(head.starts_with("HTTP/1.1 400 "), "{head}");
+        assert!(head.contains(&format!("content-length: {}", body.len())));
+        let v: Value = serde_json::from_str(body).unwrap_or_default();
+        assert_eq!(v["error"]["code"], "https_required");
     }
 
     mod mcp_codes {

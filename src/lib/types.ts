@@ -46,7 +46,9 @@ export type DeviceErrorKind =
   | "unreachable"
   | "unauthorized"
   | "remote_failed"
-  | "own_address";
+  | "own_address"
+  | "untrusted_certificate"
+  | "https_mismatch";
 
 export type DeviceState =
   | { status: "searching" }
@@ -134,6 +136,8 @@ export interface ApiSettings {
   enabled: boolean;
   port: number;
   allow_lan: boolean;
+  /** With `allow_lan`, only HTTPS from the network. */
+  tls: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;
@@ -144,6 +148,8 @@ export interface RemoteBridge {
   name: string;
   address: string;
   token: string;
+  tls: boolean;
+  fingerprint: string;
 }
 
 /** Where the bridge is: here (`selected` empty), or the remote bridge named `selected`. */
@@ -186,7 +192,8 @@ export type MqttState =
 
 export type ApiState =
   | { status: "disabled" }
-  | { status: "running"; address: string; url: string }
+  /** `fingerprint`: SHA-256 of the HTTPS certificate, when the network gets HTTPS. */
+  | { status: "running"; address: string; url: string; fingerprint: string | null }
   | { status: "error"; port: number; message: string };
 
 export type Bound = "low" | "high";
