@@ -60,6 +60,8 @@ class Live {
   alertEvents = $state<AlertEvent[]>([]);
   /** Incremented on every reading so views can refresh. */
   tick = $state(0);
+  /** The source the backend follows: the views ask it for history only once it has changed. */
+  source = $state("");
 
   async init(): Promise<void> {
     // State that changed by event while the snapshot was on its way is newer
@@ -128,7 +130,7 @@ class Live {
   }
 
   /** Store settings and apply theme and language right away. */
-  private setSettings(s: Settings) {
+  private setSettings(s: Settings, saved = true) {
     // Another bridge: its readings may carry older times than the last one's.
     if (this.settings && sourceOf(this.settings) !== sourceOf(s)) {
       this.latest = [];
@@ -136,6 +138,7 @@ class Live {
       this.switching = true;
     }
     this.settings = s;
+    if (saved) this.source = sourceOf(s);
     theme.apply(s.theme);
     i18n.set(resolveLang(s.language, this.app?.system_language));
     i18n.dateFormat = s.date_format ?? "auto";
@@ -171,7 +174,7 @@ class Live {
     if (!this.settings) return;
     const next = structuredClone($state.snapshot(this.settings)) as Settings;
     mutate(next);
-    this.setSettings(next);
+    this.setSettings(next, false);
     this.pending++;
     const run = this.saving.then(async () => {
       try {
@@ -199,10 +202,6 @@ class Live {
   /** The selected remote bridge, while following one. */
   get remote(): RemoteBridge | undefined {
     return selectedRemote(this.settings);
-  }
-
-  get source(): string {
-    return sourceOf(this.settings);
   }
 
   /** Time of the newest reading on any channel. */
