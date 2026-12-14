@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.2 (unreleased)
+## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1
   rounded its end by the wall clock down to the millisecond).
