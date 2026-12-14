@@ -280,7 +280,7 @@ export const cs: Messages = {
     bridge: {
       title: "Bridge",
       description:
-        "Bridge na jiných počítačích (třeba Raspberry Pi), na kterých běží TOWER Bridge nebo tower-bridge-cli run s přístupem ze sítě. Který z nich aplikace sleduje, vyberete v nabídce nahoře v postranním panelu. Token jde po síti nešifrovaně: používejte ho jen v síti, které důvěřujete.",
+        "Bridge na jiných počítačích (třeba Raspberry Pi), na kterých běží TOWER Bridge nebo tower-bridge-cli run s přístupem ze sítě. Který z nich aplikace sleduje, vyberete v nabídce nahoře v postranním panelu. Bez HTTPS jde token po síti nešifrovaně: používejte ho pak jen v síti, které důvěřujete.",
       name: "Název",
       add: "Přidat bridge",
       remove: "Odebrat",
