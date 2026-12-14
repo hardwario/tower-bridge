@@ -81,7 +81,7 @@ export const en = {
     remoteUnauthorizedBody: "Enter its access token in Settings, Bridge. On that computer, {command} prints it.",
     remoteFailedTitle: "Remote bridge error",
     remoteFailedBody:
-      "The remote bridge answered with an error ({message}). If it runs an older TOWER Bridge, update it to this app's version. Retrying.",
+      "The remote bridge answered with an error ({message}). If the two run different versions of TOWER Bridge, update the older one. Retrying.",
     remoteOwnAddressTitle: "Remote bridge address is this computer",
     remoteOwnAddressBody:
       "The address in Settings, Bridge points to this computer and nothing answers there. Enter the address of the computer the TOWER Bridge Module is plugged into.",

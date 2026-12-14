@@ -84,7 +84,7 @@ export const de: Messages = {
       "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
     remoteFailedTitle: "Fehler der entfernten Bridge",
     remoteFailedBody:
-      "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
+      "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort eine andere Version von TOWER Bridge als hier, aktualisieren Sie die ältere. Neuer Versuch.",
     remoteOwnAddressTitle: "Adresse der entfernten Bridge ist dieser Computer",
     remoteOwnAddressBody:
       "Die Adresse unter Einstellungen, Bridge zeigt auf diesen Computer, und dort antwortet nichts. Geben Sie die Adresse des Computers ein, an dem das TOWER Bridge Module angeschlossen ist.",

@@ -86,7 +86,7 @@ export const cs: Messages = {
     remoteUnauthorizedBody: "Zadejte jeho přístupový token v Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
     remoteFailedTitle: "Chyba vzdáleného bridge",
     remoteFailedBody:
-      "Vzdálený bridge odpověděl chybou ({message}). Pokud na něm běží starší TOWER Bridge, aktualizujte ho na verzi této aplikace. Zkouším znovu.",
+      "Vzdálený bridge odpověděl chybou ({message}). Pokud na něm běží jiná verze TOWER Bridge než tady, aktualizujte tu starší. Zkouším znovu.",
     remoteOwnAddressTitle: "Adresa vzdáleného bridge je tento počítač",
     remoteOwnAddressBody:
       "Adresa v Nastavení, Bridge vede na tento počítač a nic na ní neodpovídá. Zadejte adresu počítače, ke kterému je TOWER Bridge Module připojený.",

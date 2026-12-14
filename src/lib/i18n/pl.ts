@@ -88,7 +88,7 @@ export const pl: Messages = {
       "Wpisz jego token dostępu w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
     remoteFailedTitle: "Błąd zdalnego bridge'a",
     remoteFailedBody:
-      "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim starszy TOWER Bridge, zaktualizuj go do wersji tej aplikacji. Ponawianie.",
+      "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim inna wersja TOWER Bridge niż tutaj, zaktualizuj starszą. Ponawianie.",
     remoteOwnAddressTitle: "Adres zdalnego bridge'a to ten komputer",
     remoteOwnAddressBody:
       "Adres w Ustawieniach, Bridge wskazuje na ten komputer i nic pod nim nie odpowiada. Wpisz adres komputera, do którego podłączony jest TOWER Bridge Module.",
