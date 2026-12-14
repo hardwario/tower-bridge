@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2 (unreleased)
+
+- Dependencies: Tauri 2.13.0, rusqlite 0.44 with SQLite 3.55, serde_json
+  1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; the
+  local API reads JSON from the network), url 2.5.9 (RUSTSEC-2026-0592),
+  rustls 0.23.49, tokio 1.54.2, rust_xlsxwriter 0.105, Svelte 5.60, Vite 8.4,
+  and other updates.
+
 ## 1.1.1 (2026-11-10)
 
 - Alerts: a value that leaves its range again within **Repeat after** of the
