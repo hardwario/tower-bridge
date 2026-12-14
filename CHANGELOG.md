@@ -54,6 +54,9 @@
 - MQTT: the retained topics of a module unplugged while the app was off are
   cleared at the next start. The app keeps the topics it published in
   `mqtt-topics-<broker>.json` in its data folder, one per broker.
+- NFC: a TOWER NFC Tag without NDEF format is formatted when a URL is first
+  written to it, in the app, the CLI and the API. Before, it had to be formatted with a
+  phone app first, and the API answered 409 `not_formatted`.
 
 ## 1.1.2 (2026-12-14)
 
