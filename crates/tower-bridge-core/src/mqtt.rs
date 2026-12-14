@@ -432,7 +432,12 @@ impl Publisher {
         if changed && let Some(file) = &self.file {
             let saved = serde_json::to_vec(&self.published)
                 .map_err(std::io::Error::from)
-                .and_then(|b| std::fs::write(file, b));
+                .and_then(|b| {
+                    // Written aside and renamed, so a crash leaves the old list.
+                    let tmp = file.with_extension("json.tmp");
+                    std::fs::write(&tmp, b)?;
+                    std::fs::rename(&tmp, file)
+                });
             if let Err(e) = saved {
                 warn!("cannot save the MQTT topics to {}: {e}", file.display());
             }

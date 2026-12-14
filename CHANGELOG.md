@@ -53,7 +53,7 @@
   entry written by an earlier version is corrected at the next start.
 - MQTT: the retained topics of a module unplugged while the app was off are
   cleared at the next start. The app keeps the topics it published in
-  `mqtt-topics.json` in its data folder.
+  `mqtt-topics-<broker>.json` in its data folder, one per broker.
 
 ## 1.1.2 (2026-12-14)
 

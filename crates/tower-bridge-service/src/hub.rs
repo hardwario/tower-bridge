@@ -442,7 +442,22 @@ impl Hub {
     fn start_mqtt(&mut self, config: ClientConfig, prefix: &str) {
         let address = format!("{}:{}", config.host, config.port);
         let (tx, events) = crossbeam_channel::unbounded();
-        let topics_file = self.state.paths.data_dir.join("mqtt-topics.json");
+        // One file per broker: topics left on another broker are not cleared here.
+        let broker: String = address
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let topics_file = self
+            .state
+            .paths
+            .data_dir
+            .join(format!("mqtt-topics-{broker}.json"));
         match mqtt::connect(
             &config,
             prefix,
