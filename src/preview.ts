@@ -6,7 +6,8 @@
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
-//                   &co2=1 (a CO2 Module and a VOC-LP Tag on channel 0)  &gps=fix|nofix (a GPS Module)
+//                   &co2=1|warming (a CO2 Module and a VOC-LP Tag on channel 0; warming: no values yet, their cards wait)
+//                   &gps=fix|nofix (a GPS Module)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 
@@ -37,8 +38,9 @@ const mqttParam = params.get("mqtt");
 const DAY = 86_400_000;
 /** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
-/** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0. */
-const AIR = params.get("co2") === "1";
+/** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0; ?co2=warming: the same with no values yet. */
+const WARMING = params.get("co2") === "warming";
+const AIR = params.get("co2") === "1" || WARMING;
 
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
   co2: number | null;
@@ -69,8 +71,8 @@ function values(ts: number, channel = 0): Mocked {
     illuminance: Math.max(0, Math.sin(day - 1.75) * 720) + 25 + 8 * n(),
     pressure: 100150 + 650 * weather + 40 * Math.sin(wall / 7200) + 3 * n(),
     // People in the room during the day.
-    co2: AIR ? Math.round(620 + 380 * Math.max(0, Math.sin(day - 2.2)) + 40 * drift + 8 * n()) : null,
-    voc: AIR ? Math.round(110 + 90 * Math.max(0, Math.sin(day - 2.4)) + 20 * drift + 5 * n()) : null,
+    co2: AIR && !WARMING ? Math.round(620 + 380 * Math.max(0, Math.sin(day - 2.2)) + 40 * drift + 8 * n()) : null,
+    voc: AIR && !WARMING ? Math.round(110 + 90 * Math.max(0, Math.sin(day - 2.4)) + 20 * drift + 5 * n()) : null,
   };
 }
 
