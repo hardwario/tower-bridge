@@ -793,7 +793,12 @@ mod tests {
         )?;
         let link = FakeLink::default();
         let mut p = Publisher::new(Box::new(link.clone()), "t".into(), Some(file.clone()));
-        p.retain_sources(&[(Metric::Temperature, 0)])?;
+        p.retain_sources(&[source(
+            Metric::Temperature,
+            0,
+            ModuleKind::TemperatureTag,
+            None,
+        )])?;
         p.publish_relay(None)?;
         assert_eq!(link.take(), vec!["t/temperature/1=", "t/relay/0="]);
         let left: Vec<String> = serde_json::from_slice(&std::fs::read(&file)?)?;
