@@ -59,6 +59,7 @@ alerts carry their `channel`.
 | GET | `/api/v1/readings/latest` | Latest reading of each channel (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
 | GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
+| GET | `/api/v1/events` | Live readings, module changes and active alerts as Server-Sent Events, see [Live events](#live-events) |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
 | GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
@@ -125,6 +126,44 @@ scrape_configs:
   - job_name: tower-bridge
     static_configs:
       - targets: ["127.0.0.1:8180"]
+```
+
+### Live events
+
+`/api/v1/events` keeps the response open and sends
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+as things change, so a client does not have to poll. Each event's `data` is
+JSON:
+
+| Event | Data |
+|---|---|
+| `snapshot` | `{"device": …, "readings": […], "active_alerts": […]}`: the state at the start of the stream, readings without `time` |
+| `reading` | One new reading of a channel, as in `/api/v1/readings/latest` but without `time` |
+| `device` | The device state with its modules, as `device` in `/api/v1/status`; comes when a module is added or removed, or the bridge is lost or found |
+| `alerts` | All active alerts (`[]` when none is active), whenever that list or an active alert's value changes, and after the alert rules change |
+
+Every stream starts with a `snapshot`. The server keeps no history of events:
+after a disconnect, connect again and the new `snapshot` brings the client up
+to date; values measured in between are in `/api/v1/readings`. A client that
+cannot keep up gets a new `snapshot` too, and the stream goes on. A comment
+line (`:`) every 15 seconds keeps a quiet connection open.
+
+At most 8 streams can be open at once; another one gets 503
+`too_many_streams`. The token is checked as for any other request; after the
+token is changed, a stream ends at its next event. It also ends when the
+server stops (the API turned off, or its port or network access changed).
+
+```sh
+curl -N http://127.0.0.1:8180/api/v1/events
+curl -N -H "Authorization: Bearer $TOKEN" http://192.168.1.20:8180/api/v1/events
+```
+
+```
+event: snapshot
+data: {"active_alerts":[],"device":{"status":"ready",…},"readings":[…]}
+
+event: reading
+data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 ```
 
 ## MCP server

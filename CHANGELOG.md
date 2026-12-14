@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- Local API: `/api/v1/events` streams new readings, module changes and active
+  alerts as Server-Sent Events, so a dashboard needs no polling (see
+  [docs/api.md](docs/api.md#live-events)).
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1

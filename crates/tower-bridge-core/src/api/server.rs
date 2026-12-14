@@ -11,16 +11,16 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tracing::{debug, info, warn};
 
 use super::ApiBackend;
 use super::mcp::McpServer;
-use super::rest::{Ctx, router};
+use super::rest::{Ctx, MAX_STREAMS, router};
 
 pub struct ApiServer {
     addr: SocketAddr,
-    shutdown: Option<oneshot::Sender<()>>,
+    shutdown: Option<watch::Sender<bool>>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -30,13 +30,15 @@ impl ApiServer {
         let listener = std::net::TcpListener::bind(addr)?;
         listener.set_nonblocking(true)?;
         let local = listener.local_addr()?;
+        let (tx, mut rx) = watch::channel(false);
         let ctx = Ctx {
             mcp: Arc::new(McpServer::new(backend.clone())),
             backend,
             lan: !local.ip().is_loopback(),
+            streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            stopping: rx.clone(),
         };
         let app = router(ctx);
-        let (tx, rx) = oneshot::channel::<()>();
         let join = std::thread::Builder::new()
             .name("api-server".into())
             .spawn(move || {
@@ -62,8 +64,8 @@ impl ApiServer {
                             return;
                         }
                     };
-                    let shutdown = async {
-                        let _ = rx.await;
+                    let shutdown = async move {
+                        let _ = rx.wait_for(|s| *s).await;
                     };
                     if let Err(e) = axum::serve(listener, app)
                         .with_graceful_shutdown(shutdown)
@@ -88,7 +90,7 @@ impl ApiServer {
     /// Stop accepting connections and wait (bounded) for the thread to end.
     pub fn stop(&mut self) {
         if let Some(tx) = self.shutdown.take() {
-            let _ = tx.send(());
+            let _ = tx.send(true);
         }
         if let Some(join) = self.join.take() {
             let deadline = Instant::now() + Duration::from_secs(2);
@@ -866,6 +868,109 @@ mod tests {
         assert!(closed, "still open after {:?}", started.elapsed());
         assert!(started.elapsed() < Duration::from_secs(6));
         server.stop();
+        Ok(())
+    }
+
+    fn open_events(server: &ApiServer) -> std::io::Result<std::net::TcpStream> {
+        use std::io::Write;
+        let mut s = std::net::TcpStream::connect(server.local_addr())?;
+        s.set_read_timeout(Some(Duration::from_secs(5)))?;
+        s.write_all(b"GET /api/v1/events HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+        Ok(s)
+    }
+
+    fn read_until(
+        s: &mut std::net::TcpStream,
+        done: impl Fn(&str) -> bool,
+    ) -> std::io::Result<String> {
+        use std::io::Read;
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        let mut buf = [0u8; 4096];
+        while !done(&text) {
+            if std::time::Instant::now() > deadline {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let n = s.read(&mut buf)?;
+            if n == 0 {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            text.push_str(&String::from_utf8_lossy(&buf[..n]));
+        }
+        Ok(text)
+    }
+
+    fn has_event(text: &str, name: &str) -> bool {
+        text.split_once(&format!("event: {name}\n"))
+            .is_some_and(|(_, rest)| rest.contains("\n\n"))
+    }
+
+    #[test]
+    fn events_stream() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        let mut s = open_events(&server)?;
+        let text = read_until(&mut s, |t| has_event(t, "snapshot"))?;
+        assert!(text.starts_with("HTTP/1.1 200"), "{text}");
+        assert!(text.contains("text/event-stream"), "{text}");
+        assert!(text.contains("\"temperature\":23.456"), "{text}");
+
+        let mut r = backend.latest().remove(0);
+        r.values.temperature = Some(24.5);
+        let _ = backend.events.send(crate::api::ApiEvent::Reading(r));
+        let text = read_until(&mut s, |t| has_event(t, "reading"))?;
+        assert!(text.contains("\"temperature\":24.5"), "{text}");
+
+        let started = std::time::Instant::now();
+        read_until(&mut s, |t| t.contains(":\n\n"))?;
+        assert!(started.elapsed() < Duration::from_secs(2));
+        while started.elapsed() < IDLE_TIMEOUT + Duration::from_secs(1) {
+            read_until(&mut s, |t| t.contains(":\n\n"))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn events_are_limited() -> std::io::Result<()> {
+        let (server, _) = start(open_policy())?;
+        let mut open = Vec::new();
+        for _ in 0..MAX_STREAMS {
+            let mut s = open_events(&server)?;
+            read_until(&mut s, |t| has_event(t, "snapshot"))?;
+            open.push(s);
+        }
+        let r = get(&server, "/api/v1/events", &[])?;
+        assert_eq!(r.status, 503);
+        assert_eq!(json_body(&r)["error"]["code"], "too_many_streams");
+
+        drop(open.pop());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let mut s = open_events(&server)?;
+            if read_until(&mut s, |t| t.contains("\r\n"))?.starts_with("HTTP/1.1 200") {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no stream after one closed"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stopping_the_server_ends_streams() -> std::io::Result<()> {
+        let (mut server, _) = start(open_policy())?;
+        let mut s = open_events(&server)?;
+        read_until(&mut s, |t| has_event(t, "snapshot"))?;
+        let started = std::time::Instant::now();
+        server.stop();
+        let end = read_until(&mut s, |_| false).err().map(|e| e.kind());
+        assert!(
+            end.is_some_and(|k| k != std::io::ErrorKind::TimedOut),
+            "still streaming"
+        );
+        assert!(started.elapsed() < Duration::from_secs(3));
         Ok(())
     }
 

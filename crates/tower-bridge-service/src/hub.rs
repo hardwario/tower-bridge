@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::AcqEvent;
 use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
+use tower_bridge_core::api::ApiEvent;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
@@ -258,6 +259,7 @@ impl Hub {
         self.state.set_latest(r.clone());
         self.refresh();
         self.state.observer().reading(&self.state, &r);
+        self.state.emit(ApiEvent::Reading(r));
     }
 
     fn on_alert(&mut self, ev: &AlertEvent) {
@@ -277,6 +279,7 @@ impl Hub {
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
+        self.state.emit(ApiEvent::Alerts(active));
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -311,6 +314,7 @@ impl Hub {
         }
         self.refresh();
         self.state.observer().device(&self.state, &d);
+        self.state.emit(ApiEvent::Device(d));
     }
 
     fn on_relay(&mut self, relay: Option<RelayInfo>) {
@@ -481,6 +485,7 @@ impl Hub {
             let active = self.engine.active();
             *self.state.alerts.write() = active.clone();
             self.state.observer().alerts_active(&self.state, &active);
+            self.state.emit(ApiEvent::Alerts(active));
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
@@ -502,6 +507,7 @@ impl Hub {
             };
             for r in latest {
                 self.state.observer().reading(&self.state, &r);
+                self.state.emit(ApiEvent::Reading(r));
             }
         }
         self.refresh();

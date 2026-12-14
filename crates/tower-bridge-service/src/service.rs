@@ -187,6 +187,7 @@ impl Service {
             hub_tx: hub_tx.clone(),
             observer: config.observer,
             api_server: ApiController::default(),
+            events: tower_bridge_core::api::broadcast::channel(256).0,
             me: me.clone(),
         });
         state.apply_api();
