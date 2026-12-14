@@ -238,8 +238,10 @@ const STABLE_LINK: Duration = Duration::from_secs(60);
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
 /// The system's root certificates for TLS. rumqttc's own default panics when
-/// one certificate cannot be read; here it is skipped and logged.
-fn tls_config() -> rumqttc::TlsConfiguration {
+/// one certificate cannot be read; here it is skipped and logged. The crypto
+/// provider is named, as for the update check: rustls 0.23.49 deprecated the
+/// builder that picked one from the crate features.
+fn tls_config() -> Result<rumqttc::TlsConfiguration, MqttError> {
     let found = rustls_native_certs::load_native_certs();
     for e in &found.errors {
         warn!("a system certificate could not be loaded: {e}");
@@ -249,10 +251,14 @@ fn tls_config() -> rumqttc::TlsConfiguration {
     if ignored > 0 {
         warn!("{ignored} system certificates were not usable");
     }
-    rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth()
-        .into()
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|e| MqttError::Link(format!("TLS setup failed: {e}")))?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    Ok(config.into())
 }
 
 /// The client connection to the broker.
@@ -307,7 +313,7 @@ pub fn connect(
         options.set_credentials(user.clone(), password.clone());
     }
     if cfg.tls {
-        options.set_transport(rumqttc::Transport::tls_with_config(tls_config()));
+        options.set_transport(rumqttc::Transport::tls_with_config(tls_config()?));
     }
     let (client, mut connection) = rumqttc::Client::new(options, 256);
     let stopping: Arc<Mutex<Option<Instant>>> = Arc::default();
@@ -1058,5 +1064,13 @@ mod tests {
         assert_eq!(seen.published.last().map(|p| p.1.as_str()), Some("offline"));
         assert!(seen.disconnected, "a clean disconnect");
         Ok(())
+    }
+
+    #[test]
+    fn tls_config_builds() {
+        assert!(matches!(
+            tls_config(),
+            Ok(rumqttc::TlsConfiguration::Rustls(_))
+        ));
     }
 }
