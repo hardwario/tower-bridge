@@ -31,6 +31,7 @@ const DEFAULT_COLORS: Record<Metric, ChartColor[]> = {
   pressure: ["violet", "green"],
   co2: ["green", "pink"],
   voc: ["teal", "orange"],
+  eco2: ["blue", "gold"],
 };
 
 const DEFAULT_LINES = { show_min: false, show_avg: true, show_max: false, hidden_channels: [] };

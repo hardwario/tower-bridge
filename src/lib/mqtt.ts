@@ -17,8 +17,9 @@ const UNITS: Record<Metric | "altitude", string> = {
   altitude: "m",
   co2: "ppm",
   voc: "ppb",
+  eco2: "ppm",
 };
-const ORDER: (Metric | "altitude")[] = ["temperature", "humidity", "illuminance", "pressure", "altitude", "co2", "voc"];
+const ORDER: (Metric | "altitude")[] = ["temperature", "humidity", "illuminance", "pressure", "altitude", "co2", "voc", "eco2"];
 
 /**
  * The topics published now, with their units: each measured value on its

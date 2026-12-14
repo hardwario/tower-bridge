@@ -86,32 +86,32 @@ With the simulated bridge (`tower-bridge-cli --simulate`), 100 by 30 characters:
 ```text
  TOWER Bridge  ● connected over USB   interval 20 s   via this process
 ┌ Values ──────────────────────────────┐┌ Temperature (°C) · last hour ────────────────────────────┐
-│I²C 0  CO2 Module, Climate Module R2  ││22.6  │┌─────┐                                            │
-│       VOC-LP Tag                     ││      ││I²C 0│⢄⣀⣀⣀⣀⡀                                      │
-│▸Temperature      21.1 °C  █▇█▇▅▅▄▄▃▁ ││      ││I²C 1│     ⠈⠉⠉⠉⠉⠒⠑⠒⠒⠒⠤⠤⠤⠤⣀⣀⣀⣀⡀                    │
-│ Humidity          47.8 %  ▇▄█▅▄▇▄▄▁▂ ││      │└─────┘                      ⠈⠈⠉⠉⠉⠒⠒⠢⠤⠤⠤⠤⣀⣀⣀⡀      │
-│ Illuminance        26 lx  ▅▁▅▄▂▃█▄▇▆ ││      │                                            ⠈⠉⠉⠉⠒⠒⠒│
-│ Pressure       998.2 hPa  ▄▆▇█▅▅▄▁▃▅ ││      │                                                   │
-│ CO₂                    …             ││      │                                                   │
-│ VOC                    …             ││20.2  │                                                   │
+│I²C 0  CO2 Module, Climate Module R2  ││23.4  │┌─────┐                                            │
+│       VOC-LP Tag                     ││      ││I²C 0│⠤⢄⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⣀⢄⣀⡠⢤⣀⣀⣀⣀⣀⣀⡀⡀         │
+│▸Temperature      22.7 °C  █▆▅▆▅▂▃▁▃▃ ││      ││I²C 1│                                 ⠈⠈⠉⠉⠉⠉⠉⠋⠑⠒⠒│
+│ Humidity          46.9 %  ▁▄▂▁█▇▆▅▃▂ ││      │└─────┘                                            │
+│ Illuminance        23 lx  ▆▃▄▄▁▄█▄▇▂ ││      │                                                   │
+│ Pressure       999.3 hPa  ▄▂▂▃▁▅▂▅█▅ ││      │                                                   │
+│ CO₂              563 ppm  ▄          ││      │                                                   │
+│ VOC               43 ppb  ▁█         ││21.1  │                                                   │
 │I²C 1  Barometer Tag, Humidity Tag    ││      │                                                   │
-│       Lux Meter Tag                  ││      │                                                   │
-│ Temperature      18.2 °C  ████▇▆▃▂▁▁ ││      │⢀⣀⣀⣀⢀⣀⣀⣀⡀⣀⡀⡀⡀⣀                                     │
-│ Humidity          57.5 %  ▆▃██▆█▇▂▅▁ ││      │    ⠁⠈  ⠈ ⠈⠉⠈ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠉⠒⠒⠒⠒⠒⠒⠴⠤⠤⠤⠤⢄⢄⣀⣀⡀⣀⡀       │
-│ Illuminance        41 lx  ▂▄▁▅▃▇▁█▃█ ││      │                                         ⠈ ⠈⠉⠉⠉⠑⠒⠒⠒│
-│ Pressure       998.5 hPa  ▆█▇▃▆▁▁▆▃▁ ││17.7  │                                                   │
-│                                      ││      └───────────────────────────────────────────────────│
-│                                      ││-60 min                      -30 min                   now│
+│       Lux Meter Tag, VOC Tag         ││      │                                                   │
+│ Temperature      19.4 °C  █▄▂▃▃▁▁▄▃▃ ││      │                                                   │
+│ Humidity          55.1 %  ▃▁▃▄▃▇▇█▇▆ ││      │                                                   │
+│ Illuminance        44 lx  ▆█▃▃▃▄▁▅▄▄ ││      │⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠑⠒⠒⠒⠒⠑⠑⠑⠒⠒⠒⠊⠑⠉⠙⠊⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉│
+│ Pressure       999.4 hPa  ▄▁▅▅▆▄█▆▇▂ ││18.8  │                                                   │
+│ VOC               31 ppb  ▇█▁        ││      └───────────────────────────────────────────────────│
+│ eCO₂             400 ppm  ▄▄▄        ││-60 min                      -30 min                   now│
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 ┌ Relay ────────────────────────┐┌ GPS ───────────────────────────┐┌ NFC ──────────────────────────┐
-│● TRUE                         ││50.77118, 15.05632              ││No URL                         │
+│● TRUE                         ││50.77117, 15.05632              ││No URL                         │
 │t TRUE  f FALSE  p pulse       ││±2 m, 9 satellites              ││n write a URL                  │
 └───────────────────────────────┘└────────────────────────────────┘└───────────────────────────────┘
 ┌ Log ─────────────────────────────────────────────────────────────────────────────────────────────┐
-│21:04:09  INFO bridge connected over USB                                                          │
-│21:04:13  INFO GPS receiver on channel 1 ready                                                    │
-│21:04:17  INFO relay switched true                                                                │
-│21:04:18  INFO TOWER GPS Module found on I2C channel 1                                            │
+│18:12:31  INFO bridge connected over USB                                                          │
+│18:12:35  INFO GPS receiver on channel 1 ready                                                    │
+│18:12:35  INFO TOWER GPS Module found on I2C channel 1                                            │
+│18:12:36  INFO relay switched true                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓  value  1 2 3  span  t f p  relay  i  identify  r  rescan  n  NFC  q  quit
 ```

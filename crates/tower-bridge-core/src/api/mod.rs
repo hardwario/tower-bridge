@@ -253,6 +253,7 @@ pub(crate) mod testing {
                     pressure: Some(100_322.0),
                     co2: None,
                     voc: None,
+                    eco2: None,
                 },
                 altitude: Some(83.2),
             }]
@@ -282,6 +283,7 @@ pub(crate) mod testing {
                 pressure: vec![series(100_000.0)],
                 co2: Vec::new(),
                 voc: Vec::new(),
+                eco2: Vec::new(),
             })
         }
         fn csv(&self, _from: i64, _to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {

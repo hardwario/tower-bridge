@@ -36,7 +36,8 @@ pub fn refresh(conn: &Connection, hour: i64, channel: u8) -> Result<()> {
                 SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
                 SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
                 SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
-                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
+                SUM(voc), COUNT(voc), MIN(voc), MAX(voc),
+                SUM(eco2), COUNT(eco2), MIN(eco2), MAX(eco2)
          FROM readings WHERE ts >= ?1 AND ts < ?1 + 3600000 AND channel = ?2
          GROUP BY channel",
     )?

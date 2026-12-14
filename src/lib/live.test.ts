@@ -13,6 +13,7 @@ const reading = (channel: number): Reading => ({
   altitude: null,
   co2: null,
   voc: null,
+  eco2: null,
 });
 
 describe("live state", () => {

@@ -199,8 +199,8 @@ impl Store {
 fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<()> {
     let v = &reading.values;
     conn.prepare_cached(
-        "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc, eco2)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?
     .execute(params![
         reading.ts,
@@ -211,7 +211,8 @@ fn insert_row(conn: &Connection, device_id: i64, reading: &Reading) -> Result<()
         v.illuminance,
         v.pressure,
         v.co2,
-        v.voc
+        v.voc,
+        v.eco2
     ])?;
     Ok(())
 }
@@ -319,6 +320,7 @@ mod tests {
                 pressure: Some(100_000.0),
                 co2: None,
                 voc: None,
+                eco2: None,
             },
             altitude: None,
         }

@@ -475,12 +475,15 @@ impl ChannelSensors {
             sensor: "LP8".into(),
             address: co2::UART,
         }))
-        .chain(self.voc.as_ref().map(|v| SensorSource {
-            metric: Metric::Voc,
-            channel: self.channel,
-            module: v.chip().spec().module,
-            sensor: v.chip().spec().name.into(),
-            address: sgp::ADDR,
+        .chain(self.voc.iter().flat_map(|v| {
+            let spec = v.chip().spec();
+            spec.metrics.iter().map(move |&metric| SensorSource {
+                metric,
+                channel: self.channel,
+                module: spec.module,
+                sensor: spec.name.into(),
+                address: sgp::ADDR,
+            })
         }))
         .collect()
     }
@@ -879,6 +882,7 @@ impl ChannelSensors {
         let now = clock.now();
         values.co2 = self.co2.as_ref().and_then(|c| c.value(now, CO2_MAX_AGE));
         values.voc = self.voc.as_ref().and_then(|v| v.value(now, VOC_MAX_AGE));
+        values.eco2 = self.voc.as_ref().and_then(|v| v.eco2(now, VOC_MAX_AGE));
 
         report.values = values;
         report.duration = clock.now() - started;
@@ -1143,6 +1147,7 @@ mod tests {
             pressure: Some(98_765.25),
             co2: None,
             voc: None,
+            eco2: None,
         }))
     }
 
@@ -1377,6 +1382,7 @@ mod tests {
             pressure: Some(98_000.0),
             co2: None,
             voc: None,
+            eco2: None,
         }));
         let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, env());
         attach_tags(&mut bus, 1, outdoor);

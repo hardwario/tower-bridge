@@ -9,7 +9,7 @@ use tracing::{debug, info, warn};
 
 use super::crc::crc8;
 use crate::bus::{BusError, Clock, I2cBus};
-use crate::model::ModuleKind;
+use crate::model::{Metric, ModuleKind};
 
 pub const ADDR: u8 = 0x58;
 
@@ -37,6 +37,7 @@ pub struct Spec {
     pub module: ModuleKind,
     pub name: &'static str,
     pub prefix: &'static str,
+    pub metrics: &'static [Metric],
     pub period: Duration,
     init: &'static [&'static [u8]],
     measure_time: Duration,
@@ -54,6 +55,7 @@ impl Chip {
                 module: ModuleKind::VocLpTag,
                 name: "SGPC3",
                 prefix: "sgpc3",
+                metrics: &[Metric::Voc],
                 period: Duration::from_secs(30),
                 init: &[&ULTRA_LOW_POWER, &INIT_PREHEAT],
                 measure_time: Duration::from_millis(50),
@@ -68,6 +70,7 @@ impl Chip {
                 module: ModuleKind::VocTag,
                 name: "SGP30",
                 prefix: "sgp30",
+                metrics: &[Metric::Voc, Metric::Eco2],
                 period: Duration::from_secs(1),
                 init: &[&IAQ_INIT],
                 measure_time: Duration::from_millis(12),
@@ -138,7 +141,7 @@ pub struct Sgp {
     baseline_at: Duration,
     /// Clock time of the start.
     started: Duration,
-    value: Option<(f64, Duration)>,
+    value: Option<(f64, Option<f64>, Duration)>,
     failures: u8,
     store: Option<PathBuf>,
 }
@@ -224,8 +227,14 @@ impl Sgp {
 
     pub fn value(&self, now: Duration, max_age: Duration) -> Option<f64> {
         self.value
-            .filter(|(_, at)| now.saturating_sub(*at) <= max_age)
-            .map(|(v, _)| v)
+            .filter(|(_, _, at)| now.saturating_sub(*at) <= max_age)
+            .map(|(tvoc, _, _)| tvoc)
+    }
+
+    pub fn eco2(&self, now: Duration, max_age: Duration) -> Option<f64> {
+        self.value
+            .filter(|(_, _, at)| now.saturating_sub(*at) <= max_age)
+            .and_then(|(_, eco2, _)| eco2)
     }
 
     /// Measure when due (the channel must be selected), with the humidity
@@ -246,18 +255,18 @@ impl Sgp {
             self.next = now + spec.period;
         }
         match self.measure(bus, clock, climate) {
-            Ok(ppb) => {
+            Ok(sample) => {
                 self.failures = 0;
                 let preheating = clock.now().saturating_sub(self.started) < spec.preheat;
-                let ppb = ppb.filter(|v| !(preheating && *v == 0.0));
-                if let Some(v) = ppb {
-                    self.value = Some((v, clock.now()));
+                let sample = sample.filter(|(tvoc, _)| !(preheating && *tvoc == 0.0));
+                if let Some((tvoc, eco2)) = sample {
+                    self.value = Some((tvoc, eco2, clock.now()));
                 }
                 if clock.now() >= self.baseline_at {
                     self.baseline_at = clock.now() + BASELINE_EVERY;
                     self.save_baseline(bus, clock);
                 }
-                Ok(ppb)
+                Ok(sample.map(|(tvoc, _)| tvoc))
             }
             Err(e) if e.is_fatal() => Err(e),
             Err(e) => {
@@ -273,19 +282,22 @@ impl Sgp {
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
         climate: Option<(f64, f64)>,
-    ) -> Result<Option<f64>, BusError> {
+    ) -> Result<Option<(f64, Option<f64>)>, BusError> {
         let spec = self.chip.spec();
         let humidity = climate.map_or(0, |(t, rh)| absolute_humidity(t, rh));
         bus.write(ADDR, &words(SET_HUMIDITY, &[humidity]))?;
         clock.sleep(COMMAND_TIME);
         bus.write(ADDR, &MEASURE)?;
         clock.sleep(spec.measure_time);
-        // The SGP30 answers eCO2 first, then TVOC.
-        let tvoc = read_words(bus, spec.words)?.and_then(|w| w.last().copied());
-        if tvoc.is_none() {
+        let answer = read_words(bus, spec.words)?;
+        if answer.is_none() {
             debug!("{} CRC mismatch", spec.name);
         }
-        Ok(tvoc.map(f64::from))
+        // The SGP30 answers eCO2 first, then TVOC; the SGPC3 only TVOC.
+        Ok(answer.as_deref().and_then(|w| {
+            w.split_last()
+                .map(|(tvoc, eco2)| (f64::from(*tvoc), eco2.first().map(|e| f64::from(*e))))
+        }))
     }
 
     fn save_baseline(&self, bus: &mut dyn I2cBus, clock: &dyn Clock) {

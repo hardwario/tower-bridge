@@ -87,12 +87,13 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
-### CO₂ a VOC {#air}
+### CO₂, eCO₂ a VOC {#air}
 
 Panely CO₂ a VOC se objeví, když je připojený TOWER CO2 Module, VOC-LP Tag nebo VOC Tag.
 
 - **CO₂** v ppm. První hodnota přijde asi minutu po spuštění, zatímco modul nabíjí kondenzátor; potom se měří při každém měření, nejvýše každých 16 sekund. Hodnota je filtrovaná od šumu a korigovaná na tlak vzduchu podle barometru, pokud je připojený. Senzor si každých 8 dní sám opraví základní linii, proto místnost občas vyvětrejte; po novém startu se hodnoty ustálí během několika dní.
 - **VOC** (těkavé organické látky celkem) v ppb. VOC-LP Tag měří každých 30 sekund a první hodnoty dá asi po pěti minutách zahřívání; VOC Tag měří každou sekundu a první hodnotu dá asi po 15 sekundách. S vlhkoměrem na stejném kanálu se hodnota koriguje na vlhkost.
+- **eCO₂** v ppm, jen z VOC Tagu: odhad CO₂ z těkavých látek, ne měření CO₂.
 
 Oba senzory si naučené hodnoty pamatují i po restartu aplikace.
 
@@ -146,7 +147,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 MQTT je ve výchozím stavu vypnuté. Po zapnutí aplikace publikuje každou hodnotu do vašeho vlastního brokeru MQTT, například Mosquitto nebo brokeru v Home Assistant; sama broker neprovozuje. Zadejte **Adresa brokeru** a podle potřeby port, TLS a přihlášení. Změny platí hned a aplikace se k brokeru sama znovu připojí, když vypadne. Stav pod přepínačem říká, zda je připojena.
 
-Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag nebo VOC Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
+Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag nebo VOC Tag na `tower/voc/0` (ppb), VOC Tag také na `tower/eco2/0` (ppm) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
 
 Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
 

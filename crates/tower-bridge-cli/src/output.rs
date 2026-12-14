@@ -75,6 +75,7 @@ pub fn metric_name(metric: Metric) -> &'static str {
         Metric::Pressure => "Pressure",
         Metric::Co2 => "CO₂",
         Metric::Voc => "VOC",
+        Metric::Eco2 => "eCO₂",
     }
 }
 
@@ -96,13 +97,14 @@ pub fn unit_label(metric: Metric, unit: TemperatureUnit) -> &'static str {
         Metric::Pressure => "hPa",
         Metric::Co2 => "ppm",
         Metric::Voc => "ppb",
+        Metric::Eco2 => "ppm",
     }
 }
 
 pub fn decimals(metric: Metric) -> usize {
     match metric {
         Metric::Temperature | Metric::Humidity | Metric::Pressure => 1,
-        Metric::Illuminance | Metric::Co2 | Metric::Voc => 0,
+        Metric::Illuminance | Metric::Co2 | Metric::Voc | Metric::Eco2 => 0,
     }
 }
 
