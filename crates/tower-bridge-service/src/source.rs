@@ -3,7 +3,7 @@
 //! acquisition thread's, and commands go to it over REST.
 
 use std::io::BufReader;
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, TcpStream, UdpSocket};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -165,6 +165,10 @@ impl Follower {
             RemoteError::Status { status: 401, .. } => {
                 (DeviceErrorKind::Unauthorized, e.to_string())
             }
+            RemoteError::Io(_) if self.own_address() => (
+                DeviceErrorKind::OwnAddress,
+                format!("{}: {e}", self.client.address()),
+            ),
             RemoteError::Io(_) => (
                 DeviceErrorKind::Unreachable,
                 format!("{}: {e}", self.client.address()),
@@ -172,6 +176,18 @@ impl Follower {
             _ => (DeviceErrorKind::RemoteFailed, e.to_string()),
         };
         DeviceState::Error { kind, message }
+    }
+
+    fn own_address(&self) -> bool {
+        let Some(state) = self.state.upgrade() else {
+            return false;
+        };
+        let port = state.settings().api.port;
+        self.client.addrs().is_ok_and(|addrs| {
+            addrs
+                .iter()
+                .any(|a| a.port() == port && UdpSocket::bind((a.ip(), 0)).is_ok())
+        })
     }
 
     /// Follow the stream until it ends; sets `opened` once it delivered an event.

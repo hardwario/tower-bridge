@@ -3,7 +3,7 @@
 //! following a remote bridge.
 
 use std::io;
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -96,14 +96,8 @@ impl Client {
 
     /// Connect to the server; without a port, to the API server's default.
     pub fn connect(&self, read_timeout: Duration) -> io::Result<TcpStream> {
-        let addrs: Vec<_> = match self.address.to_socket_addrs() {
-            Ok(a) => a.collect(),
-            Err(_) => (self.address.as_str(), ApiSettings::default().port)
-                .to_socket_addrs()?
-                .collect(),
-        };
         let mut last = io::Error::new(io::ErrorKind::NotFound, "no address found");
-        for addr in addrs {
+        for addr in self.addrs()? {
             match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
                 Ok(s) => {
                     s.set_read_timeout(Some(read_timeout))?;
@@ -114,6 +108,16 @@ impl Client {
             }
         }
         Err(last)
+    }
+
+    /// The server's addresses; without a port, at the API server's default.
+    pub fn addrs(&self) -> io::Result<Vec<SocketAddr>> {
+        Ok(match self.address.to_socket_addrs() {
+            Ok(a) => a.collect(),
+            Err(_) => (self.address.as_str(), ApiSettings::default().port)
+                .to_socket_addrs()?
+                .collect(),
+        })
     }
 
     /// Send a request on `stream`; the body of a successful answer.

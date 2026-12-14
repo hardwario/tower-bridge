@@ -219,6 +219,8 @@ pub enum DeviceErrorKind {
     Unauthorized,
     /// A remote bridge answered with an error.
     RemoteFailed,
+    /// The remote bridge's address is this computer and nothing answers there.
+    OwnAddress,
 }
 
 /// Connection state reported by the acquisition thread.
