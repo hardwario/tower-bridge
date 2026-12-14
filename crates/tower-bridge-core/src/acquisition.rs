@@ -309,8 +309,10 @@ enum Exit {
 #[derive(Clone, Copy, Debug)]
 struct PendingPulse {
     due: Instant,
-    /// Unix ms of `due`, for reporting, and for the end after a sleep.
-    until_ms: i64,
+    /// `due` by the wall clock, for reporting, and for the end after a
+    /// sleep. Not in whole milliseconds: rounded down, it ended pulses up to
+    /// 1 ms short.
+    until: SystemTime,
     back: bool,
     /// Failed attempts to switch back.
     retries: u8,
@@ -325,17 +327,26 @@ impl PendingPulse {
     fn retry(self) -> Self {
         Self {
             due: Instant::now() + PULSE_RETRY,
-            until_ms: unix_ms() + PULSE_RETRY.as_millis() as i64,
+            until: SystemTime::now() + PULSE_RETRY,
             retries: self.retries + 1,
             ..self
         }
     }
 
     fn left(&self) -> Duration {
-        let wall = u64::try_from(self.until_ms.saturating_sub(unix_ms())).unwrap_or(0);
-        self.due
-            .saturating_duration_since(Instant::now())
-            .min(Duration::from_millis(wall))
+        let wall = self
+            .until
+            .duration_since(SystemTime::now())
+            .unwrap_or_default();
+        self.due.saturating_duration_since(Instant::now()).min(wall)
+    }
+
+    /// Unix ms of the end, as the API reports it.
+    fn until_ms(&self) -> i64 {
+        self.until
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0)
     }
 }
 
@@ -565,7 +576,7 @@ impl Worker {
 
     fn relay_info(&self, relay: &RelayModule) -> RelayInfo {
         RelayInfo {
-            pulse_until: self.pulse.map(|p| p.until_ms),
+            pulse_until: self.pulse.map(|p| p.until_ms()),
             ..relay.info()
         }
     }
@@ -647,7 +658,7 @@ impl Worker {
         let duration = duration.clamp(MIN_PULSE, MAX_PULSE);
         self.pulse = Some(PendingPulse {
             due: Instant::now() + duration,
-            until_ms: unix_ms() + duration.as_millis() as i64,
+            until: SystemTime::now() + duration,
             back,
             retries: 0,
         });
@@ -1616,13 +1627,13 @@ mod tests {
         // clock that the end has passed.
         let slept = PendingPulse {
             due: Instant::now() + Duration::from_secs(3600),
-            until_ms: unix_ms() - 1000,
+            until: SystemTime::now() - Duration::from_secs(1),
             back: false,
             retries: 0,
         };
         assert!(slept.left().is_zero());
         let running = PendingPulse {
-            until_ms: unix_ms() + 60_000,
+            until: SystemTime::now() + Duration::from_secs(60),
             ..slept
         };
         assert!(running.left() > Duration::from_secs(59));
