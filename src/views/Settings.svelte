@@ -104,10 +104,15 @@
     });
   }
 
+  const notAdded = $derived(
+    found?.filter((f) => !live.settings?.bridge.remotes.some((r) => r.address === f.address)) ?? [],
+  );
+
   function foundHint(): string {
     if (found === null) return st.bridge.searching;
     if (searchFailed) return st.bridge.searchFailed;
-    return found.length ? st.bridge.pickHint : st.bridge.noneFound;
+    if (!found.length) return st.bridge.noneFound;
+    return notAdded.length ? st.bridge.pickHint : st.bridge.allAdded;
   }
 
   /** Today at 14:05, so the examples show the 12/24-hour difference. */
@@ -401,19 +406,19 @@
         {/if}
       {/each}
       <Field label={st.bridge.found} hint={foundHint()}>
-        {#if found?.length}
+        {#if notAdded.length}
           <select
             class="select"
             aria-label={st.bridge.found}
             value=""
             onchange={(e) => {
-              const b = found?.find((f) => f.address === e.currentTarget.value);
+              const b = notAdded.find((f) => f.address === e.currentTarget.value);
               e.currentTarget.value = "";
               if (b) addFound(b);
             }}
           >
             <option value="" disabled>{st.bridge.choose}</option>
-            {#each found as b (b.name)}
+            {#each notAdded as b (b.name)}
               <option value={b.address}>{b.name} ({b.address.split(":")[0]}{b.version ? `, v${b.version}` : ""})</option>
             {/each}
           </select>

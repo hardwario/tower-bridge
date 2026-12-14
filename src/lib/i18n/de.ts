@@ -300,6 +300,7 @@ export const de: Messages = {
       searchAgain: "Erneut suchen",
       choose: "Auswählen…",
       pickHint: "Die Auswahl fügt sie als neue Bridge hinzu: Geben Sie dann das Zugriffstoken dieser Bridge ein.",
+      allAdded: "Die gefundenen stehen schon in der Liste oben.",
     },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",

@@ -306,6 +306,7 @@ export const pl: Messages = {
       searchAgain: "Szukaj ponownie",
       choose: "Wybierz…",
       pickHint: "Wybór dodaje go jako nowy bridge: następnie wpisz token dostępu wybranego bridge'a.",
+      allAdded: "Znalezione są już na liście powyżej.",
     },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",

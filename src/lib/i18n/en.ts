@@ -293,6 +293,7 @@ export const en = {
       searchAgain: "Search again",
       choose: "Choose…",
       pickHint: "Choosing one adds it as a new bridge: then enter that bridge's Access token.",
+      allAdded: "Those found are already in the list above.",
     },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",

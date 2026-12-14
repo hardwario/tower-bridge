@@ -304,6 +304,7 @@ export const cs: Messages = {
       searchAgain: "Hledat znovu",
       choose: "Vyberte…",
       pickHint: "Výběr ho přidá jako nový bridge: pak zadejte přístupový token vybraného bridge.",
+      allAdded: "Nalezené už jsou v seznamu výše.",
     },
     measurement: "Měření",
     seaLevel: "Tlak u hladiny moře",
