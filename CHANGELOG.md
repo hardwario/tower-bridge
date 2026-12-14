@@ -49,6 +49,8 @@
   commands, instead of the whole default set of Tauri permissions.
 - The Linux CLI builds use the `cross` images pinned by digest, so a moved
   tag cannot change what they are built in.
+- Linux: Open at Login works for an AppImage in a folder with spaces. An
+  entry written by an earlier version is corrected at the next start.
 
 ## 1.1.2 (2026-12-14)
 
@@ -64,8 +66,6 @@
   rustls 0.23.49, tokio 1.54.2, rust_xlsxwriter 0.105, Svelte 5.60, Vite 8.4,
   and other updates. Building from source needs Node.js 26, the current LTS,
   instead of 22.
-- Linux: Open at Login works for an AppImage in a folder with spaces. An
-  entry written by an earlier version is corrected at the next start.
 
 ## 1.1.1 (2026-11-10)
 
