@@ -1,6 +1,7 @@
 //! Shared data types.
 
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Standard sea-level pressure in pascals, the default altitude reference.
 pub const STANDARD_SEA_LEVEL_PA: f64 = 101_325.0;
@@ -248,8 +249,27 @@ pub enum DeviceState {
         device: DeviceInfo,
         /// Which sensor provides each value on each channel, ordered by
         /// channel and metric.
+        #[serde(deserialize_with = "known_sources")]
         sources: Vec<SensorSource>,
     },
+}
+
+// A newer bridge may report modules and metrics this build does not know.
+fn known_sources<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<SensorSource>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Entry {
+        Known(SensorSource),
+        Unknown(IgnoredAny),
+    }
+    let entries = Vec::<Entry>::deserialize(d)?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Known(s) => Some(s),
+            Entry::Unknown(_) => None,
+        })
+        .collect())
 }
 
 /// The sensor behind one value: switch channel, module, part and I2C address.
@@ -427,6 +447,18 @@ mod tests {
             source_label(&two, t, 5, "channel {n}").as_deref(),
             Some("channel 5")
         );
+    }
+
+    #[test]
+    fn device_state_skips_unknown_sources() -> Result<(), serde_json::Error> {
+        let known = source(Metric::Temperature, 0, ModuleKind::HumidityTag);
+        let s: DeviceState = serde_json::from_value(serde_json::json!({
+            "status": "ready",
+            "device": {"backend": "hid", "serial": "", "path": "", "chip": null},
+            "sources": [known, {"metric": "voc", "channel": 1, "module": "new_tag", "sensor": "X", "address": 0}],
+        }))?;
+        assert!(matches!(s, DeviceState::Ready { sources, .. } if sources == [known]));
+        Ok(())
     }
 
     #[test]
