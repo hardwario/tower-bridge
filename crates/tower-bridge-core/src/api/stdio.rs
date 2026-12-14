@@ -51,6 +51,7 @@ impl ApiBackend for OfflineBackend {
     fn policy(&self) -> Policy {
         Policy {
             token: String::new(),
+            read_token: String::new(),
             allow_control: self.allow_control,
             mcp: true,
         }
@@ -279,6 +280,7 @@ mod tests {
     fn forwards_to_running_app() -> std::io::Result<()> {
         let backend = Arc::new(FakeBackend::new(Policy {
             token: "tok".into(),
+            read_token: String::new(),
             allow_control: false,
             mcp: true,
         }));

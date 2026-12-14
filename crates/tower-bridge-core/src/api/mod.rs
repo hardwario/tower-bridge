@@ -7,6 +7,8 @@
 //!
 //! Access rules:
 //! - Requests carrying the valid bearer token are always accepted.
+//! - The read-only token may only `GET` the live events, the readings and
+//!   the alerts.
 //! - Without a token, requests are accepted only when the server listens on
 //!   loopback and both `Host` and `Origin` (if present) are loopback names,
 //!   which blocks DNS-rebinding attacks from web pages.
@@ -22,6 +24,7 @@ pub mod stdio;
 
 pub use http_client::{HttpResponse, request};
 pub use server::ApiServer;
+pub use tokio::sync::broadcast;
 
 use std::time::Duration;
 
@@ -37,10 +40,20 @@ use crate::store::{AlertLogEntry, History};
 pub struct Policy {
     /// Bearer token; empty disables token authentication.
     pub token: String,
+    /// Bearer token for `GET` on the read-only paths; empty disables it.
+    pub read_token: String,
     /// Allow changing alert limits and other actions.
     pub allow_control: bool,
     /// Serve the MCP endpoint.
     pub mcp: bool,
+}
+
+/// A change streamed to the clients of `/api/v1/events`.
+#[derive(Clone, Debug)]
+pub enum ApiEvent {
+    Reading(Reading),
+    Device(DeviceState),
+    Alerts(Vec<ActiveAlert>),
 }
 
 /// Identity reported by the API and the MCP server.
@@ -108,6 +121,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn mqtt(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
+    /// Live changes; `None` when the backend has none to stream.
+    fn subscribe(&self) -> Option<broadcast::Receiver<ApiEvent>> {
+        None
+    }
     /// Switch the relay to `true` or `false`.
     fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError>;
     /// Timed pulse; `None` fields take the app's defaults (opposite of the
@@ -164,6 +181,7 @@ pub(crate) mod testing {
         /// How long a rescan takes.
         pub rescan_time: Mutex<Duration>,
         pub nfc: Mutex<Option<crate::nfc::NfcInfo>>,
+        pub events: broadcast::Sender<ApiEvent>,
     }
 
     impl FakeBackend {
@@ -187,6 +205,7 @@ pub(crate) mod testing {
                     url: None,
                     formatted: true,
                 })),
+                events: broadcast::channel(16).0,
             }
         }
 
@@ -357,6 +376,9 @@ pub(crate) mod testing {
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })
+        }
+        fn subscribe(&self) -> Option<broadcast::Receiver<ApiEvent>> {
+            Some(self.events.subscribe())
         }
         fn set_relay(&self, state: bool) -> Result<RelayInfo, ApiError> {
             self.update_relay(|r| {

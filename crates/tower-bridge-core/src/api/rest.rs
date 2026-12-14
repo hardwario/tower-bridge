@@ -2,21 +2,25 @@
 
 use std::fmt::Write as _;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{Semaphore, watch};
 
 use super::mcp::{self, McpServer, RpcError};
 use super::security::{self, Access};
-use super::{ApiBackend, ApiError, format_time, metric_from_str, parse_time};
+use super::{ApiBackend, ApiError, ApiEvent, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{Metric, Reading};
 use crate::relay::{RelayInfo, pulse_from_ms};
@@ -26,7 +30,17 @@ pub(crate) struct Ctx {
     pub backend: Arc<dyn ApiBackend>,
     pub mcp: Arc<McpServer>,
     pub lan: bool,
+    pub streams: Arc<Semaphore>,
+    pub read_streams: Arc<Semaphore>,
+    pub stopping: watch::Receiver<bool>,
 }
+
+pub(crate) const MAX_STREAMS: usize = 8;
+// Leaves streams for the full token however many phones are open.
+pub(crate) const MAX_READ_STREAMS: usize = 6;
+const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
+// Shorter than the server's idle timeout, which would close a quiet stream.
+const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 
 pub(crate) struct HttpError {
     status: StatusCode,
@@ -110,6 +124,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/readings/latest", get(latest))
         .route("/api/v1/readings", get(readings))
         .route("/api/v1/readings.csv", get(readings_csv))
+        .route("/api/v1/events", get(events))
         .route("/api/v1/alerts", get(alerts))
         .route("/api/v1/alerts/log", get(alert_log))
         .route(
@@ -140,6 +155,17 @@ pub(crate) fn router(ctx: Ctx) -> Router {
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
     match security::check(req.headers(), &ctx.backend.policy(), ctx.lan) {
         Access::Token | Access::Local => next.run(req).await,
+        Access::ReadOnly
+            if req.method() == Method::GET && READ_ONLY_PATHS.contains(&req.uri().path()) =>
+        {
+            next.run(req).await
+        }
+        Access::ReadOnly => HttpError::new(
+            StatusCode::FORBIDDEN,
+            "read_only",
+            "the read-only token reads only the live events, the readings and the alerts",
+        )
+        .into_response(),
         Access::Denied(status, message) => {
             HttpError::new(status, "unauthorized", message).into_response()
         }
@@ -173,6 +199,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "latest": "/api/v1/readings/latest",
             "history": "/api/v1/readings?hours=24",
             "csv": "/api/v1/readings.csv?hours=24",
+            "events": "/api/v1/events",
             "alerts": "/api/v1/alerts",
             "alert_log": "/api/v1/alerts/log",
             "relay": "/api/v1/relay",
@@ -225,6 +252,79 @@ async fn latest(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
         "stale": !ctx.backend.device().is_ready(),
         "readings": readings,
     })))
+}
+
+async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Response> {
+    let too_many = |max| {
+        HttpError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "too_many_streams",
+            format!("at most {max} event streams can be open at once"),
+        )
+    };
+    let read_permit = match security::check(&headers, &ctx.backend.policy(), ctx.lan) {
+        Access::ReadOnly => Some(
+            ctx.read_streams
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| too_many(MAX_READ_STREAMS))?,
+        ),
+        _ => None,
+    };
+    let permit = ctx
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| too_many(MAX_STREAMS))?;
+    let permit = (permit, read_permit);
+    let rx = ctx
+        .backend
+        .subscribe()
+        .ok_or_else(|| ApiError::Unavailable("no live events".into()))?;
+    let policy = ctx.backend.policy();
+    let token = (policy.token, policy.read_token);
+    let first = snapshot(ctx.backend.as_ref());
+    let state = (rx, permit, ctx.backend.clone(), token);
+    let changes =
+        futures_util::stream::unfold(state, |(mut rx, permit, backend, token)| async move {
+            let event = match rx.recv().await {
+                Ok(e) => sse_event(e),
+                Err(RecvError::Lagged(_)) => {
+                    rx = rx.resubscribe();
+                    snapshot(backend.as_ref())
+                }
+                Err(RecvError::Closed) => return None,
+            };
+            let policy = backend.policy();
+            ((policy.token, policy.read_token) == token)
+                .then_some((event, (rx, permit, backend, token)))
+        });
+    let mut stopping = ctx.stopping.clone();
+    use futures_util::StreamExt as _;
+    let stream = futures_util::stream::iter([first])
+        .chain(changes)
+        .take_until(async move {
+            let _ = stopping.wait_for(|s| *s).await;
+        });
+    Ok(Sse::new(stream)
+        .keep_alive(KeepAlive::new().interval(KEEP_ALIVE))
+        .into_response())
+}
+
+fn snapshot(backend: &dyn ApiBackend) -> Result<Event, axum::Error> {
+    Event::default().event("snapshot").json_data(json!({
+        "device": backend.device(),
+        "readings": backend.latest(),
+        "active_alerts": backend.active_alerts(),
+    }))
+}
+
+fn sse_event(e: ApiEvent) -> Result<Event, axum::Error> {
+    match e {
+        ApiEvent::Reading(r) => Event::default().event("reading").json_data(r),
+        ApiEvent::Device(d) => Event::default().event("device").json_data(d),
+        ApiEvent::Alerts(a) => Event::default().event("alerts").json_data(a),
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -24,7 +24,7 @@ pub fn document(info: &ApiInfo) -> Value {
     let guarded = |mut responses: Value| {
         responses["401"] =
             json!({ "description": "Invalid access token, or one is required (network access)" });
-        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, or changes not allowed" });
+        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, changes not allowed, or `read_only`: the read-only token used beyond its paths" });
         responses
     };
     let unavailable = json!({ "description": "The bridge is not connected or failed", "content": error["content"].clone() });
@@ -41,7 +41,10 @@ pub fn document(info: &ApiInfo) -> Value {
             "license": { "name": "MIT" }
         },
         "components": {
-            "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
+            "securitySchemes": { "bearer": {
+                "type": "http", "scheme": "bearer",
+                "description": "The access token, or the read-only token, which may only GET /api/v1/events, /api/v1/readings and /api/v1/alerts"
+            } },
             "schemas": {
                 "Relay": {
                     "type": "object",
@@ -125,6 +128,13 @@ pub fn document(info: &ApiInfo) -> Value {
                 "parameters": range_params,
                 "responses": guarded(json!({ "200": { "description": "CSV, streamed", "content": { "text/csv": {} } },
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
+            } },
+            "/api/v1/events": { "get": {
+                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts), then reading (one Reading \
+    without time), device (as in status) and alerts (all active alerts) as they change. After a disconnect, connect again \
+    for a new snapshot; a client that falls behind gets one too. A comment after 15 s without events keeps the connection open.",
+                "responses": guarded(json!({ "200": { "description": "Event stream", "content": { "text/event-stream": {} } },
+                    "503": { "description": "Too many streams open (code too_many_streams)", "content": error["content"].clone() } }))
             } },
             "/api/v1/alerts": { "get": { "summary": "Alert rules and active alerts", "responses": guarded(json!({ "200": { "description": "Alerts" } })) } },
             "/api/v1/alerts/log": { "get": {
