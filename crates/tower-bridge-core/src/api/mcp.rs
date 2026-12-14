@@ -31,7 +31,7 @@ pub const HEADER_MISMATCH: i64 = -32020;
 pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
 const INSTRUCTIONS: &str = "Readings from HARDWARIO TOWER sensors (a Climate Module, sensor tags, a CO2 \
-Module, a VOC-LP Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
+Module, a VOC-LP Tag or VOC Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
 humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm) and total volatile organic compounds \
 (TVOC, ppb). Sensors can sit on I2C channel 0 and 1, for example one indoors and one outdoors, so readings \
 come per channel with the module that measured them. Use get_current_readings for the present state, \

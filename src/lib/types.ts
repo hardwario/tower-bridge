@@ -54,7 +54,8 @@ export type ModuleKind =
   | "lux_meter_tag"
   | "barometer_tag"
   | "co2_module"
-  | "voc_lp_tag";
+  | "voc_lp_tag"
+  | "voc_tag";
 
 /** The sensor behind one value: I²C channel, module, part and address. */
 export interface SensorSource {

@@ -22,6 +22,7 @@ export const MODULE_NAMES: Record<ModuleKind, string> = {
   barometer_tag: "Barometer Tag",
   co2_module: "CO2 Module",
   voc_lp_tag: "VOC-LP Tag",
+  voc_tag: "VOC Tag",
 };
 
 /** Where a value comes from: module, bus, switch channel and sensor address. */
@@ -95,6 +96,7 @@ const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
   barometer_tag: { product: "TOWER Barometer Tag", revision: null },
   co2_module: { product: "TOWER CO2 Module", revision: null },
   voc_lp_tag: { product: "TOWER VOC-LP Tag", revision: null },
+  voc_tag: { product: "TOWER VOC Tag", revision: null },
 };
 
 /** The full product name with its revision, e.g. "TOWER Climate Module R1". */

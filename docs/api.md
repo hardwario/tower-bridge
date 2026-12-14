@@ -97,7 +97,7 @@ The history has a series per channel: `channels` lists them (e.g. `[0, 1]`),
 and each metric holds one `{"avg": [...], "min": [...], "max": [...]}` per
 entry of `channels`, aligned with `t` (seconds). A channel without a value in
 a bucket has `null` there. Readings carry `co2` and `voc` too; they are `null`
-without a TOWER CO2 Module or VOC-LP Tag on that channel.
+without a TOWER CO2 Module, VOC-LP Tag or VOC Tag on that channel.
 
 ```sh
 curl http://127.0.0.1:8180/api/v1/readings/latest

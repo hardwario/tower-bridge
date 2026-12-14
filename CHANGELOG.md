@@ -7,6 +7,10 @@
   Bridge Module card, the sidebar and `tower-bridge-cli status` name the
   tag's chip, for example "TOWER Humidity Tag (SHT20)".
 - An SHT20 reading of all zeros is refused instead of showing −46.85 °C.
+- TOWER VOC Tag (Sensirion SGP30): TVOC in ppb every second, humidity
+  compensated, with its learned baseline kept between runs, everywhere the
+  VOC-LP Tag's TVOC goes. Its module is `voc_tag` in the API, which a CLI of an
+  older version does not know: use the CLI of the same version as the app.
 
 ## 1.1.2 (2026-12-14)
 

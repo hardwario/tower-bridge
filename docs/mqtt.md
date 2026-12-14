@@ -48,7 +48,7 @@ connected to, `0` or `1`:
 | `tower/pressure/0` | `98765.25` | Pa |
 | `tower/altitude/0` | `312.4` | m |
 | `tower/co2/0` | `612` | ppm (TOWER CO2 Module) |
-| `tower/voc/0` | `74` | ppb TVOC (VOC-LP Tag) |
+| `tower/voc/0` | `74` | ppb TVOC (VOC-LP Tag or VOC Tag) |
 
 With sensors on both channels, for example a Climate Module on channel 0 and
 the Humidity, Lux Meter and Barometer Tags on channel 1, the tags' values come

@@ -15,7 +15,7 @@ Potřebujete:
   - **TOWER Barometer Tag**
 - Volitelně **TOWER Relay Module**, bistabilní relé, které ovládáte z aplikace.
 - Volitelně **TOWER NFC Tag**, který telefonu, jenž se ho dotkne, předá webovou adresu podle vaší volby.
-- Volitelně **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** (těkavé organické látky) a **TOWER GPS Module** (poloha).
+- Volitelně **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** nebo **TOWER VOC Tag** (těkavé organické látky) a **TOWER GPS Module** (poloha).
 
 Aplikace běží v řádku nabídek (macOS) nebo v oznamovací oblasti (Windows, Linux). Měří i se zavřeným oknem.
 
@@ -89,10 +89,10 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 
 ### CO₂ a VOC {#air}
 
-Panely CO₂ a VOC se objeví, když je připojený TOWER CO2 Module nebo VOC-LP Tag.
+Panely CO₂ a VOC se objeví, když je připojený TOWER CO2 Module, VOC-LP Tag nebo VOC Tag.
 
 - **CO₂** v ppm. První hodnota přijde asi minutu po spuštění, zatímco modul nabíjí kondenzátor; potom se měří při každém měření, nejvýše každých 16 sekund. Hodnota je filtrovaná od šumu a korigovaná na tlak vzduchu podle barometru, pokud je připojený. Senzor si každých 8 dní sám opraví základní linii, proto místnost občas vyvětrejte; po novém startu se hodnoty ustálí během několika dní.
-- **VOC** (těkavé organické látky celkem) v ppb, měří se každých 30 sekund. První hodnoty přijdou asi po pěti minutách zahřívání. S vlhkoměrem na stejném kanálu se hodnota koriguje na vlhkost.
+- **VOC** (těkavé organické látky celkem) v ppb. VOC-LP Tag měří každých 30 sekund a první hodnoty dá asi po pěti minutách zahřívání; VOC Tag měří každou sekundu a první hodnotu dá asi po 15 sekundách. S vlhkoměrem na stejném kanálu se hodnota koriguje na vlhkost.
 
 Oba senzory si naučené hodnoty pamatují i po restartu aplikace.
 
@@ -146,7 +146,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 MQTT je ve výchozím stavu vypnuté. Po zapnutí aplikace publikuje každou hodnotu do vašeho vlastního brokeru MQTT, například Mosquitto nebo brokeru v Home Assistant; sama broker neprovozuje. Zadejte **Adresa brokeru** a podle potřeby port, TLS a přihlášení. Změny platí hned a aplikace se k brokeru sama znovu připojí, když vypadne. Stav pod přepínačem říká, zda je připojena.
 
-Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
+Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag nebo VOC Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
 
 Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
 
