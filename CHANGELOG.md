@@ -4,6 +4,10 @@
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1
   rounded its end by the wall clock down to the millisecond).
+- A calmer progress indicator (a card waiting for its first value, Identify,
+  Rescan, Check now, an NFC write): a short arc turning once a second on a
+  faint ring, instead of an open arc that turned faster and seemed to spin
+  in its centre too.
 - Dependencies: Tauri 2.13.0, rusqlite 0.44 with SQLite 3.55, serde_json
   1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; the
   local API reads JSON from the network), url 2.5.9 (RUSTSEC-2026-0592),

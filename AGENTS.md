@@ -162,6 +162,7 @@ FT260 ─USB HID─> bus ─> acquisition thread ──AcqEvent──> hub threa
 - Settings rows keep the label left and the value right: menus size to their content, numbers and free text are right-aligned in their fields, text fields 230 px wide (the user, 2026-10-19).
 - The relay card's buttons centre each symbol in a 16 px slot and left-align the label after it, so symbols and labels line up down each column (the user, 2026-10-19).
 - **The drag handle is the rightmost tool** in every card header (the user, 2026-10-17).
+- The progress indicator (`Icon` `loader`) is a faint full ring with a quarter arc turning once a second (3 s with reduced motion). The user chose it over Lucide's open arc at 0.8 s, which seemed to spin in its centre too (2026-12-14).
 - **State never changes the font weight.** Active, current, selected or pressed items show it with colour, background, a border or an indicator. Bolder text is wider, so buttons grow and menus reflow (the user noticed it in the relay card and the manual's contents).
 
 ## Conventions
