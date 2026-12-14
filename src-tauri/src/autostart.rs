@@ -182,12 +182,22 @@ fn with_quoted_program(entry: &str, program: &str) -> String {
         }
         quoted.push(c);
     }
-    let quoted = quoted.replace('\\', "\\\\");
-    entry.replacen(
-        &format!("Exec={program} "),
-        &format!("Exec=\"{quoted}\" "),
-        1,
-    )
+    // Escaped once more for the key's string value; `%` starts a field code.
+    let quoted = quoted.replace('\\', "\\\\").replace('%', "%%");
+    let bare = format!("Exec={program}");
+    let mut out = String::with_capacity(entry.len() + 4);
+    for line in entry.split_inclusive('\n') {
+        let (text, end) = line
+            .strip_suffix('\n')
+            .map_or((line, ""), |text| (text, "\n"));
+        match text.strip_prefix(&bare) {
+            Some(args) if args.is_empty() || args.starts_with(' ') => {
+                out.push_str(&format!("Exec=\"{quoted}\"{args}{end}"));
+            }
+            _ => out.push_str(line),
+        }
+    }
+    out
 }
 
 /// Turn Open at login on or off with the login item, falling back to the
@@ -275,5 +285,12 @@ mod tests {
             with_quoted_program("Exec=/opt/$x/a\\b --autostart\n", "/opt/$x/a\\b"),
             "Exec=\"/opt/\\\\$x/a\\\\\\\\b\" --autostart\n"
         );
+        // No arguments, a `%` and an entry quoted already.
+        assert_eq!(
+            with_quoted_program("Exec=/opt/100% a\n", "/opt/100% a"),
+            "Exec=\"/opt/100%% a\"\n"
+        );
+        let quoted = "Exec=\"/opt/a b\" --autostart\n";
+        assert_eq!(with_quoted_program(quoted, "/opt/a b"), quoted);
     }
 }
