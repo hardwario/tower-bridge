@@ -39,6 +39,10 @@ export const api = {
   setRelay: (state: boolean) => invoke<RelayInfo>("set_relay", { state }),
   /** Write a URL to the NFC Tag; resolves with what the tag holds afterwards. */
   writeNfcUrl: (url: string) => invoke<NfcInfo>("write_nfc_url", { url }),
+  /** The address of the interface this computer reaches the network through. */
+  lanAddress: () => invoke<string | null>("lan_address"),
+  /** Write the phone dashboard's link at `host` (empty: lanAddress) to the NFC Tag. */
+  writeDashboardLink: (host: string) => invoke<NfcInfo>("write_dashboard_link", { host }),
   /** Open a position on OpenStreetMap in the system browser. */
   openMap: (latitude: number, longitude: number) => invoke<void>("open_map", { latitude, longitude }),
   /** Timed pulse to `state` (default: the opposite one) for `durationMs` (default: the setting). */

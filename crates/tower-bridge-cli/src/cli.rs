@@ -131,6 +131,12 @@ pub enum NfcAction {
         /// At most 240 bytes, e.g. hardwario.com/tower
         url: String,
     },
+    /// Write the link to the phone dashboard; needs a running TOWER Bridge with network access and Allow changes.
+    WriteDashboard {
+        /// The address phones reach this computer at (default: its network address)
+        #[arg(long)]
+        host: Option<String>,
+    },
 }
 
 #[derive(Args)]

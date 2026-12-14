@@ -50,6 +50,7 @@ const LABELS = [
   "settings.mqtt.host",
   "overview.interval",
   "nfc.write",
+  "nfc.writeDashboard",
   "manual.notices",
   "settings.updates.check",
   "settings.updates.checkNow",
