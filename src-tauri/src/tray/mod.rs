@@ -154,9 +154,9 @@ impl TrayController {
         #[cfg(target_os = "macos")]
         {
             if let Some(icon) = image(icons::MAC_OFF) {
-                builder = builder.icon(icon);
+                builder = builder.icon_templated(icon);
             }
-            builder = builder.icon_as_template(true).show_menu_on_left_click(true);
+            builder = builder.show_menu_on_left_click(true);
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -325,7 +325,7 @@ impl TrayController {
         }
         if shown.icon != next.icon {
             let r = if cfg!(target_os = "macos") {
-                i.tray.set_icon_with_as_template(icon, true)
+                i.tray.set_icon_templated(icon)
             } else {
                 i.tray.set_icon(icon)
             };

@@ -26,7 +26,7 @@ It continues the CLI tool hardwario/enmon. MIT license, © HARDWARIO a.s.
 
 ## Commands
 
-Prerequisites: Rust 1.99+, Node 22+. On Linux, see the CI workflow for the apt packages.
+Prerequisites: Rust 1.99+, Node 26+ (the LTS that CI uses). On Linux, see the CI workflow for the apt packages.
 
 ```sh
 npm ci                                       # once
@@ -170,6 +170,7 @@ FT260 ─USB HID─> bus ─> acquisition thread ──AcqEvent──> hub threa
 - Settings rows keep the label left and the value right: menus size to their content, numbers and free text are right-aligned in their fields, text fields 230 px wide (the user, 2026-10-19).
 - The relay card's buttons centre each symbol in a 16 px slot and left-align the label after it, so symbols and labels line up down each column (the user, 2026-10-19).
 - **The drag handle is the rightmost tool** in every card header (the user, 2026-10-17).
+- The progress indicator (`Icon` `loader`) is a faint full ring with a quarter arc turning once a second (3 s with reduced motion). The user chose it over Lucide's open arc at 0.8 s, which seemed to spin in its centre too (2026-12-14).
 - **State never changes the font weight.** Active, current, selected or pressed items show it with colour, background, a border or an indicator. Bolder text is wider, so buttons grow and menus reflow (the user noticed it in the relay card and the manual's contents).
 
 ## Conventions
@@ -229,7 +230,7 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-10-17. The sensor tags on channel 1 use the same chips as Climate Module R1, minus the TMP112: Humidity Tag SHT20 0x40, Lux Meter Tag OPT3001 0x44, Barometer Tag MPL3115A2 0x60. Use `tower-bridge-cli toolbox --channel 1 i2c-identify` to check.
 - 2026-10-17. axum 0.8 writes path parameters as `/{param}`; the old `/:param` panics at startup.
 - 2026-10-17. rust_xlsxwriter 0.100 returns a `Result` from `add_worksheet_with_constant_memory()`.
-- 2026-10-17. TypeScript 7 lacks the compiler API that svelte-check uses; stay on TypeScript 6.0.x until svelte-check supports it.
+- 2026-10-17. TypeScript 7 lacks the compiler API that svelte-check uses; stay on TypeScript 6.0.x until svelte-check supports it. svelte-check 4.8 (2026-12-11) accepts TypeScript ^7.1, which was still a release candidate on 2026-12-14; 7.0 is not supported.
 - 2026-10-17. WebKit squeezes an empty flex item to zero width when its neighbour's text overflows. Status dots need `flex-shrink: 0`, or they turn into a thin bar.
 - 2026-10-17. Cards must not use `overflow: hidden`, because it clips popovers such as the ⓘ source info. The red alert edge is an inset `box-shadow`.
 - 2026-10-17. Simulated mode keeps its data and settings in `<data dir>/simulated/`, apart from real data.
@@ -307,3 +308,7 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-11-10. uPlot passes the tick step to an axis's `values` callback (fifth argument, in the scale's unit: seconds on the time axis). A window over two days with ticks hours apart used to repeat the date on every tick.
 - 2026-11-10. Two listeners for Escape on `window`: the one attached later (a popover) runs after the Dashboard's. The colour palette listens in the capture phase and calls `preventDefault()`, and the Dashboard ignores a handled key.
 - 2026-11-10. Repository settings that guard the signing (set with `gh api`, the user's decision): the `signing` environment needs the approval of its reviewer, the person who releases (no admin bypass), the ruleset "Release tags" lets only admins create, move or delete `refs/tags/v*`, the ruleset "main" forbids force pushes and deleting `main`, the default workflow token is read-only, Actions cannot approve pull requests, and every action must be pinned to a full commit SHA (`sha_pinning_required`). A ruleset can let a role or a team through, not a single user: the role id of admin is 5 (`current_user_can_bypass` on the ruleset confirms it).
+- 2026-12-14. Nightly Cargo resolves the whole Cargo tree as of a time: `cargo +nightly generate-lockfile -Zunstable-options --publish-time 2026-12-12T00:00:00Z` is the Cargo counterpart of `npm install --before` for the two-day rule, and stable Cargo reads the lockfile it writes. `cargo update` alone would take Tauri 2.13.1, published 31 hours earlier.
+- 2026-12-14. rustls 0.23.49 deprecated `ClientConfig::builder()`, which took the provider from the crate features. The MQTT TLS setup names aws-lc-rs (`builder_with_provider`, then `with_safe_default_protocol_versions`), as the update check already did.
+- 2026-12-14. Tauri 2.13 renamed `data_store_identifier` to `profile_identifier`. On macOS the same 16 bytes reach the same WKWebsiteDataStore, so the dashboard's localStorage stays. On Windows `profile_identifier` selects a WebView2 named profile, a new and empty storage, so it stays macOS-only. The tray's template icon is now `icon_templated` and `set_icon_templated`. On Linux it moved to gtk 0.19 and webkit2gtk 3, which need the same system libraries (WebKitGTK 4.1 2.40, GTK 3.24, GLib 2.70), so Ubuntu 22.04's packages still do; libxdo is no longer used.
+- 2026-12-14. A pulse's end by the wall clock is a `SystemTime` (`PendingPulse::until`), not Unix milliseconds: rounded down to the millisecond, the wall clock ended pulses up to 1 ms short, and `pulse_switches_over_and_back` failed about once in 40 runs (once in CI). The API still reports `pulse_until` in milliseconds.
