@@ -179,15 +179,15 @@ data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 
 `/d` is a live, read-only dashboard for the web browser of a phone on the same
 network: `http://192.168.1.20:8180/d#t=<read-only token>`. The page and its
-files (`/d`, `/d/dashboard.js`, `/d/dashboard.css`) need no token. The token
-after `#` never leaves the browser in an address: the page sends it as
-`Authorization: Bearer` with its requests to `/api/v1/alerts`,
-`/api/v1/readings` and `/api/v1/events`. It shows the device state, the latest
-values, a chart of each quantity over a chosen span and the active alerts, in
-the phone's language and light or dark mode. With `?ch=0` or `?ch=1` after
-`/d` it shows only the modules on that I²C channel. Each open page holds one
-of the 6 event streams of the read-only token. The traffic is plain HTTP: use
-it on a network you trust.
+files (`/d`, `/d/dashboard.js`, `/d/dashboard.css`) need no token. The page
+removes the token after `#` from the address once it opens, keeps it until the
+tab is closed and sends it only as `Authorization: Bearer` with its requests to
+`/api/v1/alerts`, `/api/v1/readings` and `/api/v1/events`. It shows the device
+state, the latest values, a chart of each quantity over a chosen span and the
+active alerts, in the phone's language and light or dark mode. With `?ch=0` or
+`?ch=1` after `/d` it shows only the modules on that I²C channel. Each open
+page holds one of the 6 event streams of the read-only token. The traffic is
+plain HTTP: use it on a network you trust.
 
 ## MCP server
 

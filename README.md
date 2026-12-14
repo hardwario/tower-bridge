@@ -281,7 +281,7 @@ and turns the daily check off.
 
 ## Building from source
 
-Requirements: Rust 1.99+, Node.js 22+, and the
+Requirements: Rust 1.99+, Node.js 26+, and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS
 (on Linux: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
 libudev-dev`).
