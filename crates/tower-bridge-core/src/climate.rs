@@ -566,6 +566,10 @@ impl ChannelSensors {
     /// Measure this channel; see [`Sensors::measure_with`]. `pressure_hint`
     /// is the ambient pressure measured elsewhere, for the CO2 compensation;
     /// `climate` is this channel's last temperature and humidity, for TVOC.
+    ///
+    /// The SGP is taken out for the cycle, so the idle hook can service it;
+    /// it is put back on every return, an early `?` included, so a bus error
+    /// does not drop its state (preheat, baseline timer) and re-initialise it.
     fn measure_with(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -573,6 +577,24 @@ impl ChannelSensors {
         idle: &mut dyn FnMut(&mut dyn I2cBus, Duration) -> bool,
         pressure_hint: Option<f64>,
         climate: Option<(f64, f64)>,
+    ) -> Result<CycleReport, BusError> {
+        let mut voc = self.voc.take();
+        let result = self.measure_channel(bus, clock, idle, pressure_hint, climate, &mut voc);
+        if voc.is_some() {
+            self.voc = voc;
+        }
+        result
+    }
+
+    /// The body of [`ChannelSensors::measure_with`], with the SGP lent out.
+    fn measure_channel(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        clock: &dyn Clock,
+        idle: &mut dyn FnMut(&mut dyn I2cBus, Duration) -> bool,
+        pressure_hint: Option<f64>,
+        climate: Option<(f64, f64)>,
+        voc: &mut Option<Sgp>,
     ) -> Result<CycleReport, BusError> {
         let started = clock.now();
         let mut report = CycleReport::default();
@@ -608,7 +630,7 @@ impl ChannelSensors {
         // Returns false when that failed: reading now would reach the other
         // channel's sensors at the same addresses.
         // The SGP30 wants a reading every second, also while this waits.
-        let mut voc = self.voc.take();
+        let voc = &mut *voc;
         let mut idle_until = |bus: &mut dyn I2cBus, until: Duration| -> Result<bool, BusError> {
             loop {
                 let next = voc.as_ref().map(Sgp::next).filter(|n| *n < until);
@@ -678,7 +700,7 @@ impl ChannelSensors {
             }
         }
         if !on_channel {
-            self.voc = voc;
+            self.voc = voc.take();
             report.duration = clock.now() - started;
             report.unreachable = true;
             return Ok(report);
@@ -850,7 +872,7 @@ impl ChannelSensors {
                 self.co2 = None;
             }
         }
-        self.voc = voc;
+        self.voc = voc.take();
         if on_channel {
             self.service(bus, clock, climate)?;
         }
