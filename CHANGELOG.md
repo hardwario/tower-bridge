@@ -34,8 +34,14 @@
   ones it finds under **Found on the network**; choosing one adds it as a new remote bridge. Instances that already allow
   network access start announcing after the update; **Announce on the
   network** in API & MCP (`api.announce`) turns it off.
-- Not yet with a remote bridge: the Data page and the charts do not show its
-  history.
+- Remote bridge: the charts, the Data page, the recent alerts and the CSV and
+  XLSX exports read the history of the other computer. A CSV is saved as the
+  bridge writes it; an XLSX uses this app's labels, time zone and temperature
+  unit. `GET /api/v1/readings/range` gives the time of the first and the last
+  stored reading.
+- XLSX exports have a **Time (UTC)** column right after the time, so the
+  hour repeated at the end of daylight saving time can be told apart. The
+  columns after it move one to the right; CSV exports are unchanged.
 
 ## 1.1.2 (2026-12-14)
 

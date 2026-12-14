@@ -76,6 +76,7 @@ fn labels(unit: TemperatureUnit) -> XlsxLabels {
         datetime_format: "yyyy-mm-dd hh:mm:ss".into(),
         sheet: "Readings".into(),
         time: "Time".into(),
+        time_utc: "Time (UTC)".into(),
         device: "Device".into(),
         channel: "I²C channel".into(),
         temperature: format!("Temperature ({temperature})"),

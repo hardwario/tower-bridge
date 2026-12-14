@@ -4,7 +4,7 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
-**Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). Next step: the history, the charts and the Data page's export over the API; until then the Data page and the charts do not show the remote bridge's history.
+**Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). The charts, the Data page, the alert log and the exports read the other computer's history over the API too; that part is not yet tried on hardware.
 
 The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
 
@@ -16,6 +16,10 @@ Open:
 - Events from a remote bridge are not throttled: a faulty or hostile one can flood the app with readings and notifications.
 - On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
 - A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
+- With several remote bridges: `AGENTS.md` names `bridge.mode` and `Alerts.svelte` loses its condition on it; the manual's sentence that the history is not shown yet goes.
+- An older remote bridge without `/api/v1/readings/range` gives its raw 404 message.
+- `csv_rows` relies on the exact columns `write_csv` writes and does not check the header.
+- The XLSX export reads a remote bridge's CSV rows without a limit on the line length.
 
 **Found on the network** (mDNS `_tower-bridge._tcp`: the API server announces itself with `api.allow_lan`, and the app lists what it finds in the Bridge settings). Not tried on hardware yet: a real Raspberry Pi, the app on Linux, macOS and Windows (and their prompts for network access), Docker or a VPN on the desktop with the bridge in the LAN.
 
@@ -99,7 +103,6 @@ Committed (3636cdc). A second review the same day found about 40 issues, fixed a
 - The release dry run (`workflow_dispatch`, Actions, Release, Run workflow) has not been tried yet; `release.yml` is on `main` since 2026-10-19.
 - The Tauri capability grants `core:default`; the dashboard needs only `core:event:allow-listen` and `allow-unlisten` (and app commands). Narrow it once it can be checked on a running dashboard.
 - Retained MQTT topics of a sensor that left while the app was closed stay on the broker (the published set lives in memory). Clear them by learning the retained topics at connect, or by storing the set.
-- XLSX exports write local wall-clock times only; the repeated hour at the end of daylight saving time cannot be told apart. A UTC or Unix-ms column would fix it (a change of the export's columns: ask first).
 - The Linux AppImage bundles LGPL libraries (WebKitGTK, GTK, GLib); the notices name them and point to the Ubuntu sources. Have someone check that this is enough for LGPL.
 
 Published on 2026-10-19 as the public repository https://github.com/hardwario/tower-bridge; `main` is the only branch.

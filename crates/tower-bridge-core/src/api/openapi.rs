@@ -114,6 +114,12 @@ pub fn document(info: &ApiInfo) -> Value {
                 "responses": guarded(json!({ "200": { "description": "History" },
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
             } },
+            "/api/v1/readings/range": { "get": {
+                "summary": "Time of the first and the last stored reading (Unix ms)",
+                "responses": guarded(json!({ "200": { "description": "Range", "content": { "application/json": { "schema": {
+                        "type": "object", "properties": { "first": { "type": "integer" }, "last": { "type": "integer" } } } } } },
+                    "204": { "description": "No readings stored" } }))
+            } },
             "/api/v1/readings.csv": { "get": {
                 "summary": "Individual readings as CSV, one row per measurement and I2C channel",
                 "parameters": range_params,

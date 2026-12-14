@@ -119,6 +119,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/status", get(status))
         .route("/api/v1/readings/latest", get(latest))
         .route("/api/v1/readings", get(readings))
+        .route("/api/v1/readings/range", get(readings_range))
         .route("/api/v1/readings.csv", get(readings_csv))
         .route("/api/v1/events", get(events))
         .route("/api/v1/alerts", get(alerts))
@@ -183,6 +184,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "status": "/api/v1/status",
             "latest": "/api/v1/readings/latest",
             "history": "/api/v1/readings?hours=24",
+            "range": "/api/v1/readings/range",
             "csv": "/api/v1/readings.csv?hours=24",
             "events": "/api/v1/events",
             "alerts": "/api/v1/alerts",
@@ -342,6 +344,14 @@ async fn readings(
     let backend = ctx.backend.clone();
     let h = blocking(move || backend.history(from, to, max_points)).await?;
     Ok(Json(serde_json::to_value(h).unwrap_or_default()))
+}
+
+async fn readings_range(State(ctx): State<Ctx>) -> HttpResult<Response> {
+    let backend = ctx.backend.clone();
+    Ok(match blocking(move || backend.data_range()).await? {
+        Some((first, last)) => Json(json!({ "first": first, "last": last })).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 async fn readings_csv(
