@@ -26,6 +26,7 @@ const PLATFORMS = [
   "x86_64-apple-darwin",
   "x86_64-unknown-linux-gnu",
   "aarch64-unknown-linux-gnu",
+  "armv7-unknown-linux-gnueabihf",
 ];
 
 /** The license used when a package offers several, best first. */

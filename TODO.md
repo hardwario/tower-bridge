@@ -32,8 +32,6 @@ Open from the review (not fixed):
 
 - The `cross` images are pinned by digest in Cross.toml; whether cross 0.2.5 takes a digest together with `pre-build` shows in the Cross workflow on the pull request.
 - Linux Open at Login: the auto-launch crate writes `Exec=` without quotes, so an AppImage in a folder with spaces does not start at login.
-- Pin the `cross` images by digest in Cross.toml (`image = "ghcr.io/cross-rs/<target>@sha256:..."`); the tag `0.2.5` can be moved. Try it in the Cross workflow first: unknown whether cross 0.2.5 takes a digest together with `pre-build`.
-- The CLI and the stdio bridge send the token to whatever listens on the configured port, also when the app is not running; on a computer shared with other users, another user's program there would get it. Fixing it needs a way to tell our server apart (for example the port and PID in the lock file).
 - Linux Open at Login quotes the program path in `Exec=` since 1.2.0; not yet tried at a real GNOME login with an AppImage in a folder with spaces.
 - MCP over HTTP: batches are accepted under every protocol version, and an unknown `MCP-Protocol-Version` header is not answered with 400. Left lenient on purpose: a strict answer could break a client that sends its own newer version with `initialize`.
 - Requests without a token may name `*.localhost` in `Host` (not in `Origin`); browsers and macOS resolve such names to loopback themselves, so DNS rebinding cannot use them.
@@ -65,7 +63,7 @@ Steps:
 Committed (3636cdc). A second review the same day found about 40 issues, fixed after it (see the 2026-10-18 learnings in AGENTS.md). Still open:
 
 - The CLI's Linux builds in the `cross` images (Ubuntu 16.04) work: the Cross workflow built x86_64 and aarch64 (and macOS Intel) on GitHub on 2026-10-19, aws-lc included. The release workflow's own CLI jobs and its dry run have not run yet.
-- A 32-bit Raspberry Pi build (`armv7-unknown-linux-gnueabihf`) is not in the matrix yet.
+- The 32-bit Raspberry Pi build (`armv7-unknown-linux-gnueabihf`) starts under QEMU in the Cross workflow; it has not run on a real Raspberry Pi yet.
 - Tried on real hardware on 2026-10-19 (macOS; Temperature Tag, CO2 Module, VOC-LP Tag, Relay Module, GPS Module, NFC Tag on channel 0; Humidity, Lux Meter and Barometer Tags on channel 1): every toolbox tool, the session commands, `run` with REST, MCP (HTTP and stdio) and MQTT against a local mosquitto, remote commands through it, the dashboard in a pseudo-terminal, Ctrl+C and SIGTERM, and a pulse switched back when `run` stops. Fixed after it: the GPS Module shows as soon as the receiver acknowledges its setup (its first report took up to 2 minutes), `toolbox voc` reports the preheat (up to 5 minutes; 90 s on this tag) and counts only values, `toolbox gps` prints text, `toolbox i2c-identify` names the modules' expanders, UART bridge, SGPC3 and receiver, `config get <group>` masks secrets, no "gone" log lines when the service stops. Not covered: a GPS fix (indoors), unplugging the bridge while the CLI runs.
 - Formatting an empty NFC Tag when a URL is written (since 1.2.0) follows the NT3H2111 datasheet (byte 0 of block 0 written as `address << 1`, locks written back as read, capability container `E1 10 6D 00`); not yet tried on a real empty tag.
 - The release dry run (`workflow_dispatch`, Actions, Release, Run workflow) has not been tried yet; `release.yml` is on `main` since 2026-10-19.

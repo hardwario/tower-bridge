@@ -58,6 +58,9 @@
   written to it, in the app, the CLI and the API. Before, it had to be formatted with a
   phone app first, and the API answered 409 `not_formatted`.
 
+- `tower-bridge-cli` for 32-bit Raspberry Pi OS
+  (`armv7-unknown-linux-gnueabihf`, a Raspberry Pi 2 or newer).
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1

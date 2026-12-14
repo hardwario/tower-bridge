@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu, armv7-unknown-linux-gnueabihf]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +39,14 @@ jobs:
           toolchain: stable
       - run: cargo install cross --version 0.2.5 --locked
       - run: cross build --release --locked -p tower-bridge-cli --target ${{ matrix.target }}
+      # Not `cross run`, which starts a privileged container from an unpinned image.
+      - name: Start the CLI under QEMU
+        if: matrix.target == 'armv7-unknown-linux-gnueabihf'
+        run: |
+          set -euo pipefail
+          image=$(docker images --filter "label=org.cross-rs.for-cross-target=${{ matrix.target }}" --format '{{.Repository}}:{{.Tag}}' | grep -m1 '^cross-custom-' || true)
+          [ -n "$image" ] || { echo "::error::no image built by cross for ${{ matrix.target }}"; exit 1; }
+          docker run --rm -v "$PWD/target/${{ matrix.target }}/release:/b:ro" "$image" /linux-runner armv7 /b/tower-bridge-cli --simulate --data-dir /tmp/tb status
 
   # The Intel half of the universal macOS binary also compiles aws-lc.
   macos-intel:
