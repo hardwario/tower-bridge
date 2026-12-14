@@ -4,6 +4,8 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Humidity Tag, every chip** (branch `matej/humidity-tag-all-revisions`): a Humidity Tag with an HTS221, an HDC2080 or an SHT30 at 0x44 is measured, and the tag is named after its chip. So far everything was tested only on a Humidity Tag R3, since no other revision was available. Open question for the hardware team: which address does a manufactured R4 use (the rev 4.0 schematic gives 0x45, twr-sdk and the docs 0x44)? The HTS221 is read 100 ms after its trigger and then polled for up to 300 ms without the idle hook, since ST gives no conversion time; left so until an R1 can be measured (the user, 2026-12-04). The manual's screenshots still show the sidebar without the chip: regenerate them on a Mac, in a commit of their own.
+
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14; the draft release waits for docs/release.md steps 3 to 5: approve the signing jobs, check and publish the draft, submit the Windows exes to AVG and Avast). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):
 
 - Cargo: Tauri 2.13.0 (gtk 0.19, webkit2gtk 3, wry 0.58, tao 0.38), rusqlite 0.44 (bundled SQLite 3.55), rust_xlsxwriter 0.105, rustls 0.23.49, tokio 1.54.2, ureq 3.6, serde_json 1.0.157 and the rest of the tree. The old tree had advisories now fixed: serde_json RUSTSEC-2026-0649, -0650 and -0659, url RUSTSEC-2026-0592, cookie RUSTSEC-2026-0594.
@@ -33,9 +35,8 @@ Open from the review (not fixed):
 - Linux Open at Login: the auto-launch crate writes `Exec=` without quotes, so an AppImage in a folder with spaces does not start at login.
 - MCP over HTTP: batches are accepted under every protocol version, and an unknown `MCP-Protocol-Version` header is not answered with 400. Left lenient on purpose: a strict answer could break a client that sends its own newer version with `initialize`.
 - Requests without a token may name `*.localhost` in `Host` (not in `Origin`); browsers and macOS resolve such names to loopback themselves, so DNS rebinding cannot use them.
-- A Humidity Tag with an SHT30 at 0x44 (said to be revision R4 in twr-sdk) is not probed; `toolbox i2c-identify` finds it. Check twr-sdk and a real tag.
 - The Data page keeps the previous table while a custom date is incomplete (exports are disabled); a hint would need a text in five languages.
-- Needs real hardware: the HDC2080 check reads register 0xFC at 0x40 before the SHT20 soft reset (as `i2c-identify` already does on real tags); the GPS CFG-PRT resend; a pulse across a sleep. Needs Windows: the termination handler in the GUI app (no console).
+- Needs real hardware: the GPS CFG-PRT resend; a pulse across a sleep. Needs Windows: the termination handler in the GUI app (no console).
 
 **Update notices** (asked for on 2026-10-23). In-app installs were weighed and dropped (see AGENTS.md); the user chose notices. Decided with the user: the daily check is on by default (`check_for_updates`); a newer version shows as the tray item "Update Available: 1.0.2…", a Dashboard banner and one notification per version; Settings, About shows the last check, **Check now** and the switch.
 

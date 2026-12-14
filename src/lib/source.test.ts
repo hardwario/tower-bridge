@@ -199,7 +199,7 @@ describe("data source", () => {
     expect(moduleLines([...sources, humidity], relay(0))).toEqual([
       { channel: 0, product: "TOWER Climate Module", revision: "R1" },
       { channel: 0, product: "TOWER Relay Module", revision: null },
-      { channel: 1, product: "TOWER Humidity Tag", revision: null },
+      { channel: 1, product: "TOWER Humidity Tag", revision: "(SHT20)" },
       { channel: 1, product: "TOWER Lux Meter Tag", revision: null },
     ]);
     // Alone on its channel, or with no sensors at all.

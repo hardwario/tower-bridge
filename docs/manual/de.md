@@ -9,7 +9,7 @@ Sie benötigen:
 - **TOWER Bridge Module**, per USB mit dem Computer verbunden.
 - **TOWER Climate Module** (Revision R1 oder R2) für Temperatur, relative Luftfeuchtigkeit, Beleuchtungsstärke und Luftdruck.
 - Optional TOWER Sensor-Tags, allein oder neben dem Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (mit dem Chip HTS221, HDC2080, SHT20 oder SHT30, den die App hinter seinem Namen zeigt)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- A TOWER Humidity Tag with an HTS221, an HDC2080 or an SHT30 (at `0x44`)
+  measures temperature and humidity, like one with an SHT20 before. The TOWER
+  Bridge Module card, the sidebar and `tower-bridge-cli status` name the
+  tag's chip, for example "TOWER Humidity Tag (SHT20)".
+- An SHT20 reading of all zeros is refused instead of showing −46.85 °C.
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1
