@@ -136,7 +136,7 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 ## Settings {#settings}
 
 - **General:** appearance (system, light, dark), language, date format, time format, decimal separator (a point or a comma; Automatic follows the language), temperature unit, the value shown next to the menu bar or tray icon, and open at login.
-- **Bridge:** the TOWER Bridge Module plugged into this computer, or one on another computer ([Remote bridge](#remote-bridge)).
+- **Bridge:** bridges on other computers that the app can follow, each with its own name ([Remote bridge](#remote-bridge)). The Bridge Module plugged into this computer needs no setting.
 - **Measurement:** the sea-level pressure for the altitude estimate, and the I²C channels to look for sensors on (Automatic uses both).
 - **Data:** how long readings are kept and where the data folder is.
 - **About:** the version, and whether a newer one is out ([Updates](#updates)).
@@ -145,7 +145,9 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 
 The Bridge Module can also sit on another computer, such as a Raspberry Pi, that runs `tower-bridge-cli run` ([Command line](#cli)). Stop `run` there and switch on its API server with network access and changes: `tower-bridge-cli config set api.enabled true`, then the same with `api.allow_lan` and `api.allow_control`. Changes let this app switch the relay, write the NFC Tag and change alert limits. `tower-bridge-cli config get api.token` prints the access token. Then start `run` again.
 
-In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
+In this app open Settings, click **Add bridge** under Bridge and fill in its **Name** (for example Office), **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and **Access token**. Adding a bridge does not switch to it: choose it in the menu at the top of the sidebar, where **This computer** is the Bridge Module plugged in here. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
+
+Add one bridge for each computer, such as Office and Warehouse. The app follows only the selected bridge; its name is shown at the start of notifications, in the menu bar or tray menu, and under the title of the Alerts page. A name cannot be empty or the same as another bridge's. **Remove** deletes a bridge from the list at once, without asking; when it was the selected one, the app goes back to this computer. The choice is kept when the app restarts.
 
 The token travels unencrypted, so use a remote bridge only on a network you trust. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
 

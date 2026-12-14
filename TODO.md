@@ -17,6 +17,8 @@ Open:
 - On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
 - A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
 
+**Several remote bridges** (Settings keeps named remote bridges in `bridge.remotes`; the menu at the top of the sidebar chooses the one followed, `bridge.selected`). Not tried on hardware yet.
+
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14; the draft release waits for docs/release.md steps 3 to 5: approve the signing jobs, check and publish the draft, submit the Windows exes to AVG and Avast). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):
 
 - Cargo: Tauri 2.13.0 (gtk 0.19, webkit2gtk 3, wry 0.58, tao 0.38), rusqlite 0.44 (bundled SQLite 3.55), rust_xlsxwriter 0.105, rustls 0.23.49, tokio 1.54.2, ureq 3.6, serde_json 1.0.157 and the rest of the tree. The old tree had advisories now fixed: serde_json RUSTSEC-2026-0649, -0650 and -0659, url RUSTSEC-2026-0592, cookie RUSTSEC-2026-0594.

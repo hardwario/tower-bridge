@@ -286,23 +286,32 @@ impl ChartStyles {
     }
 }
 
-/// Where the desktop app's bridge is: plugged in here, or another
-/// instance's, followed through its API.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BridgeMode {
-    #[default]
-    Local,
-    Remote,
-}
-
+/// Another instance's bridge, followed through its API.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
-pub struct BridgeSettings {
-    pub mode: BridgeMode,
+pub struct RemoteBridge {
+    pub name: String,
     /// The remote instance's API server, `host` or `host:port`.
     pub address: String,
     pub token: String,
+}
+
+/// Where the desktop app's bridge is: plugged in here (`selected` empty), or
+/// the remote bridge named `selected`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct BridgeSettings {
+    pub selected: String,
+    pub remotes: Vec<RemoteBridge>,
+}
+
+impl BridgeSettings {
+    pub fn selected(&self) -> Option<&RemoteBridge> {
+        if self.selected.is_empty() {
+            return None;
+        }
+        self.remotes.iter().find(|r| r.name == self.selected)
+    }
 }
 
 /// Relay Module options.
@@ -453,8 +462,15 @@ impl Settings {
                 .clamp(MIN_PULSE.as_millis() as u64, MAX_PULSE.as_millis() as u64);
         }
         self.api.token = self.api.token.trim().to_string();
-        self.bridge.address = self.bridge.address.trim().to_string();
-        self.bridge.token = self.bridge.token.trim().to_string();
+        for r in &mut self.bridge.remotes {
+            for field in [&mut r.name, &mut r.address, &mut r.token] {
+                *field = field.trim().to_string();
+            }
+        }
+        self.bridge.selected = self.bridge.selected.trim().to_string();
+        if self.bridge.selected().is_none() {
+            self.bridge.selected.clear();
+        }
         if self.api.token.len() < 16 {
             self.api.token = generate_token();
         }
@@ -1163,6 +1179,31 @@ mod tests {
         let s = s.validated();
         assert_eq!(s.sample_interval_ms, 2_000);
         assert_eq!(s.alerts.temperature.min, Some(10.0));
+    }
+
+    #[test]
+    fn validation_trims_bridges_and_forgets_an_unknown_selection() {
+        let mut s = Settings::default();
+        s.bridge.remotes.push(RemoteBridge {
+            name: " Sklad ".into(),
+            address: " pi.local ".into(),
+            token: " t ".into(),
+        });
+        s.bridge.selected = "Sklad".into();
+        let s = s.validated();
+        assert_eq!(
+            s.bridge.selected().map(|r| r.address.as_str()),
+            Some("pi.local")
+        );
+        assert_eq!(s.bridge.remotes[0].token, "t");
+
+        let mut gone = s.clone();
+        gone.bridge.selected = "Kancelář".into();
+        assert_eq!(gone.validated().bridge.selected, "");
+
+        let mut unnamed = Settings::default();
+        unnamed.bridge.remotes.push(RemoteBridge::default());
+        assert!(unnamed.validated().bridge.selected().is_none());
     }
 
     #[test]

@@ -35,6 +35,14 @@ impl AppObserver {
     }
 }
 
+fn titled(state: &ServiceState, title: &str) -> String {
+    let settings = state.settings();
+    match settings.bridge.selected() {
+        Some(r) if state.is_remote(&settings) => format!("{} · {title}", r.name),
+        _ => title.to_string(),
+    }
+}
+
 impl Observer for AppObserver {
     fn refresh(&self, state: &ServiceState) {
         let Some(tray) = self.tray.get() else {
@@ -99,7 +107,7 @@ impl Observer for AppObserver {
             Some(source) => format!("{title} · {source}"),
             None => title,
         };
-        notify::send(&self.app, &title, &body);
+        notify::send(&self.app, &titled(state, &title), &body);
     }
 
     fn alerts_active(&self, _: &ServiceState, active: &[ActiveAlert]) {
@@ -121,12 +129,16 @@ impl Observer for AppObserver {
         } else {
             tr.lost_body
         };
-        notify::send(&self.app, tr.lost_title, body);
+        notify::send(&self.app, &titled(state, tr.lost_title), body);
     }
 
     fn bridge_back(&self, state: &ServiceState) {
         let tr = Lang::effective(state.settings().language).tr();
-        notify::send(&self.app, tr.reconnected_title, tr.reconnected_body);
+        notify::send(
+            &self.app,
+            &titled(state, tr.reconnected_title),
+            tr.reconnected_body,
+        );
     }
 
     fn settings_changed(&self, state: &ServiceState, old: &Settings, new: &Settings) {

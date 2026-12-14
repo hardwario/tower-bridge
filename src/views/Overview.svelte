@@ -203,10 +203,10 @@
       </p>
     {/if}
     <dl>
-      {#if live.settings?.bridge.mode === "remote"}
+      {#if live.remote}
         <div>
           <dt>{t().overview.remote}</dt>
-          <dd>{live.settings.bridge.address}</dd>
+          <dd>{live.remote.name} ({live.remote.address})</dd>
         </div>
       {/if}
       <div class="modules">
@@ -242,7 +242,7 @@
           <select
             class="select"
             value={current}
-            disabled={live.settings.bridge.mode === "remote"}
+            disabled={live.remote !== undefined}
             onchange={(e) => live.save((x) => (x.sample_interval_ms = Number(e.currentTarget.value)))}
           >
             {#each INTERVALS.includes(current) ? INTERVALS : [...INTERVALS, current].sort((a, b) => a - b) as ms (ms)}

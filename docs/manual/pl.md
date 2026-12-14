@@ -136,7 +136,7 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 ## Ustawienia {#settings}
 
 - **Ogólne:** wygląd (systemowy, jasny, ciemny), język, format daty, format czasu, separator dziesiętny (kropka lub przecinek; opcja „Automatycznie” zależy od języka), jednostka temperatury, wartość obok ikony na pasku menu lub w zasobniku oraz uruchamianie przy logowaniu.
-- **Bridge:** TOWER Bridge Module podłączony do tego komputera albo do innego komputera ([Zdalny bridge](#remote-bridge)).
+- **Bridge:** bridge na innych komputerach, które aplikacja może śledzić, każdy z własną nazwą ([Zdalny bridge](#remote-bridge)). Bridge Module podłączony do tego komputera nie wymaga ustawień.
 - **Pomiar:** ciśnienie na poziomie morza do szacowania wysokości oraz kanały I²C, na których szukane są czujniki (opcja „Automatycznie” używa obu).
 - **Dane:** jak długo przechowywane są odczyty i gdzie jest folder danych.
 - **O aplikacji:** wersja i informacja, czy ukazała się nowsza ([Aktualizacje](#updates)).
@@ -145,7 +145,9 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 
 Bridge Module może być też podłączony do innego komputera, na przykład Raspberry Pi, na którym działa `tower-bridge-cli run` ([Wiersz poleceń](#cli)). Zatrzymaj tam `run` i włącz jego serwer API z dostępem z sieci i ze zmianami: `tower-bridge-cli config set api.enabled true` i to samo z `api.allow_lan` oraz `api.allow_control`. Zmiany pozwalają tej aplikacji przełączać przekaźnik, zapisywać NFC Tag i zmieniać limity alarmów. Token dostępu wypisze `tower-bridge-cli config get api.token`. Potem uruchom `run` ponownie.
 
-W tej aplikacji wybierz w części Bridge **Zdalny** i wpisz **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli nie 8180) oraz **Token dostępu**. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja połączy się sama ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
+W tej aplikacji otwórz Ustawienia, w części Bridge kliknij **Dodaj bridge** i wypełnij pola **Nazwa** (na przykład Biuro), **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli to nie 8180) oraz **Token dostępu**. Dodanie nie przełącza na nowy bridge: wybierz go w menu u góry panelu bocznego, gdzie **Ten komputer** oznacza Bridge Module podłączony tutaj. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja sama połączy się ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
+
+Dodaj jeden bridge dla każdego komputera, na przykład Biuro i Magazyn. Aplikacja śledzi tylko wybrany bridge; jego nazwa jest na początku powiadomień, w menu na pasku menu lub w zasobniku oraz pod tytułem strony Alarmy. Nazwa nie może być pusta ani taka sama jak nazwa innego bridge'a. **Usuń** od razu i bez pytania usuwa bridge z listy; jeśli był wybrany, aplikacja wraca do tego komputera. Wybór zostaje zachowany po ponownym uruchomieniu aplikacji.
 
 Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge'a tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 

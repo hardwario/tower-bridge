@@ -136,7 +136,7 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 ## Nastavenia {#settings}
 
 - **Všeobecné:** vzhľad (podľa systému, svetlý, tmavý), jazyk, formát dátumu, formát času, desatinný oddeľovač (bodka alebo čiarka; voľba „Automaticky“ sa riadi jazykom), jednotka teploty, hodnota vedľa ikony v lište ponúk alebo oblasti oznámení a spúšťanie po prihlásení.
-- **Bridge:** TOWER Bridge Module pripojený k tomuto počítaču, alebo k inému počítaču ([Vzdialený bridge](#remote-bridge)).
+- **Bridge:** bridge na iných počítačoch, ktoré aplikácia môže sledovať, každý s vlastným názvom ([Vzdialený bridge](#remote-bridge)). Bridge Module pripojený k tomuto počítaču žiadne nastavenie nepotrebuje.
 - **Meranie:** tlak na hladine mora pre odhad nadmorskej výšky a kanály I²C, na ktorých sa hľadajú senzory (voľba „Automaticky“ používa oba).
 - **Dáta:** ako dlho sa hodnoty uchovávajú a kde je priečinok s dátami.
 - **O aplikácii:** verzia a či vyšla novšia ([Aktualizácie](#updates)).
@@ -145,7 +145,9 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 
 Bridge Module môže byť pripojený aj k inému počítaču, napríklad k Raspberry Pi, na ktorom beží `tower-bridge-cli run` ([Príkazový riadok](#cli)). Tam zastavte `run` a zapnite jeho API server s prístupom zo siete a so zmenami: `tower-bridge-cli config set api.enabled true` a to isté s `api.allow_lan` a `api.allow_control`. Zmeny dovolia tejto aplikácii prepínať relé, zapisovať NFC Tag a meniť limity upozornení. Prístupový token vypíše `tower-bridge-cli config get api.token`. Potom `run` znova spustite.
 
-V tejto aplikácii zvoľte v časti Bridge **Vzdialený** a vyplňte pole **Adresa** (napríklad `raspberrypi.local`, s `:port`, ak nie je 8180) a **Prístupový token**. Nástenka, relé, GPS, NFC a upozornenia potom fungujú rovnako ako s Bridge Module pri tomto počítači a aplikácia sa po výpadku spojenia pripojí sama znova. Históriu ukladá, limity upozornení stráži a do MQTT publikuje ten druhý počítač: limity zmenené tu sa uložia tam, interval merania sa nastavuje tam a časti Meranie, MQTT a API a MCP sú tu skryté. Stránka Dáta a grafy jeho históriu zatiaľ neukazujú.
+V tejto aplikácii otvorte Nastavenia, v časti Bridge kliknite na **Pridať bridge** a vyplňte polia **Názov** (napríklad Kancelária), **Adresa** (napríklad `raspberrypi.local`, s `:port`, ak to nie je 8180) a **Prístupový token**. Pridaný bridge sa sám nevyberie: vyberte ho v ponuke hore v bočnom paneli, kde **Tento počítač** znamená Bridge Module pripojený k tomuto počítaču. Nástenka, relé, GPS, NFC a upozornenia potom fungujú rovnako ako s Bridge Module pri tomto počítači a aplikácia sa po výpadku spojenia sama znova pripojí. Históriu ukladá, limity upozornení stráži a do MQTT publikuje ten druhý počítač: limity zmenené tu sa uložia tam, interval merania sa nastavuje tam a časti Meranie, MQTT a API a MCP sú tu skryté. Stránka Dáta a grafy jeho históriu zatiaľ neukazujú.
+
+Pre každý počítač pridajte jeden bridge, napríklad Kancelária a Sklad. Aplikácia sleduje len vybraný bridge; jeho názov je na začiatku oznámení, v ponuke v lište ponúk alebo v oblasti oznámení a pod nadpisom stránky Upozornenia. Názov nesmie byť prázdny ani rovnaký ako pri inom bridge. **Odobrať** bridge hneď a bez otázky zmaže zo zoznamu; ak bol vybraný, aplikácia sa vráti k tomuto počítaču. Výber zostane aj po reštarte aplikácie.
 
 Token ide po sieti nešifrovaný, preto vzdialený bridge používajte len v sieti, ktorej dôverujete. Kým aplikácia sleduje vzdialený bridge, nebeží v nej API server, takže príkazy `tower-bridge-cli` na tomto počítači skončia s návratovým kódom 3.
 

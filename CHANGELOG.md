@@ -14,6 +14,10 @@
   alerts work as with a local bridge, and the app reconnects by itself (see
   the manual's Remote bridge section). An address that leads back to this
   computer gets a message of its own.
+- Remote bridges: Settings keeps several remote bridges, each with a name,
+  and a menu at the top of the sidebar switches between them and this
+  computer. The app follows the selected one, and notifications, the tray and
+  the Alerts page name it.
 - Not yet with a remote bridge: the Data page and the charts do not show its
   history.
 

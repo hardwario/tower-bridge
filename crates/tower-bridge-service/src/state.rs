@@ -20,7 +20,7 @@ use crate::observer::Observer;
 use crate::paths::Paths;
 use crate::remote::Client;
 use crate::service::Mode;
-use crate::settings::{BridgeMode, Settings};
+use crate::settings::Settings;
 use crate::source::{self, RemoteSettings};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -122,22 +122,22 @@ impl ServiceState {
     }
 
     pub fn is_remote(&self, settings: &Settings) -> bool {
-        self.remote_bridge && settings.bridge.mode == BridgeMode::Remote
+        self.remote_bridge && settings.bridge.selected().is_some()
     }
 
     /// The remote bridge's API, when the settings follow one.
     pub fn remote(&self) -> Option<Client> {
         let settings = self.settings();
-        self.is_remote(&settings)
-            .then(|| Client::new(&settings.bridge.address, &settings.bridge.token))
+        let r = settings.bridge.selected().filter(|_| self.remote_bridge)?;
+        Some(Client::new(&r.address, &r.token))
     }
 
     /// Whether the change needs another source.
     pub(crate) fn source_changed(&self, old: &Settings, new: &Settings) -> bool {
         self.is_remote(old) != self.is_remote(new)
             || (self.is_remote(new)
-                && (old.bridge.address != new.bridge.address
-                    || old.bridge.token != new.bridge.token))
+                && old.bridge.selected().map(|r| (&r.address, &r.token))
+                    != new.bridge.selected().map(|r| (&r.address, &r.token)))
     }
 
     pub(crate) fn spawn_source(
@@ -145,8 +145,10 @@ impl ServiceState {
         settings: &Settings,
         events: Sender<AcqEvent>,
     ) -> std::io::Result<()> {
-        if self.is_remote(settings) {
-            let client = Client::new(&settings.bridge.address, &settings.bridge.token);
+        if self.is_remote(settings)
+            && let Some(r) = settings.bridge.selected()
+        {
+            let client = Client::new(&r.address, &r.token);
             let acq = source::spawn_remote(client, self.me.clone(), events.clone())?;
             *self.source.lock() = Some((acq, events));
             return Ok(());
