@@ -17,6 +17,13 @@ Open:
 - On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
 - A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
 
+**Found on the network** (mDNS `_tower-bridge._tcp`: the API server announces itself with `api.allow_lan`, and the app lists what it finds in the Bridge settings). Not tried on hardware yet: a real Raspberry Pi, the app on Linux, macOS and Windows (and their prompts for network access), Docker or a VPN on the desktop with the bridge in the LAN.
+
+Open:
+
+- With several remote bridges (#38): choosing a found bridge adds it as a new remote (done in the merge on `dev-hynek-host`).
+- The announcement is on by default and publishes the host name and the version on every network interface.
+
 **HTTPS for the API server and the remote bridge** (asked for on 2026-12-07). Done: HTTPS on the API server (`api.tls`: a self-signed certificate in the data folder; its fingerprint in Settings, API & MCP, in the log and in `status`; plain HTTP from the network gets 400 `https_required`) and the desktop app's remote bridge over HTTPS (`bridge.tls`, the fingerprint pasted in Settings, Bridge as `bridge.fingerprint`), with the manual's note on Tailscale and WireGuard. The user tried both on 2026-12-09 on Linux with a real bridge (Climate Module R2 on channel 0, Humidity Tag on channel 1): HTTPS and the 400 for plain HTTP, the same fingerprint in the log, `status` and openssl, a missing key file, a new certificate, a missing, pasted and wrong fingerprint, HTTPS switched off and on again, a server without HTTPS, the USB cable pulled while following.
 
 Open:

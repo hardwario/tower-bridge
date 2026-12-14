@@ -90,6 +90,9 @@ CASES.push(["lang=sk&bridge=remote&state=mismatch", []]);
 CASES.push(["lang=cs&bridge=remote&state=https", []]);
 // The API server with HTTPS from the network and its certificate's fingerprint.
 CASES.push(["lang=pl&api=https", [["tab", "settings"]]]);
+// The bridges found on the network, and none found.
+CASES.push(["lang=en&bridge=remote", [["tab", "settings"]]]);
+CASES.push(["lang=cs&bridge=remote&found=0", [["tab", "settings"]]]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",

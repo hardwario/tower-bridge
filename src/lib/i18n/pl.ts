@@ -298,6 +298,14 @@ export const pl: Messages = {
       fingerprint: "Odcisk certyfikatu",
       fingerprintHint:
         "Skopiuj go ze zdalnego bridge'a: wypisuje go tam tower-bridge-cli status, gdy działa run, aplikacja pokazuje go w Ustawieniach, API i MCP.",
+      found: "Znalezione w sieci",
+      searching: "Wyszukiwanie…",
+      noneFound:
+        "Nic nie znaleziono. Drugi komputer musi mieć włączony serwer API, Zezwalaj na dostęp z sieci i Ogłaszaj w sieci, a sieć nie może blokować mDNS. Adres możesz też wpisać ręcznie.",
+      searchFailed: "Wyszukiwanie nie powiodło się. Sprawdź, czy ten komputer jest podłączony do sieci.",
+      searchAgain: "Szukaj ponownie",
+      choose: "Wybierz…",
+      pickHint: "Wybór dodaje go jako nowy bridge: następnie wpisz token dostępu wybranego bridge'a.",
     },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",
@@ -344,6 +352,8 @@ export const pl: Messages = {
       https: "HTTPS",
       httpsHint: "Inne komputery muszą łączyć się przez HTTPS. Bez niego token i dane idą przez sieć bez szyfrowania. Certyfikat powstaje w folderze danych; programy na tym komputerze mogą nadal używać HTTP na 127.0.0.1.",
       fingerprint: "Odcisk certyfikatu (SHA-256): wklej go w Ustawieniach, Bridge na komputerze, który łączy się tutaj",
+      announce: "Ogłaszaj w sieci",
+      announceHint: "Inne komputery w sieci znajdą ten komputer w części Znalezione w sieci. Tylko z Zezwalaj na dostęp z sieci.",
       mcp: "Serwer MCP",
       mcpHint: "Narzędzia dla asystentów AI (Claude, Cursor, VS Code…) pod adresem /mcp.",
       allowControl: "Zezwalaj na zmiany",

@@ -8,6 +8,7 @@ import type {
   ApiState,
   DeviceState,
   ExportResult,
+  FoundBridge,
   GpsInfo,
   History,
   MqttState,
@@ -51,6 +52,8 @@ export const api = {
   checkForUpdates: () => invoke<void>("check_for_updates"),
   /** Open the release page of the newer version in the system browser. */
   openRelease: () => invoke<void>("open_release"),
+  /** API servers announced on the network (takes 3 s). */
+  findBridges: () => invoke<FoundBridge[]>("find_bridges"),
   /** Open docs / store / academy in the system browser. */
   openLink: (target: "docs" | "store" | "academy" | "notification_settings") => invoke<void>("open_link", { target }),
 };

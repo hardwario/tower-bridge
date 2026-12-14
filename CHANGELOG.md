@@ -29,6 +29,11 @@
   there like the token; nothing, not even the token, is sent to a certificate
   with another one, and the Dashboard says when it does not match (see the
   manual's Remote bridge section).
+- Remote bridge: an instance whose API server allows network access announces
+  itself over mDNS as `_tower-bridge._tcp`, and the desktop app offers the
+  ones it finds under **Found on the network**; choosing one adds it as a new remote bridge. Instances that already allow
+  network access start announcing after the update; **Announce on the
+  network** in API & MCP (`api.announce`) turns it off.
 - Not yet with a remote bridge: the Data page and the charts do not show its
   history.
 

@@ -179,6 +179,7 @@ tower-bridge-cli config set api.mcp true              # MCP for AI assistants
 tower-bridge-cli config set api.allow_control true    # switching the relay, writing the NFC Tag
 tower-bridge-cli config set api.allow_lan true        # other computers, with the token
 tower-bridge-cli config set api.tls true              # only HTTPS from them
+tower-bridge-cli config set api.announce false        # no mDNS announcement with api.allow_lan
 ```
 
 With `api.tls`, `run` logs the certificate's SHA-256 fingerprint when the API

@@ -138,6 +138,7 @@ export interface ApiSettings {
   allow_lan: boolean;
   /** With `allow_lan`, only HTTPS from the network. */
   tls: boolean;
+  announce: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;
@@ -156,6 +157,14 @@ export interface RemoteBridge {
 export interface BridgeSettings {
   selected: string;
   remotes: RemoteBridge[];
+}
+
+/** An API server announced on the network. */
+export interface FoundBridge {
+  name: string;
+  /** IPv4 address and port. */
+  address: string;
+  version: string;
 }
 
 export interface Settings {

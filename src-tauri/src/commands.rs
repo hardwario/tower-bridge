@@ -1,6 +1,7 @@
 //! Tauri commands used by the dashboard.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -12,6 +13,7 @@ use tower_bridge_core::model::{DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
+use tower_bridge_service::mdns::{self, FoundBridge};
 
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, AppState, MqttState};
@@ -332,6 +334,14 @@ pub async fn send_test_notification(app: AppHandle) -> &'static str {
     let tr = crate::i18n::current(&app).tr();
     crate::notify::send(&app, "TOWER Bridge", tr.test_body);
     "sent"
+}
+
+/// API servers announced on the network, for the remote bridge setting.
+#[tauri::command]
+pub async fn find_bridges() -> CmdResult<Vec<FoundBridge>> {
+    tauri::async_runtime::spawn_blocking(|| mdns::browse(Duration::from_secs(3)))
+        .await?
+        .map_err(Into::into)
 }
 
 /// Blink the bridge LED; resolves when the blinking has finished.

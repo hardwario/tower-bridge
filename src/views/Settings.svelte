@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api, errorMessage } from "../lib/api";
   import CopyBlock from "../lib/components/CopyBlock.svelte";
   import Field from "../lib/components/Field.svelte";
@@ -20,6 +21,7 @@
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
+    type FoundBridge,
     type Metric,
     type SensorSource,
     type TemperatureUnit,
@@ -71,6 +73,41 @@
       while (x.bridge.remotes.some((r) => r.name === name(n))) n++;
       x.bridge.remotes.push({ name: name(n), address: "", token: "", tls: false, fingerprint: "" });
     });
+  }
+
+  let found = $state<FoundBridge[] | null>(null);
+  let searchFailed = $state(false);
+
+  async function search() {
+    found = null;
+    searchFailed = false;
+    try {
+      found = await api.findBridges();
+    } catch (e) {
+      console.error("find_bridges:", e);
+      searchFailed = true;
+      found = [];
+    }
+  }
+
+  $effect(() => {
+    untrack(search);
+  });
+
+  /** Adds a bridge found on the network, unless one with its address is there. */
+  function addFound(b: FoundBridge) {
+    live.save((x) => {
+      if (x.bridge.remotes.some((r) => r.address === b.address)) return;
+      let name = b.name;
+      for (let n = 2; x.bridge.remotes.some((r) => r.name === name); n++) name = `${b.name} (${n})`;
+      x.bridge.remotes.push({ name, address: b.address, token: "", tls: false, fingerprint: "" });
+    });
+  }
+
+  function foundHint(): string {
+    if (found === null) return st.bridge.searching;
+    if (searchFailed) return st.bridge.searchFailed;
+    return found.length ? st.bridge.pickHint : st.bridge.noneFound;
   }
 
   /** Today at 14:05, so the examples show the 12/24-hour difference. */
@@ -363,6 +400,29 @@
           </Field>
         {/if}
       {/each}
+      <Field label={st.bridge.found} hint={foundHint()}>
+        {#if found?.length}
+          <select
+            class="select"
+            aria-label={st.bridge.found}
+            value=""
+            onchange={(e) => {
+              const b = found?.find((f) => f.address === e.currentTarget.value);
+              e.currentTarget.value = "";
+              if (b) addFound(b);
+            }}
+          >
+            <option value="" disabled>{st.bridge.choose}</option>
+            {#each found as b (b.name)}
+              <option value={b.address}>{b.name} ({b.address.split(":")[0]}{b.version ? `, v${b.version}` : ""})</option>
+            {/each}
+          </select>
+        {/if}
+        <button class="btn" disabled={found === null} onclick={search}>
+          <Icon name="refresh" size={14} />
+          {st.bridge.searchAgain}
+        </button>
+      </Field>
       <div class="add-bridge">
         <button class="btn" onclick={addBridge}><Icon name="plus" size={14} /> {st.bridge.add}</button>
       </div>
@@ -510,6 +570,9 @@
       </Field>
       <Field label={st.api.allowLan} hint={st.api.allowLanHint}>
         <Toggle checked={s.api.allow_lan} label={st.api.allowLan} onchange={(v) => live.save((x) => (x.api.allow_lan = v))} />
+      </Field>
+      <Field label={st.api.announce} hint={st.api.announceHint}>
+        <Toggle checked={s.api.announce} label={st.api.announce} onchange={(v) => live.save((x) => (x.api.announce = v))} />
       </Field>
       {#if s.api.allow_lan}
         <Field label={st.api.https} hint={st.api.httpsHint}>

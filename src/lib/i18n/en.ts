@@ -285,6 +285,14 @@ export const en = {
       fingerprint: "Certificate fingerprint",
       fingerprintHint:
         "Copy it from the remote bridge: tower-bridge-cli status prints it there while run is running, the app shows it in Settings, API & MCP.",
+      found: "Found on the network",
+      searching: "Searching…",
+      noneFound:
+        "None found. The other computer needs its API server, Allow network access and Announce on the network on, and the network must let mDNS through. You can still enter the Address by hand.",
+      searchFailed: "Search failed. Check that this computer is connected to the network.",
+      searchAgain: "Search again",
+      choose: "Choose…",
+      pickHint: "Choosing one adds it as a new bridge: then enter that bridge's Access token.",
     },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",
@@ -331,6 +339,8 @@ export const en = {
       https: "HTTPS",
       httpsHint: "Other computers must connect over HTTPS. Without it, the token and the data travel unencrypted. The certificate is created in the data folder; programs on this computer can still use HTTP on 127.0.0.1.",
       fingerprint: "Certificate fingerprint (SHA-256): paste it in Settings, Bridge on the computer that connects here",
+      announce: "Announce on the network",
+      announceHint: "Other computers on the network find this one under Found on the network. Only with Allow network access.",
       mcp: "MCP server",
       mcpHint: "Tools for AI assistants (Claude, Cursor, VS Code…) at /mcp.",
       allowControl: "Allow changes",

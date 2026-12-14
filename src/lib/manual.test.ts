@@ -53,6 +53,8 @@ const LABELS = [
   "nav.thisComputer",
   "settings.bridge.address",
   "settings.bridge.token",
+  "settings.bridge.found",
+  "settings.api.announce",
   "overview.interval",
   "nfc.write",
   "manual.notices",

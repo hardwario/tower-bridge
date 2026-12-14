@@ -344,6 +344,8 @@ pub struct ApiSettings {
     pub allow_lan: bool,
     /// With `allow_lan`, take only HTTPS from the network.
     pub tls: bool,
+    /// Announce the server on the network over mDNS (only with `allow_lan`).
+    pub announce: bool,
     /// Serve the MCP endpoint at /mcp.
     pub mcp: bool,
     /// Let API and MCP clients change alert limits and blink the LED.
@@ -358,6 +360,7 @@ impl Default for ApiSettings {
             port: 8180,
             allow_lan: false,
             tls: false,
+            announce: true,
             mcp: false,
             allow_control: false,
             token: String::new(),

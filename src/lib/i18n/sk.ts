@@ -297,6 +297,14 @@ export const sk: Messages = {
       fingerprint: "Odtlačok certifikátu",
       fingerprintHint:
         "Skopírujte ho zo vzdialeného bridge: vypíše ho tam tower-bridge-cli status, keď beží run, aplikácia ho ukazuje v Nastaveniach, API a MCP.",
+      found: "Nájdené v sieti",
+      searching: "Hľadám…",
+      noneFound:
+        "Nič sa nenašlo. Druhý počítač musí mať zapnutý API server, Povoliť prístup zo siete a Ohlasovať v sieti a sieť nesmie blokovať mDNS. Adresu môžete zadať aj ručne.",
+      searchFailed: "Hľadanie zlyhalo. Skontrolujte, či je tento počítač pripojený k sieti.",
+      searchAgain: "Hľadať znova",
+      choose: "Vyberte…",
+      pickHint: "Výber ho pridá ako nový bridge: potom zadajte prístupový token vybraného bridge.",
     },
     measurement: "Meranie",
     seaLevel: "Tlak na hladine mora",
@@ -343,6 +351,8 @@ export const sk: Messages = {
       https: "HTTPS",
       httpsHint: "Ostatné počítače sa musia pripojiť cez HTTPS. Bez neho idú token aj dáta po sieti nešifrovane. Certifikát vznikne v priečinku s dátami; programy na tomto počítači môžu ďalej používať HTTP na 127.0.0.1.",
       fingerprint: "Odtlačok certifikátu (SHA-256): na počítači, ktorý sa sem pripája, ho vložte do Nastavení, Bridge",
+      announce: "Ohlasovať v sieti",
+      announceHint: "Ostatné počítače v sieti tento počítač nájdu pod Nájdené v sieti. Len s Povoliť prístup zo siete.",
       mcp: "MCP server",
       mcpHint: "Nástroje pre AI asistentov (Claude, Cursor, VS Code…) na adrese /mcp.",
       allowControl: "Povoliť zmeny",
