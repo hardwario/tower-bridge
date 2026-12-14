@@ -20,6 +20,7 @@ use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, History, HistoryQuery};
+use tower_bridge_service::api::api_port;
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
 use tower_bridge_service::{
@@ -123,16 +124,19 @@ impl Access {
         let paths = ctx.paths()?;
         if let Some(holder) = InstanceLock::holder(&paths.lock_file()) {
             let settings = Settings::read(&paths.settings_file());
-            if !settings.api.enabled {
+            let Some(port) = api_port(&paths) else {
                 return Err(crate::failure(
                     exit::BUSY,
-                    format!("{holder} is running and holds the bridge"),
+                    format!(
+                        "{holder} is running and holds the bridge, but its API server is not running"
+                    ),
                     Some(
-                        "turn on its API server (in the app: Settings, API & MCP, Enable API server; for `run`: `config set api.enabled true` while it is stopped), or stop it",
+                        "turn on its API server (in the app: Settings, API & MCP, Enable API server; for `run`: `config set api.enabled true` while it is stopped), see its log if the port is taken, or update it to TOWER Bridge 1.2.0 or later",
                     ),
                 ));
-            }
+            };
             return Ok(Access::Remote(Remote::new(
+                port,
                 &settings,
                 holder,
                 paths.settings_file(),

@@ -152,11 +152,15 @@ dashboard. The other commands work like this:
   recorded or published. An instance that starts meanwhile waits for the
   bridge and takes it over when the command ends.
 - **An instance runs with its API server on:** they go through its API
-  server. Changes such as switching the relay need **Allow changes**.
+  server. Changes such as switching the relay need **Allow changes**. The
+  token goes only to the port the instance writes to `api-port.txt` in the
+  data folder while its server listens, never to another program on the
+  configured port.
 - **An instance runs without its API server:** they stop with exit code 3 and
   say what holds the bridge. Turn the API server on (in the app: Settings,
   API & MCP, Enable API server; for `run`: `config set api.enabled true`
-  while it is stopped).
+  while it is stopped). A TOWER Bridge older than 1.2.0 writes no
+  `api-port.txt` and counts as running without its API server.
 
 `export`, `alerts` and `config get` read the folder directly and work at any
 time. `config set` refuses while an instance runs, because that instance
