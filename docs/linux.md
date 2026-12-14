@@ -40,6 +40,11 @@ TOWER Bridge handles both cases:
    echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf
    ```
 
+Raspberry Pi kernels do not build the driver (`CONFIG_HID_FT260` is not set
+in the `rpi-6.12.y` configurations of raspberrypi/linux), so on Raspberry Pi
+OS the bridge is a hidraw device and needs neither `i2c-dev` nor the
+blacklist below. `/sbin/modinfo hid_ft260` shows whether a kernel has the driver.
+
 To always use direct HID access instead, blacklist the kernel driver:
 
 ```sh

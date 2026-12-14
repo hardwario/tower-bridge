@@ -7,9 +7,9 @@ name: Cross
 on:
   push:
     branches: [main]
-    paths: [Cargo.lock, Cross.toml, "**/Cargo.toml", .github/workflows/cross.yml, .github/workflows/release.yml]
+    paths: [Cargo.lock, Cross.toml, "**/Cargo.toml", .github/workflows/cross.yml, .github/workflows/release.yml, "packaging/**"]
   pull_request:
-    paths: [Cargo.lock, Cross.toml, "**/Cargo.toml", .github/workflows/cross.yml, .github/workflows/release.yml]
+    paths: [Cargo.lock, Cross.toml, "**/Cargo.toml", .github/workflows/cross.yml, .github/workflows/release.yml, "packaging/**"]
   workflow_dispatch:
 
 concurrency:
@@ -47,6 +47,12 @@ jobs:
           image=$(docker images --filter "label=org.cross-rs.for-cross-target=${{ matrix.target }}" --format '{{.Repository}}:{{.Tag}}' | grep -m1 '^cross-custom-' || true)
           [ -n "$image" ] || { echo "::error::no image built by cross for ${{ matrix.target }}"; exit 1; }
           docker run --rm -v "$PWD/target/${{ matrix.target }}/release:/b:ro" "$image" /linux-runner armv7 /b/tower-bridge-cli --simulate --data-dir /tmp/tb status
+      - name: Debian package
+        if: matrix.target != 'x86_64-unknown-linux-gnu'
+        run: |
+          set -euo pipefail
+          cargo install cargo-deb --version 3.8.0 --locked
+          dpkg-deb -I "$(cargo deb -p tower-bridge-cli --no-build --no-strip --target ${{ matrix.target }})"
 
   # The Intel half of the universal macOS binary also compiles aws-lc.
   macos-intel:

@@ -228,6 +228,14 @@ jobs:
             if command -v sha256sum >/dev/null; then sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; else shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; fi
           fi
           ls -la
+      - name: Debian package
+        if: matrix.target == 'aarch64-unknown-linux-gnu' || matrix.target == 'armv7-unknown-linux-gnueabihf'
+        run: |
+          set -euo pipefail
+          cargo install cargo-deb --version 3.8.0 --locked
+          deb=$(basename "$(cargo deb -p tower-bridge-cli --no-build --no-strip --target "${{ matrix.target }}" --output out/)")
+          cd out
+          sha256sum "$deb" > "$deb.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Not `cond && '' || 'unsigned-'`: an empty string counts as false,
@@ -499,7 +507,8 @@ jobs:
           for f in tower-bridge-*-windows-x64-portable.exe tower-bridge-*-macos-universal.dmg \
                    tower-bridge-*-linux-x86_64.AppImage tower-bridge-cli-*-x86_64-unknown-linux-gnu.tar.gz \
                    tower-bridge-cli-*-aarch64-unknown-linux-gnu.tar.gz tower-bridge-cli-*-armv7-unknown-linux-gnueabihf.tar.gz \
-                   tower-bridge-cli-*-universal-apple-darwin.tar.gz tower-bridge-cli-*-x86_64-pc-windows-msvc.zip; do
+                   tower-bridge-cli-*-universal-apple-darwin.tar.gz tower-bridge-cli-*-x86_64-pc-windows-msvc.zip \
+                   tower-bridge-cli_*_arm64.deb tower-bridge-cli_*_armhf.deb; do
             if [ ! -f "$f" ] || [ ! -f "$f.sha256" ]; then echo "::error::missing $f or its checksum"; problems=1; fi
             expected+=("$f" "$f.sha256")
           done

@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+case "$1" in
+    remove)
+        echo "TOWER Bridge data kept in /var/lib/tower-bridge; apt purge deletes them."
+        ;;
+    purge)
+        rm -rf /var/lib/tower-bridge
+        if command -v deluser >/dev/null; then
+            deluser --system --quiet tower-bridge || true
+        fi
+        ;;
+esac

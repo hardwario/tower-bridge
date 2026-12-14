@@ -1,0 +1,17 @@
+[Unit]
+Description=TOWER Bridge
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=tower-bridge
+Group=tower-bridge
+SupplementaryGroups=plugdev
+StateDirectory=tower-bridge
+StateDirectoryMode=0750
+ExecStart=/usr/bin/tower-bridge-cli --data-dir /var/lib/tower-bridge run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
