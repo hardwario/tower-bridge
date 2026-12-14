@@ -155,6 +155,7 @@
     const onVisibility = () => (document.hidden ? stop() : connect());
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", stop);
+    window.addEventListener("hashchange", () => location.reload());
     connect();
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
