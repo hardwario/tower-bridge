@@ -10,11 +10,27 @@
   streams (see [docs/api.md](docs/api.md#access)).
 - Local API: a live, read-only dashboard for phones at `/d`, opened with the
   read-only token after `#t=` (see
-  [docs/api.md](docs/api.md#dashboard-for-phones)). The live events'
-  `snapshot` carries the app's `temperature_unit`.
+  [docs/api.md](docs/api.md#dashboard-for-phones)). The page removes the
+  token from its address once it opens. The live events' `snapshot` carries
+  the app's `temperature_unit`.
 - NFC Tag: **Write dashboard link** writes the link to the dashboard for
   phones, with this computer's network address and the read-only token
   (`POST /api/v1/nfc/dashboard`, `tower-bridge-cli nfc write-dashboard`).
+
+## 1.1.2 (2026-12-14)
+
+- Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1
+  rounded its end by the wall clock down to the millisecond).
+- A calmer progress indicator (a card waiting for its first value, Identify,
+  Rescan, Check now, an NFC write): a short arc turning once a second on a
+  faint ring, instead of an open arc that turned faster and seemed to spin
+  in its centre too.
+- Dependencies: Tauri 2.13.0, rusqlite 0.44 with SQLite 3.55, serde_json
+  1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; the
+  local API reads JSON from the network), url 2.5.9 (RUSTSEC-2026-0592),
+  rustls 0.23.49, tokio 1.54.2, rust_xlsxwriter 0.105, Svelte 5.60, Vite 8.4,
+  and other updates. Building from source needs Node.js 26, the current LTS,
+  instead of 22.
 
 ## 1.1.1 (2026-11-10)
 

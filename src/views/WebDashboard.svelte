@@ -23,7 +23,12 @@
   } from "../lib/types";
   import { HttpError, getJson, streamEvents } from "../lib/web-api";
 
-  const token = new URLSearchParams(location.hash.slice(1)).get("t");
+  const linkToken = new URLSearchParams(location.hash.slice(1)).get("t");
+  if (linkToken) {
+    sessionStorage.setItem("t", linkToken);
+    window.history.replaceState(null, "", location.pathname + location.search);
+  }
+  const token = sessionStorage.getItem("t");
 
   let device = $state<DeviceState>({ status: "searching" });
   let latest = $state<Reading[]>([]);
