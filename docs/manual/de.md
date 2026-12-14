@@ -136,9 +136,18 @@ Im Diagramm steigt der Wert über die Grenze: Der Alarm beginnt und Sie erhalten
 ## Einstellungen {#settings}
 
 - **Allgemein:** Erscheinungsbild (System, hell, dunkel), Sprache, Datumsformat, Zeitformat, Dezimaltrennzeichen (Punkt oder Komma; „Automatisch“ richtet sich nach der Sprache), Temperatureinheit, der Wert neben dem Symbol in der Menüleiste oder im Infobereich und das Öffnen bei Anmeldung.
+- **Bridge:** das TOWER Bridge Module an diesem Computer oder eines an einem anderen Computer ([Entfernte Bridge](#remote-bridge)).
 - **Messung:** der Luftdruck auf Meereshöhe für die Höhenschätzung und die I²C-Kanäle, auf denen nach Sensoren gesucht wird („Automatisch“ nutzt beide).
 - **Daten:** wie lange Messwerte aufbewahrt werden und wo der Datenordner liegt.
 - **Info:** die Version und ob eine neuere erschienen ist ([Updates](#updates)).
+
+### Entfernte Bridge {#remote-bridge}
+
+Das Bridge Module kann auch an einem anderen Computer stecken, etwa einem Raspberry Pi, auf dem `tower-bridge-cli run` läuft ([Kommandozeile](#cli)). Beenden Sie dort `run` und schalten Sie seinen API-Server mit Netzwerkzugriff und Änderungen ein: `tower-bridge-cli config set api.enabled true` und dasselbe mit `api.allow_lan` und `api.allow_control`. Mit Änderungen kann diese App das Relais schalten, den NFC Tag beschreiben und Alarmgrenzen ändern. `tower-bridge-cli config get api.token` gibt das Zugriffstoken aus. Starten Sie danach `run` wieder.
+
+Wählen Sie in dieser App unter Bridge **Entfernt** und tragen Sie die **Adresse** (zum Beispiel `raspberrypi.local`, mit `:Port`, wenn nicht 8180) und das **Zugriffstoken** ein. Dashboard, Relais, GPS, NFC und Alarme funktionieren dann wie mit einer Bridge an diesem Computer, und nach einem Verbindungsabbruch verbindet sich die App von selbst wieder. Den Verlauf speichert, die Alarmgrenzen überwacht und per MQTT veröffentlicht der andere Computer: Hier geänderte Alarmgrenzen werden dort gespeichert, das Messintervall wird dort eingestellt, und Messung, MQTT sowie API und MCP sind hier ausgeblendet. Die Seite Daten und die Diagramme zeigen seinen Verlauf noch nicht.
+
+Das Token wird unverschlüsselt übertragen; verwenden Sie eine entfernte Bridge daher nur in einem Netzwerk, dem Sie vertrauen. Solange die App einer entfernten Bridge folgt, läuft in ihr kein API-Server, sodass `tower-bridge-cli`-Befehle auf diesem Computer mit dem Exit-Code 3 enden.
 
 ### MQTT {#mqtt}
 
@@ -182,6 +191,9 @@ Es läuft immer nur eines davon, denn nur ein Programm kann die Bridge benutzen.
 
 - **Gerät nicht verbunden:** Prüfen Sie das USB-Kabel. Nur ein Programm kann das Gerät gleichzeitig nutzen; beenden Sie daher andere Werkzeuge, die es belegen könnten.
 - **Es läuft bereits eine andere Instanz von TOWER Bridge:** `tower-bridge-cli run` oder sein Dashboard hält die Bridge und die Daten dieser App. Beenden Sie es und starten Sie die App erneut.
+- **Entfernte Bridge nicht erreichbar:** Prüfen Sie die **Adresse**, ob der andere Computer eingeschaltet ist und ob dort `tower-bridge-cli run` mit `api.enabled` und `api.allow_lan` läuft ([Entfernte Bridge](#remote-bridge)).
+- **Entfernte Bridge hat das Token abgelehnt:** Geben Sie es auf dem anderen Computer mit `tower-bridge-cli config get api.token` erneut aus und fügen Sie es unter **Zugriffstoken** ein.
+- **Die entfernte Bridge erlaubt keine Änderungen:** Beenden Sie dort `run`, führen Sie `tower-bridge-cli config set api.allow_control true` aus und starten Sie `run` wieder.
 - **Keine Berechtigung (Linux):** Installieren Sie die [udev-Regel](#install) und schließen Sie das Gerät neu an.
 - **Keine Sensoren gefunden:** Prüfen Sie, ob Module und Tags richtig sitzen, und drücken Sie **Neu suchen**. Lassen Sie die I²C-Kanäle auf „Automatisch“ oder stellen Sie den Kanal ein, an dem sie angeschlossen sind.
 - **Relaiszustand unbekannt:** Schalten Sie das Relais einmal mit TRUE aktivieren oder FALSE aktivieren.

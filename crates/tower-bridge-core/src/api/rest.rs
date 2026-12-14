@@ -283,6 +283,9 @@ fn snapshot(backend: &dyn ApiBackend) -> Result<Event, axum::Error> {
         "device": backend.device(),
         "readings": backend.latest(),
         "active_alerts": backend.active_alerts(),
+        "relay": backend.relay(),
+        "nfc": backend.nfc(),
+        "gps": backend.gps(),
     }))
 }
 
@@ -291,6 +294,10 @@ fn sse_event(e: ApiEvent) -> Result<Event, axum::Error> {
         ApiEvent::Reading(r) => Event::default().event("reading").json_data(r),
         ApiEvent::Device(d) => Event::default().event("device").json_data(d),
         ApiEvent::Alerts(a) => Event::default().event("alerts").json_data(a),
+        ApiEvent::Relay(r) => Event::default().event("relay").json_data(r),
+        ApiEvent::Nfc(n) => Event::default().event("nfc").json_data(n),
+        ApiEvent::Gps(g) => Event::default().event("gps").json_data(g),
+        ApiEvent::Alert(a) => Event::default().event("alert").json_data(a),
     }
 }
 
@@ -525,8 +532,10 @@ async fn identify(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
 async fn rescan(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     require_control(&ctx)?;
     let backend = ctx.backend.clone();
-    blocking(move || backend.rescan()).await?;
-    Ok(Json(json!({ "ok": true })))
+    let outcome = blocking(move || backend.rescan()).await?;
+    let mut body = serde_json::to_value(outcome).unwrap_or_default();
+    body["ok"] = json!(true);
+    Ok(Json(body))
 }
 
 fn no_relay() -> HttpError {

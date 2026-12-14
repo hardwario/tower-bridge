@@ -11,7 +11,7 @@ use crate::cli::ConfigAction;
 use crate::{exit, output};
 
 /// Keys whose values are secrets: shown as "(set)" by `show`.
-const SECRETS: &[&str] = &["mqtt.password", "api.token"];
+const SECRETS: &[&str] = &["mqtt.password", "api.token", "bridge.token"];
 
 /// Values made up while there is no settings file (a new token on every
 /// read): shown as such until the service first starts and stores them.

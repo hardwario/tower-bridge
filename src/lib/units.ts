@@ -58,11 +58,6 @@ export function decimals(metric: Metric): number {
   return metric === "illuminance" || metric === "co2" || metric === "voc" ? 0 : 1;
 }
 
-/** Barometric altitude in metres. */
-export function altitude(pressurePa: number, seaLevelPa: number): number {
-  return 44330.77 * (1 - Math.pow(pressurePa / seaLevelPa, 0.190263));
-}
-
 /** Round to a sensible number of decimals for inputs. */
 export function roundFor(metric: Metric, v: number): number {
   const f = metric === "illuminance" ? 1 : 10;

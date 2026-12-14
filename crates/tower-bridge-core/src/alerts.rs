@@ -123,7 +123,7 @@ pub enum AlertKind {
     Recovered,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AlertEvent {
     pub ts: i64,

@@ -136,9 +136,18 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 ## Nastavení {#settings}
 
 - **Obecné:** vzhled (podle systému, světlý, tmavý), jazyk, formát data, formát času, desetinný oddělovač (tečka nebo čárka; volba „Automaticky“ se řídí jazykem), jednotka teploty, hodnota vedle ikony v řádku nabídek nebo oznamovací oblasti a spouštění po přihlášení.
+- **Bridge:** TOWER Bridge Module připojený k tomuto počítači, nebo k jinému počítači ([Vzdálený bridge](#remote-bridge)).
 - **Měření:** tlak na hladině moře pro odhad nadmořské výšky a kanály I²C, na kterých se hledají senzory (volba „Automaticky“ používá oba).
 - **Data:** jak dlouho se hodnoty uchovávají a kde je složka s daty.
 - **O aplikaci:** verze a zda vyšla novější ([Aktualizace](#updates)).
+
+### Vzdálený bridge {#remote-bridge}
+
+Bridge Module může být připojený i k jinému počítači, třeba k Raspberry Pi, na kterém běží `tower-bridge-cli run` ([Příkazová řádka](#cli)). Tam zastavte `run` a zapněte jeho API server s přístupem ze sítě a se změnami: `tower-bridge-cli config set api.enabled true` a totéž s `api.allow_lan` a `api.allow_control`. Změny dovolí této aplikaci přepínat relé, zapisovat NFC Tag a měnit limity upozornění. Přístupový token vypíše `tower-bridge-cli config get api.token`. Pak `run` znovu spusťte.
+
+V této aplikaci zvolte v části Bridge **Vzdálený** a vyplňte pole **Adresa** (například `raspberrypi.local`, s `:port`, pokud není 8180) a **Přístupový token**. Nástěnka, relé, GPS, NFC a upozornění pak fungují stejně jako s Bridge Module u tohoto počítače a aplikace se po výpadku spojení připojí sama znovu. Historii ukládá, limity upozornění hlídá a do MQTT publikuje ten druhý počítač: limity změněné tady se uloží tam, interval měření se nastavuje tam a části Měření, MQTT a API a MCP jsou tady skryté. Stránka Data a grafy jeho historii zatím neukazují.
+
+Token jde po síti nešifrovaný, proto vzdálený bridge používejte jen v síti, které důvěřujete. Dokud aplikace sleduje vzdálený bridge, neběží v ní API server, takže příkazy `tower-bridge-cli` na tomto počítači skončí s návratovým kódem 3.
 
 ### MQTT {#mqtt}
 
@@ -182,6 +191,9 @@ Běží vždy jen jedno z nich, protože Bridge Module může používat jen jed
 
 - **Zařízení není připojeno:** zkontrolujte kabel USB. Zařízení může současně používat jen jeden program, ukončete proto jiné nástroje, které ho mohou držet.
 - **Už běží jiný TOWER Bridge:** Bridge Module a data této aplikace drží `tower-bridge-cli run` nebo jeho nástěnka. Ukončete ho a spusťte aplikaci znovu.
+- **Vzdálený bridge není dostupný:** zkontrolujte pole **Adresa**, zda je druhý počítač zapnutý a zda na něm běží `tower-bridge-cli run` se zapnutými `api.enabled` a `api.allow_lan` ([Vzdálený bridge](#remote-bridge)).
+- **Vzdálený bridge odmítl token:** na druhém počítači ho znovu vypište příkazem `tower-bridge-cli config get api.token` a vložte do pole **Přístupový token**.
+- **Vzdálený bridge nepovoluje změny:** zastavte tam `run`, spusťte `tower-bridge-cli config set api.allow_control true` a `run` znovu spusťte.
 - **Chybí oprávnění (Linux):** nainstalujte [pravidlo udev](#install) a zařízení znovu připojte.
 - **Senzory nenalezeny:** zkontrolujte, že jsou moduly a tagy dobře zasunuté, a stiskněte **Hledat znovu**. Kanály I²C nechte na „Automaticky“, nebo nastavte kanál, ke kterému jsou připojeny.
 - **Stav relé je neznámý:** přepněte relé jednou pomocí Aktivovat TRUE nebo Aktivovat FALSE.

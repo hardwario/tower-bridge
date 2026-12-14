@@ -20,7 +20,7 @@ mod security;
 mod server;
 pub mod stdio;
 
-pub use http_client::{HttpResponse, request};
+pub use http_client::{Body, HttpResponse, read_body, read_line, request, send};
 pub use server::ApiServer;
 pub use tokio::sync::broadcast;
 
@@ -28,7 +28,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
+use crate::acquisition::RescanOutcome;
+use crate::alerts::{ActiveAlert, AlertEvent, AlertRule, AlertRules};
 use crate::model::{DeviceState, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
@@ -50,6 +51,10 @@ pub enum ApiEvent {
     Reading(Reading),
     Device(DeviceState),
     Alerts(Vec<ActiveAlert>),
+    Relay(Option<RelayInfo>),
+    Nfc(Option<crate::nfc::NfcInfo>),
+    Gps(Option<crate::gps::GpsInfo>),
+    Alert(AlertEvent),
 }
 
 /// Identity reported by the API and the MCP server.
@@ -96,7 +101,7 @@ pub trait ApiBackend: Send + Sync + 'static {
     /// Blink the bridge LED.
     fn identify(&self) -> Result<(), ApiError>;
     /// Look for the sensors again.
-    fn rescan(&self) -> Result<(), ApiError>;
+    fn rescan(&self) -> Result<RescanOutcome, ApiError>;
     /// The Relay Module, when one is connected.
     fn relay(&self) -> Option<RelayInfo>;
     /// What the GPS Module knows, when one is connected.
@@ -341,10 +346,10 @@ pub(crate) mod testing {
             }
             Ok(())
         }
-        fn rescan(&self) -> Result<(), ApiError> {
+        fn rescan(&self) -> Result<RescanOutcome, ApiError> {
             let wait = self.rescan_time.lock().map(|d| *d).unwrap_or_default();
             std::thread::sleep(wait);
-            Ok(())
+            Ok(RescanOutcome::NoModule)
         }
         fn relay(&self) -> Option<RelayInfo> {
             self.relay.lock().ok().and_then(|r| *r)

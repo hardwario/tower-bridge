@@ -71,7 +71,8 @@ tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv
 tower-bridge-cli alerts               # limits, active alerts, recent alert log
 tower-bridge-cli config set mqtt.host broker.local
-tower-bridge-cli config get api.token # the REST and MCP token (secrets show only by their own key)
+tower-bridge-cli config get api.token # the REST and MCP token (secrets, also mqtt.password and
+                                      # bridge.token, show only by their own key)
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
 ```
 

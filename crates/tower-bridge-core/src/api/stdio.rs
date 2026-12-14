@@ -85,7 +85,7 @@ impl ApiBackend for OfflineBackend {
     fn identify(&self) -> Result<(), ApiError> {
         Self::unavailable()
     }
-    fn rescan(&self) -> Result<(), ApiError> {
+    fn rescan(&self) -> Result<crate::acquisition::RescanOutcome, ApiError> {
         Self::unavailable()
     }
     fn relay(&self) -> Option<RelayInfo> {

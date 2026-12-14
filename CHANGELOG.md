@@ -5,6 +5,17 @@
 - Local API: `/api/v1/events` streams new readings, module changes and active
   alerts as Server-Sent Events, so a dashboard needs no polling (see
   [docs/api.md](docs/api.md#live-events)).
+- Local API: the event stream also carries the Relay Module, the NFC Tag, the
+  GPS Module and each alert as it triggers or recovers, and
+  `POST /api/v1/device/rescan` answers with what it found.
+- Remote bridge: in Settings, Bridge, the desktop app can follow a TOWER Bridge
+  Module on another computer, such as a Raspberry Pi running
+  `tower-bridge-cli run`, through its API: the Dashboard, relay, GPS, NFC and
+  alerts work as with a local bridge, and the app reconnects by itself (see
+  the manual's Remote bridge section). An address that leads back to this
+  computer gets a message of its own.
+- Not yet with a remote bridge: the Data page and the charts do not show its
+  history.
 
 ## 1.1.2 (2026-12-14)
 

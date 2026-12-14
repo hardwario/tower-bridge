@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
-use tower_bridge_core::acquisition::AcqError;
+use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{
     ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio,
@@ -43,7 +43,7 @@ impl ServiceState {
     /// and control switches are read live and need no restart.
     pub(crate) fn apply_api(&self) {
         let settings = self.settings();
-        let serve = settings.api.enabled && self.mode == Mode::Full;
+        let serve = settings.api.enabled && self.mode == Mode::Full && !self.is_remote(&settings);
         let desired = serve.then(|| bind_addr(&settings));
         let mut guard = self.api_server.server.lock();
         let current = guard.as_ref().map(|(addr, _)| *addr);
@@ -209,8 +209,8 @@ impl ApiBackend for Backend {
         self.state()?.identify().map_err(api_error)
     }
 
-    fn rescan(&self) -> Result<(), ApiError> {
-        self.state()?.rescan().map(|_| ()).map_err(api_error)
+    fn rescan(&self) -> Result<RescanOutcome, ApiError> {
+        self.state()?.rescan().map_err(api_error)
     }
 
     fn relay(&self) -> Option<RelayInfo> {
@@ -266,6 +266,7 @@ fn api_error(e: AcqError) -> ApiError {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),
+        AcqError::ControlDisabled => ApiError::Forbidden(e.to_string()),
     }
 }
 

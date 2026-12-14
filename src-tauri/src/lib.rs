@@ -150,6 +150,7 @@ fn setup(app: &mut App, simulated: bool, autostarted: bool) -> anyhow::Result<()
         program: "tower-bridge".into(),
         version: handle.package_info().version.to_string(),
         observer: observer.clone(),
+        remote_bridge: true,
     })
     .map_err(|e| match e {
         // The CLI's service, or another development instance, runs with

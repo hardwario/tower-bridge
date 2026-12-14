@@ -136,9 +136,18 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 ## Ustawienia {#settings}
 
 - **Ogólne:** wygląd (systemowy, jasny, ciemny), język, format daty, format czasu, separator dziesiętny (kropka lub przecinek; opcja „Automatycznie” zależy od języka), jednostka temperatury, wartość obok ikony na pasku menu lub w zasobniku oraz uruchamianie przy logowaniu.
+- **Bridge:** TOWER Bridge Module podłączony do tego komputera albo do innego komputera ([Zdalny bridge](#remote-bridge)).
 - **Pomiar:** ciśnienie na poziomie morza do szacowania wysokości oraz kanały I²C, na których szukane są czujniki (opcja „Automatycznie” używa obu).
 - **Dane:** jak długo przechowywane są odczyty i gdzie jest folder danych.
 - **O aplikacji:** wersja i informacja, czy ukazała się nowsza ([Aktualizacje](#updates)).
+
+### Zdalny bridge {#remote-bridge}
+
+Bridge Module może być też podłączony do innego komputera, na przykład Raspberry Pi, na którym działa `tower-bridge-cli run` ([Wiersz poleceń](#cli)). Zatrzymaj tam `run` i włącz jego serwer API z dostępem z sieci i ze zmianami: `tower-bridge-cli config set api.enabled true` i to samo z `api.allow_lan` oraz `api.allow_control`. Zmiany pozwalają tej aplikacji przełączać przekaźnik, zapisywać NFC Tag i zmieniać limity alarmów. Token dostępu wypisze `tower-bridge-cli config get api.token`. Potem uruchom `run` ponownie.
+
+W tej aplikacji wybierz w części Bridge **Zdalny** i wpisz **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli nie 8180) oraz **Token dostępu**. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja połączy się sama ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte. Strona Dane i wykresy nie pokazują jeszcze jego historii.
+
+Token jest przesyłany bez szyfrowania, więc używaj zdalnego bridge'a tylko w sieci, której ufasz. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 
 ### MQTT {#mqtt}
 
@@ -182,6 +191,9 @@ Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jed
 
 - **Urządzenie niepodłączone:** sprawdź kabel USB. Z urządzenia może jednocześnie korzystać tylko jeden program, więc zamknij inne narzędzia, które mogą go używać.
 - **Działa już inny TOWER Bridge:** Bridge Module i dane tej aplikacji zajmuje `tower-bridge-cli run` albo jego pulpit. Zakończ go i uruchom aplikację ponownie.
+- **Zdalny bridge niedostępny:** sprawdź **Adres**, czy drugi komputer jest włączony i czy działa na nim `tower-bridge-cli run` z włączonymi `api.enabled` i `api.allow_lan` ([Zdalny bridge](#remote-bridge)).
+- **Zdalny bridge odrzucił token:** wypisz go ponownie na drugim komputerze poleceniem `tower-bridge-cli config get api.token` i wklej w pole **Token dostępu**.
+- **Zdalny bridge nie pozwala na zmiany:** zatrzymaj tam `run`, wykonaj `tower-bridge-cli config set api.allow_control true` i uruchom `run` ponownie.
 - **Brak uprawnień (Linux):** zainstaluj [regułę udev](#install) i podłącz urządzenie ponownie.
 - **Nie znaleziono czujników:** sprawdź, czy moduły i tagi są dobrze osadzone, i naciśnij **Wyszukaj ponownie**. Pozostaw kanały I²C na „Automatycznie” lub ustaw kanał, do którego są podłączone.
 - **Stan przekaźnika nieznany:** przełącz przekaźnik raz przyciskiem Aktywuj TRUE lub Aktywuj FALSE.

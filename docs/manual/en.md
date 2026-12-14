@@ -136,9 +136,18 @@ In the diagram the value rises above the limit: the alert starts and you get a n
 ## Settings {#settings}
 
 - **General:** appearance (system, light, dark), language, date format, time format, decimal separator (a point or a comma; Automatic follows the language), temperature unit, the value shown next to the menu bar or tray icon, and open at login.
+- **Bridge:** the TOWER Bridge Module plugged into this computer, or one on another computer ([Remote bridge](#remote-bridge)).
 - **Measurement:** the sea-level pressure for the altitude estimate, and the I²C channels to look for sensors on (Automatic uses both).
 - **Data:** how long readings are kept and where the data folder is.
 - **About:** the version, and whether a newer one is out ([Updates](#updates)).
+
+### Remote bridge {#remote-bridge}
+
+The Bridge Module can also sit on another computer, such as a Raspberry Pi, that runs `tower-bridge-cli run` ([Command line](#cli)). Stop `run` there and switch on its API server with network access and changes: `tower-bridge-cli config set api.enabled true`, then the same with `api.allow_lan` and `api.allow_control`. Changes let this app switch the relay, write the NFC Tag and change alert limits. `tower-bridge-cli config get api.token` prints the access token. Then start `run` again.
+
+In this app choose **Remote** under Bridge and fill in the **Address** (for example `raspberrypi.local`, with `:port` when it is not 8180) and the **Access token**. The Dashboard, relay, GPS, NFC and alerts then work as with a bridge on this computer, and the app reconnects by itself when the connection drops. The other computer records the history, checks the alert limits and publishes to MQTT: alert limits changed here are saved there, the measurement interval is set there, and Measurement, MQTT and API and MCP are hidden here. The Data page and the charts do not show its history yet.
+
+The token travels unencrypted, so use a remote bridge only on a network you trust. While the app follows a remote bridge it runs no API server, so `tower-bridge-cli` commands on this computer stop with exit code 3.
 
 ### MQTT {#mqtt}
 
@@ -182,6 +191,9 @@ Only one of them runs at a time, because only one program can use the bridge. Wh
 
 - **Bridge not connected:** check the USB cable. Only one program can use the bridge at a time, so quit other tools that may hold it.
 - **Another TOWER Bridge is already running:** `tower-bridge-cli run` or its dashboard holds the bridge and this app's data. Stop it, then start the app again.
+- **Remote bridge not reachable:** check the **Address**, that the other computer is on, and that `tower-bridge-cli run` runs there with `api.enabled` and `api.allow_lan` ([Remote bridge](#remote-bridge)).
+- **Remote bridge refused the token:** print it again with `tower-bridge-cli config get api.token` on the other computer and paste it into **Access token**.
+- **The remote bridge does not allow changes:** stop `run` there, run `tower-bridge-cli config set api.allow_control true` and start `run` again.
 - **No permission (Linux):** install the [udev rule](#install) and reconnect the bridge.
 - **No sensors found:** check that the modules and tags are seated properly and press **Rescan**. Leave the I²C channels on Automatic, or set the channel they are connected to.
 - **Relay state unknown:** switch the relay once with Activate TRUE or Activate FALSE.

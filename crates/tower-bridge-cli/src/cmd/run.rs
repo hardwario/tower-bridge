@@ -129,6 +129,7 @@ pub fn service(ctx: &Ctx, verbose: u8) -> Result<()> {
         program: "tower-bridge-cli".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         observer: Arc::new(LogObserver::default()),
+        remote_bridge: false,
     }) {
         Ok(s) => s,
         Err(StartError::AlreadyRunning(holder, dir)) => {

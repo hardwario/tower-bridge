@@ -286,6 +286,25 @@ impl ChartStyles {
     }
 }
 
+/// Where the desktop app's bridge is: plugged in here, or another
+/// instance's, followed through its API.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeMode {
+    #[default]
+    Local,
+    Remote,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct BridgeSettings {
+    pub mode: BridgeMode,
+    /// The remote instance's API server, `host` or `host:port`.
+    pub address: String,
+    pub token: String,
+}
+
 /// Relay Module options.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
@@ -371,6 +390,7 @@ pub struct Settings {
     pub api: ApiSettings,
     pub relay: RelaySettings,
     pub charts: ChartStyles,
+    pub bridge: BridgeSettings,
 }
 
 impl Default for Settings {
@@ -396,6 +416,7 @@ impl Default for Settings {
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
             charts: ChartStyles::default(),
+            bridge: BridgeSettings::default(),
         }
     }
 }
@@ -432,6 +453,8 @@ impl Settings {
                 .clamp(MIN_PULSE.as_millis() as u64, MAX_PULSE.as_millis() as u64);
         }
         self.api.token = self.api.token.trim().to_string();
+        self.bridge.address = self.bridge.address.trim().to_string();
+        self.bridge.token = self.bridge.token.trim().to_string();
         if self.api.token.len() < 16 {
             self.api.token = generate_token();
         }
