@@ -45,7 +45,8 @@ export type DeviceErrorKind =
   | "failed"
   | "unreachable"
   | "unauthorized"
-  | "remote_failed";
+  | "remote_failed"
+  | "own_address";
 
 export type DeviceState =
   | { status: "searching" }

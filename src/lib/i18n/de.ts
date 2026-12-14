@@ -83,6 +83,9 @@ export const de: Messages = {
     remoteFailedTitle: "Fehler der entfernten Bridge",
     remoteFailedBody:
       "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort ein älteres TOWER Bridge, aktualisieren Sie es auf die Version dieser App. Neuer Versuch.",
+    remoteOwnAddressTitle: "Adresse der entfernten Bridge ist dieser Computer",
+    remoteOwnAddressBody:
+      "Die Adresse unter Einstellungen, Bridge zeigt auf diesen Computer, und dort antwortet nichts. Geben Sie die Adresse des Computers ein, an dem das TOWER Bridge Module angeschlossen ist.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",

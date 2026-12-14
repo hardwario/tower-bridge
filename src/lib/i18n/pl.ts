@@ -87,6 +87,9 @@ export const pl: Messages = {
     remoteFailedTitle: "Błąd zdalnego bridge'a",
     remoteFailedBody:
       "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim starszy TOWER Bridge, zaktualizuj go do wersji tej aplikacji. Ponawianie.",
+    remoteOwnAddressTitle: "Adres zdalnego bridge'a to ten komputer",
+    remoteOwnAddressBody:
+      "Adres w Ustawieniach, Bridge wskazuje na ten komputer i nic pod nim nie odpowiada. Wpisz adres komputera, do którego podłączony jest TOWER Bridge Module.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",

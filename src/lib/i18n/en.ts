@@ -80,6 +80,9 @@ export const en = {
     remoteFailedTitle: "Remote bridge error",
     remoteFailedBody:
       "The remote bridge answered with an error ({message}). If it runs an older TOWER Bridge, update it to this app's version. Retrying.",
+    remoteOwnAddressTitle: "Remote bridge address is this computer",
+    remoteOwnAddressBody:
+      "The address in Settings, Bridge points to this computer and nothing answers there. Enter the address of the computer the TOWER Bridge Module is plugged into.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",

@@ -86,6 +86,9 @@ export const sk: Messages = {
     remoteFailedTitle: "Chyba vzdialeného bridge",
     remoteFailedBody:
       "Vzdialený bridge odpovedal chybou ({message}). Ak na ňom beží starší TOWER Bridge, aktualizujte ho na verziu tejto aplikácie. Skúšam znova.",
+    remoteOwnAddressTitle: "Adresa vzdialeného bridge je tento počítač",
+    remoteOwnAddressBody:
+      "Adresa v Nastaveniach, Bridge vedie na tento počítač a nič na nej neodpovedá. Zadajte adresu počítača, ku ktorému je TOWER Bridge Module pripojený.",
     noModuleTitle: "Senzory sa nenašli",
     noModuleBody:
       "Bridge Module je pripojený, ale neodpovedá Climate Module ani žiadny senzorový tag. Skontrolujte, či sú pevne zasunuté.",

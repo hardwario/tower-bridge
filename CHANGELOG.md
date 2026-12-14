@@ -12,7 +12,8 @@
   Module on another computer, such as a Raspberry Pi running
   `tower-bridge-cli run`, through its API: the Dashboard, relay, GPS, NFC and
   alerts work as with a local bridge, and the app reconnects by itself (see
-  the manual's Remote bridge section).
+  the manual's Remote bridge section). An address that leads back to this
+  computer gets a message of its own.
 - Not yet with a remote bridge: the Data page and the charts do not show its
   history.
 
