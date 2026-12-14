@@ -36,10 +36,20 @@ pub fn refresh(conn: &Connection, hour: i64, channel: u8) -> Result<()> {
                 SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
                 SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
                 SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
-                SUM(voc), COUNT(voc), MIN(voc), MAX(voc),
-                SUM(eco2), COUNT(eco2), MIN(eco2), MAX(eco2)
+                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
          FROM readings WHERE ts >= ?1 AND ts < ?1 + 3600000 AND channel = ?2
          GROUP BY channel",
+    )?
+    .execute(params![hour, channel])?;
+    // eCO2 in a table of its own (see schema.rs, migration 5); a row only
+    // for an hour that has eCO2.
+    conn.prepare_cached("DELETE FROM readings_hourly_eco2 WHERE hour = ?1 AND channel = ?2")?
+        .execute(params![hour, channel])?;
+    conn.prepare_cached(
+        "INSERT INTO readings_hourly_eco2
+         SELECT ?1, channel, SUM(eco2), COUNT(eco2), MIN(eco2), MAX(eco2)
+         FROM readings WHERE ts >= ?1 AND ts < ?1 + 3600000 AND channel = ?2
+         GROUP BY channel HAVING COUNT(eco2) > 0",
     )?
     .execute(params![hour, channel])?;
     Ok(())
@@ -58,6 +68,10 @@ pub fn refresh_all(conn: &Connection, hours: &BTreeSet<(i64, u8)>) -> Result<()>
 pub fn purge_older_than(conn: &Connection, cutoff_ms: i64) -> Result<()> {
     let hour = hour_of(cutoff_ms);
     conn.execute("DELETE FROM readings_hourly WHERE hour < ?1", params![hour])?;
+    conn.execute(
+        "DELETE FROM readings_hourly_eco2 WHERE hour < ?1",
+        params![hour],
+    )?;
     let channels: Vec<u8> = conn
         .prepare("SELECT channel FROM readings_hourly WHERE hour = ?1")?
         .query_map(params![hour], |r| r.get(0))?

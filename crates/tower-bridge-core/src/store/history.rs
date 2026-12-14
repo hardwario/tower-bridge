@@ -151,8 +151,10 @@ const FROM_HOURS: &str = "SELECT (hour / ?1) * ?1 AS b, channel,
         SUM(voc_sum) / SUM(voc_n), MIN(voc_min), MAX(voc_max),
         SUM(eco2_sum) / SUM(eco2_n), MIN(eco2_min), MAX(eco2_max)
     FROM (
-        SELECT hour, channel, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max, eco2_sum, eco2_n, eco2_min, eco2_max
-            FROM readings_hourly WHERE hour >= ?4 AND hour < ?5
+        SELECT h.hour, h.channel, temperature_sum, temperature_n, temperature_min, temperature_max, humidity_sum, humidity_n, humidity_min, humidity_max, illuminance_sum, illuminance_n, illuminance_min, illuminance_max, pressure_sum, pressure_n, pressure_min, pressure_max, co2_sum, co2_n, co2_min, co2_max, voc_sum, voc_n, voc_min, voc_max, e.eco2_sum AS eco2_sum, COALESCE(e.eco2_n, 0) AS eco2_n, e.eco2_min AS eco2_min, e.eco2_max AS eco2_max
+            FROM readings_hourly h
+            LEFT JOIN readings_hourly_eco2 e ON e.hour = h.hour AND e.channel = h.channel
+            WHERE h.hour >= ?4 AND h.hour < ?5
         UNION ALL
         SELECT (ts / 3600000) * 3600000, channel,
                 temperature, temperature IS NOT NULL, temperature, temperature,

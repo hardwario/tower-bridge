@@ -71,11 +71,20 @@ const MIGRATIONS: &[&str] = &[
                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
         FROM readings GROUP BY 1, 2;",
     // 5: eCO2 (ppm) from the VOC Tag. New rows only, so nothing to summarize.
+    // Its hourly summary has a table of its own: builds up to 1.1.2 refresh
+    // `readings_hourly` with an INSERT without a column list, which fails
+    // once that table has more columns, and they would then store nothing.
+    // An older build leaves `eco2` NULL, since it names its columns.
     "ALTER TABLE readings ADD COLUMN eco2 REAL;
-    ALTER TABLE readings_hourly ADD COLUMN eco2_sum REAL;
-    ALTER TABLE readings_hourly ADD COLUMN eco2_n INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE readings_hourly ADD COLUMN eco2_min REAL;
-    ALTER TABLE readings_hourly ADD COLUMN eco2_max REAL;",
+    CREATE TABLE readings_hourly_eco2 (
+        hour INTEGER NOT NULL,
+        channel INTEGER NOT NULL,
+        eco2_sum REAL,
+        eco2_n INTEGER NOT NULL,
+        eco2_min REAL,
+        eco2_max REAL,
+        PRIMARY KEY (hour, channel)
+    ) WITHOUT ROWID;",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -153,6 +162,35 @@ mod tests {
             |r| r.get(0),
         )?;
         assert_eq!(b, 0, "the half-done migration was rolled back");
+        Ok(())
+    }
+
+    /// Builds up to 1.1.2 refresh the hourly summary with an INSERT without a
+    /// column list and write readings with their own columns: both must still
+    /// work on a database this version migrated, or such a build (a
+    /// downgrade, an older service) stores nothing.
+    #[test]
+    fn older_builds_still_write_after_eco2() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate(&conn)?;
+        conn.execute_batch(
+            "INSERT INTO devices (id, serial, first_seen) VALUES (1, 'SN1', 0);
+             INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
+                 VALUES (3600000, 1, 0, 20.0, NULL, NULL, NULL, NULL, NULL);
+             INSERT INTO readings_hourly
+             SELECT 3600000, channel,
+                    SUM(temperature), COUNT(temperature), MIN(temperature), MAX(temperature),
+                    SUM(humidity), COUNT(humidity), MIN(humidity), MAX(humidity),
+                    SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
+                    SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
+                    SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
+                    SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
+             FROM readings WHERE channel = 0 GROUP BY channel;",
+        )?;
+        let n: i64 = conn.query_row("SELECT temperature_n FROM readings_hourly", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(n, 1);
         Ok(())
     }
 
