@@ -6,12 +6,13 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 **Humidity Tag, every chip** (branch `matej/humidity-tag-all-revisions`): a Humidity Tag with an HTS221, an HDC2080 or an SHT30 at 0x44 is measured, and the tag is named after its chip. So far everything was tested only on a Humidity Tag R3, since no other revision was available. Open question for the hardware team: which address does a manufactured R4 use (the rev 4.0 schematic gives 0x45, twr-sdk and the docs 0x44)? The HTS221 is read 100 ms after its trigger and then polled for up to 300 ms without the idle hook, since ST gives no conversion time; left so until an R1 can be measured (the user, 2026-12-04). The manual's screenshots still show the sidebar without the chip: regenerate them on a Mac, in a commit of their own.
 
-**Dashboard for phones from the NFC Tag** (asked for on 2026-11-16). A phone held to the TOWER NFC Tag opens a live, read-only dashboard served by the API server. Done: the read-only token (`api.read_token`), which may only `GET` the live events, the readings and the alerts, with at most 6 of the 8 event streams. Next: the page at `/d`, writing its link to the NFC Tag, links for one I²C channel.
+**Dashboard for phones from the NFC Tag** (asked for on 2026-11-16). A phone held to the TOWER NFC Tag opens a live, read-only dashboard served by the API server. Done: the read-only token (`api.read_token`), which may only `GET` the live events, the readings and the alerts, with at most 6 of the 8 event streams; the page at `/d` (`http://<address>:8180/d#t=<read-only token>`). Next: writing its link to the NFC Tag, links for one I²C channel.
 
 Open:
 
 - When this meets the remote bridge's events (`relay`, `nfc`, `gps`): `/api/v1/events` must give the read-only token only `snapshot` without `relay`, `nfc` and `gps`, and the events `reading`, `device` and `alerts`, with a test in `server.rs`.
 - The six event streams of the read-only token are shared by all addresses: one phone can take them all.
+- `/d` and the API send no hardening headers (`X-Content-Type-Options`, `Content-Security-Policy`, `Referrer-Policy`).
 
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14; the draft release waits for docs/release.md steps 3 to 5: approve the signing jobs, check and publish the draft, submit the Windows exes to AVG and Avast). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):
 
