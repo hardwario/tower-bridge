@@ -26,7 +26,7 @@ It continues the CLI tool hardwario/enmon. MIT license, © HARDWARIO a.s.
 
 ## Commands
 
-Prerequisites: Rust 1.99+, Node 22+. On Linux, see the CI workflow for the apt packages.
+Prerequisites: Rust 1.99+, Node 26+ (the LTS that CI uses). On Linux, see the CI workflow for the apt packages.
 
 ```sh
 npm ci                                       # once

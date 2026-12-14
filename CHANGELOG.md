@@ -6,7 +6,8 @@
   1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659; the
   local API reads JSON from the network), url 2.5.9 (RUSTSEC-2026-0592),
   rustls 0.23.49, tokio 1.54.2, rust_xlsxwriter 0.105, Svelte 5.60, Vite 8.4,
-  and other updates.
+  and other updates. Building from source needs Node.js 26, the current LTS,
+  instead of 22.
 
 ## 1.1.1 (2026-11-10)
 
