@@ -89,7 +89,7 @@ enum Tool {
         #[arg(long)]
         state: Option<std::path::PathBuf>,
     },
-    /// Find the TOWER VOC-LP Tag and measure TVOC every 30 s.
+    /// Find the TOWER VOC-LP Tag or VOC Tag and measure TVOC (every 30 s or every second).
     Voc {
         #[arg(long, default_value_t = 3)]
         count: u32,
@@ -305,27 +305,36 @@ fn find_channel(
 }
 
 fn voc(cli: &Cli, count: u32) -> Result<()> {
-    use tower_bridge_core::sensors::sgpc3::{self, Sgpc3};
+    use tower_bridge_core::sensors::sgp::{self, Sgp};
     let mut bus = open(cli)?;
     let clock = SystemClock::new();
-    let Some(ch) = find_channel(cli, bus.as_mut(), &mut |b| Ok(sgpc3::probe(b)?.is_some()))? else {
+    let mut chip = None;
+    let found = find_channel(cli, bus.as_mut(), &mut |b| {
+        chip = sgp::probe(b)?;
+        Ok(chip.is_some())
+    })?;
+    let (Some(ch), Some(chip)) = (found, chip) else {
         return Err(crate::failure(
             exit::NOT_FOUND,
-            "no TOWER VOC-LP Tag found (SGPC3 at 0x58)",
+            "no TOWER VOC-LP Tag or TOWER VOC Tag found (SGPC3 or SGP30 at 0x58)",
             None,
         ));
     };
+    let spec = chip.spec();
     // No stored baseline here, so the sensor always starts with its preheat.
     println!(
-        "TOWER VOC-LP Tag on channel {ch}; a value every 30 s once it has preheated (up to 5 minutes)"
+        "{} on channel {ch}; a value every {} s once it has preheated (up to {} s)",
+        crate::output::product(spec.module),
+        spec.period.as_secs(),
+        spec.preheat.as_secs()
     );
-    let mut sensor = Sgpc3::start(bus.as_mut(), &clock, ch, None)?;
+    let mut sensor = Sgp::start(bus.as_mut(), &clock, chip, ch, None)?;
     let mut done = 0;
     while done < count {
         clock.sleep_until(sensor.next());
         let ppb = sensor.service(bus.as_mut(), &clock, None)?;
         if sensor.gone() {
-            bail!("the SGPC3 does not answer");
+            bail!("the {} does not answer", spec.name);
         }
         match (ppb, sensor.preheat_left(clock.now())) {
             (Some(ppb), _) => {

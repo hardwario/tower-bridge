@@ -82,6 +82,7 @@ describe("data source", () => {
       ],
       co2: [],
       voc: [],
+      eco2: [],
     };
     expect(metricChannels({ status: "searching" }, "pressure", history, [])).toEqual([1]);
     expect(channelName(ready, "temperature", 1)).toBe("Humidity Tag");
@@ -112,6 +113,7 @@ describe("data source", () => {
       pressure: pressure.map((avg) => ({ ...empty, avg })),
       co2: [],
       voc: [],
+      eco2: [],
     });
     const span = h([0, 1], [[1000], [1010]]);
     const zoomed = h([0], [[1000]]);
@@ -128,6 +130,7 @@ describe("data source", () => {
       altitude: null,
       co2: null,
       voc: null,
+      eco2: null,
     };
     expect(metricChannels({ status: "searching" }, "humidity", null, [reading])).toEqual([1]);
     expect(metricChannels({ status: "searching" }, "temperature", null, [reading])).toEqual([0]);
@@ -199,7 +202,7 @@ describe("data source", () => {
     expect(moduleLines([...sources, humidity], relay(0))).toEqual([
       { channel: 0, product: "TOWER Climate Module", revision: "R1" },
       { channel: 0, product: "TOWER Relay Module", revision: null },
-      { channel: 1, product: "TOWER Humidity Tag", revision: null },
+      { channel: 1, product: "TOWER Humidity Tag", revision: "(SHT20)" },
       { channel: 1, product: "TOWER Lux Meter Tag", revision: null },
     ]);
     // Alone on its channel, or with no sensors at all.

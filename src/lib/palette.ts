@@ -31,6 +31,7 @@ const DEFAULT_COLORS: Record<Metric, ChartColor[]> = {
   pressure: ["violet", "green"],
   co2: ["green", "pink"],
   voc: ["teal", "orange"],
+  eco2: ["blue", "gold"],
 };
 
 const DEFAULT_LINES = { show_min: false, show_avg: true, show_max: false, hidden_channels: [] };
@@ -57,8 +58,12 @@ export function chartStyle(charts: Partial<Record<Metric, ChartStyle>> | undefin
   return { ...DEFAULT_LINES, ...saved, colors };
 }
 
-/** The colour of `channel`'s line. */
-export function channelColor(style: ChartStyle, metric: Metric, channel: number): ChartColor {
+/** The colour of `channel`'s line; a further sensor (`further`, its place in the panel) gets one no channel uses. */
+export function channelColor(style: ChartStyle, metric: Metric, channel: number, further?: number): ChartColor {
+  if (further !== undefined) {
+    const free = CHART_COLORS.filter((c) => !style.colors.includes(c));
+    return free[further % free.length];
+  }
   return style.colors[channel] ?? DEFAULT_COLORS[metric][channel % DEFAULT_COLORS[metric].length];
 }
 

@@ -9,13 +9,13 @@ Sie benötigen:
 - **TOWER Bridge Module**, per USB mit dem Computer verbunden.
 - **TOWER Climate Module** (Revision R1 oder R2) für Temperatur, relative Luftfeuchtigkeit, Beleuchtungsstärke und Luftdruck.
 - Optional TOWER Sensor-Tags, allein oder neben dem Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (mit dem Chip HTS221, HDC2080, SHT20 oder SHT30, den die App hinter seinem Namen zeigt)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
 - Optional ein **TOWER Relay Module**, ein bistabiles Relais, das Sie aus der App schalten.
 - Optional ein **TOWER NFC Tag**, der einem Telefon, das ihn berührt, eine Webadresse Ihrer Wahl übergibt.
-- Optional ein **TOWER CO2 Module** (Kohlendioxid), ein **TOWER VOC-LP Tag** (flüchtige organische Verbindungen) und ein **TOWER GPS Module** (Position).
+- Optional ein **TOWER CO2 Module** (Kohlendioxid), ein **TOWER VOC-LP Tag** oder **TOWER VOC Tag** (flüchtige organische Verbindungen) und ein **TOWER GPS Module** (Position).
 
 Die App läuft in der Menüleiste (macOS) oder im Infobereich der Taskleiste (Windows, Linux). Sie misst auch bei geschlossenem Fenster weiter.
 
@@ -70,7 +70,7 @@ Wählen Sie den Zeitraum über den Diagrammen, von 1 Stunde bis 365 Tage. Alle D
 
 Ein roter Rand oben an einem Panel bedeutet, dass der Wert außerhalb seiner Alarmgrenzen liegt; im Diagramm ist der Bereich jenseits der Grenze hellrot hinterlegt.
 
-Wird dieselbe Messgröße auf beiden Kanälen gemessen, etwa die Temperatur vom Climate Module und vom Humidity Tag, zeigt ihr Panel beide Werte, für jeden Kanal eine Linie in eigener Farbe und unter dem Diagramm je eine Zeile mit Min, Mittel und Max. Der farbige Punkt am Anfang einer Zeile wählt die Farbe ihrer Linie; die Spaltenköpfe blenden die Min-, Mittel- und Max-Linien ein oder aus. Ein Klick auf den Namen einer Zeile, etwa *Humidity Tag*, blendet ihre Linie im Diagramm aus; die Zeile wird grau, und ein weiterer Klick holt die Linie zurück. Eine Linie bleibt immer.
+Wird dieselbe Messgröße auf beiden Kanälen gemessen, etwa die Temperatur vom Climate Module und vom Humidity Tag, zeigt ihr Panel beide Werte, für jeden Kanal eine Linie in eigener Farbe und unter dem Diagramm je eine Zeile mit Min, Mittel und Max. Der farbige Punkt am Anfang einer Zeile wählt die Farbe ihrer Linie; die Spaltenköpfe blenden die Min-, Mittel- und Max-Linien ein oder aus. Ein Klick auf den Namen einer Zeile, etwa *Humidity Tag*, blendet ihre Linie im Diagramm aus; die Zeile wird grau, und ein weiterer Klick holt die Linie zurück. Eine Linie bleibt immer. Ebenso bei mehreren Sensoren einer Messgröße an einem Kanal, etwa einem Humidity Tag oder Temperature Tag neben dem Climate Module: Jeder hat seine eigene Linie in einer Farbe, die kein Kanal verwendet. Eine ausgeblendete Linie eines solchen Sensors kommt zurück, wenn das Fenster geschlossen wird.
 
 ![Ein Panel mit zwei Quellen](images/de/chart.webp)
 
@@ -87,12 +87,13 @@ Das Relais ist bistabil und behält seine Stellung auch ohne Strom. Sein Zustand
 
 ![Ein Impuls auf TRUE](diagrams/relay-pulse.svg)
 
-### CO₂ und VOC {#air}
+### CO₂, eCO₂ und VOC {#air}
 
-CO₂- und VOC-Panels erscheinen, wenn ein TOWER CO2 Module oder ein VOC-LP Tag angeschlossen ist.
+CO₂- und VOC-Panels erscheinen, wenn ein TOWER CO2 Module, ein VOC-LP Tag oder ein VOC Tag angeschlossen ist.
 
 - **CO₂** in ppm. Der erste Wert kommt etwa eine Minute nach dem Start, während das Modul seinen Kondensator lädt; danach wird bei jeder Messung gemessen, höchstens alle 16 Sekunden. Der Wert ist rauschgefiltert und mit dem Barometer, falls vorhanden, auf den Luftdruck korrigiert. Der Sensor korrigiert seine Basislinie alle 8 Tage selbst, lüften Sie den Raum also ab und zu; nach einem Neustart pendeln sich die Werte innerhalb weniger Tage ein.
-- **VOC** (flüchtige organische Verbindungen gesamt) in ppb, gemessen alle 30 Sekunden. Die ersten Werte kommen nach etwa fünf Minuten Aufwärmzeit. Mit einem Feuchtesensor auf demselben Kanal wird der Wert auf die Feuchte korrigiert.
+- **VOC** (flüchtige organische Verbindungen gesamt) in ppb. Ein VOC-LP Tag misst alle 30 Sekunden, die ersten Werte kommen nach etwa fünf Minuten Aufwärmzeit; ein VOC Tag misst jede Sekunde, der erste Wert kommt nach etwa 15 Sekunden. Mit einem Feuchtesensor auf demselben Kanal wird der Wert auf die Feuchte korrigiert.
+- **eCO₂** in ppm, nur von einem VOC Tag: eine Schätzung des CO₂ aus den VOC, keine Messung des CO₂.
 
 Beide Sensoren behalten, was sie gelernt haben, auch wenn die App neu startet.
 
@@ -112,7 +113,7 @@ Zeigt die auf jedem I²C-Kanal erkannten Module (auch das Relay Module). **Ident
 
 ## Daten {#data}
 
-Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. Exporte enthalten eine Zeile pro Messung und I²C-Kanal. Die Diagramme sind im Dashboard.
+Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. Exporte enthalten eine Zeile pro Messung und I²C-Kanal und eine pro Messung jedes weiteren Sensors an einem Kanal (ein Humidity Tag neben dem Climate Module), den die letzte Spalte nennt. Die Diagramme sind im Dashboard.
 
 ![Daten](images/de/data.webp)
 
@@ -146,7 +147,7 @@ Im Diagramm steigt der Wert über die Grenze: Der Alarm beginnt und Sie erhalten
 
 MQTT ist standardmäßig aus. Eingeschaltet veröffentlicht die App jeden Messwert auf Ihrem eigenen MQTT-Broker, zum Beispiel Mosquitto oder dem Broker in Home Assistant; einen eigenen Broker betreibt sie nicht. Geben Sie die **Broker-Adresse** ein und bei Bedarf Port, TLS und Anmeldung. Änderungen gelten sofort, und die App verbindet sich von selbst neu, wenn der Broker weg war. Der Status unter dem Schalter zeigt, ob sie verbunden ist.
 
-Jeder Messwert wird als Retained-Nachricht unter dem Topic-Präfix (standardmäßig `tower`) mit dem I²C-Kanal am Ende veröffentlicht: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` und `tower/altitude/0`. Sensoren an Kanal 1 veröffentlichen auf `tower/temperature/1` und so weiter. Ein TOWER CO2 Module veröffentlicht auf `tower/co2/0` (ppm), ein VOC-LP Tag auf `tower/voc/0` (ppb) und ein TOWER GPS Module auf `tower/gps/0/latitude`, `/longitude`, `/altitude` und `/satellites`. Der Relaiszustand wird auf `tower/relay/0` (dem Kanal des Relay Module) als `true`, `false` oder, solange er unbekannt ist, `null` veröffentlicht. `tower/status` meldet `online`, solange die App veröffentlicht, und `offline`, wenn sie aufhört.
+Jeder Messwert wird als Retained-Nachricht unter dem Topic-Präfix (standardmäßig `tower`) mit dem I²C-Kanal am Ende veröffentlicht: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` und `tower/altitude/0`. Sensoren an Kanal 1 veröffentlichen auf `tower/temperature/1` und so weiter. Ein TOWER CO2 Module veröffentlicht auf `tower/co2/0` (ppm), ein VOC-LP Tag oder ein VOC Tag auf `tower/voc/0` (ppb), ein VOC Tag auch auf `tower/eco2/0` (ppm) und ein TOWER GPS Module auf `tower/gps/0/latitude`, `/longitude`, `/altitude` und `/satellites`. Der Relaiszustand wird auf `tower/relay/0` (dem Kanal des Relay Module) als `true`, `false` oder, solange er unbekannt ist, `null` veröffentlicht. `tower/status` meldet `online`, solange die App veröffentlicht, und `offline`, wenn sie aufhört. Ein weiterer Sensor einer Messgröße an einem Kanal, etwa ein Humidity Tag neben dem Climate Module, veröffentlicht eine Ebene tiefer unter seiner Sensor-ID (Chip und Adresse): `tower/humidity/0/sht20-40`. `tower/humidity/0` behält den Wert des Climate Module. Das Topic bleibt gleich, wenn andere Sensoren hinzukommen oder wegfallen.
 
 Mit eingeschaltetem **Relaissteuerung erlauben** nimmt das Relais `true` oder `false` auf `tower/relay/0/set` und einen Impuls auf `tower/relay/0/pulse` an.
 
@@ -184,6 +185,7 @@ Es läuft immer nur eines davon, denn nur ein Programm kann die Bridge benutzen.
 - **Es läuft bereits eine andere Instanz von TOWER Bridge:** `tower-bridge-cli run` oder sein Dashboard hält die Bridge und die Daten dieser App. Beenden Sie es und starten Sie die App erneut.
 - **Keine Berechtigung (Linux):** Installieren Sie die [udev-Regel](#install) und schließen Sie das Gerät neu an.
 - **Keine Sensoren gefunden:** Prüfen Sie, ob Module und Tags richtig sitzen, und drücken Sie **Neu suchen**. Lassen Sie die I²C-Kanäle auf „Automatisch“ oder stellen Sie den Kanal ein, an dem sie angeschlossen sind.
+- **Zwei Geräte an einer I²C-Adresse:** Ein Lux Meter Tag oder Barometer Tag am selben Kanal wie ein Climate Module nutzt die Adresse des Sensors im Modul, und beide liefern falsche Werte. Schließen Sie den Tag am anderen Kanal an. Ein Humidity Tag und ein Temperature Tag können neben einem Climate Module R2 bleiben.
 - **Relaiszustand unbekannt:** Schalten Sie das Relais einmal mit TRUE aktivieren oder FALSE aktivieren.
 - **Keine Benachrichtigungen:** Erlauben Sie Benachrichtigungen für TOWER Bridge in den Systemeinstellungen und verwenden Sie **Senden** bei Testbenachrichtigung.
 

@@ -75,6 +75,7 @@ pub fn metric_name(metric: Metric) -> &'static str {
         Metric::Pressure => "Pressure",
         Metric::Co2 => "CO₂",
         Metric::Voc => "VOC",
+        Metric::Eco2 => "eCO₂",
     }
 }
 
@@ -96,13 +97,14 @@ pub fn unit_label(metric: Metric, unit: TemperatureUnit) -> &'static str {
         Metric::Pressure => "hPa",
         Metric::Co2 => "ppm",
         Metric::Voc => "ppb",
+        Metric::Eco2 => "ppm",
     }
 }
 
 pub fn decimals(metric: Metric) -> usize {
     match metric {
         Metric::Temperature | Metric::Humidity | Metric::Pressure => 1,
-        Metric::Illuminance | Metric::Co2 | Metric::Voc => 0,
+        Metric::Illuminance | Metric::Co2 | Metric::Voc | Metric::Eco2 => 0,
     }
 }
 
@@ -130,12 +132,16 @@ pub fn product(kind: ModuleKind) -> String {
 
 /// The modules on `channel`, A to Z.
 pub fn modules_on(sources: &[SensorSource], channel: u8) -> Vec<String> {
-    let mut names: Vec<String> = tower_bridge_core::model::modules(sources)
-        .into_iter()
-        .filter(|(c, _)| *c == channel)
-        .map(|(_, m)| product(m))
+    let mut names: Vec<String> = sources
+        .iter()
+        .filter(|s| s.channel == channel)
+        .map(|s| match s.module {
+            ModuleKind::HumidityTag => format!("{} ({})", product(s.module), s.sensor),
+            _ => product(s.module),
+        })
         .collect();
     names.sort();
+    names.dedup();
     names
 }
 
@@ -163,12 +169,40 @@ pub fn time(ts: i64) -> String {
     }
 }
 
+pub fn further_name(sources: &[SensorSource], channel: u8, sensor_id: &str) -> String {
+    match sources
+        .iter()
+        .find(|s| s.channel == channel && s.sensor_id.as_deref() == Some(sensor_id))
+    {
+        Some(s) => format!("{} {sensor_id}", product(s.module)),
+        None => format!("sensor {sensor_id}"),
+    }
+}
+
+pub fn place(sources: &[SensorSource], channel: u8, sensor_id: Option<&str>) -> String {
+    match sensor_id {
+        None => format!("I²C channel {channel}"),
+        Some(id) => format!(
+            "I²C channel {channel}, {}",
+            further_name(sources, channel, id)
+        ),
+    }
+}
+
 /// "Temperature on I²C channel 0 above 24.0 °C: 24.3 °C".
-pub fn alert(ev: &tower_bridge_core::alerts::AlertEvent, unit: TemperatureUnit) -> String {
+pub fn alert(
+    ev: &tower_bridge_core::alerts::AlertEvent,
+    unit: TemperatureUnit,
+    sources: &[SensorSource],
+) -> String {
     use tower_bridge_core::alerts::{AlertKind, Bound};
     let value = value(ev.metric, Some(ev.value), unit);
     let limit = value_of(ev.metric, ev.threshold, unit);
-    let what = format!("{} on I²C channel {}", metric_name(ev.metric), ev.channel);
+    let what = format!(
+        "{} on {}",
+        metric_name(ev.metric),
+        place(sources, ev.channel, ev.sensor_id.as_deref())
+    );
     match (ev.kind, ev.bound) {
         (AlertKind::Triggered, Bound::High) => format!("{what} above {limit}: {value}"),
         (AlertKind::Triggered, Bound::Low) => format!("{what} below {limit}: {value}"),

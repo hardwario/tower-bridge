@@ -3,11 +3,13 @@
 // Query parameters: ?tab=data|alerts|settings|manual&state=ready|not_found|no_module|permission&action=identify|rescan
 //                   &theme=system|light|dark&lang=system|en|cs|sk|de|pl&date=auto|iso|dmy|dmy_slash|mdy&time=auto|h24|h12&decimal=auto|point|comma
 //                   &tags=0 (only the Climate Module on channel 0, no sensor tags on channel 1)
+//                   &humidity=sht20|sht30|hdc2080|hts221 (the Humidity Tag's chip on channel 1; SHT20 by default)
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1|warming (a CO2 Module and a VOC-LP Tag on channel 0; warming: no values yet, their cards wait)
 //                   &gps=fix|nofix (a GPS Module)
+//                   &further=1 (a Temperature Tag and a Humidity Tag next to the Climate Module on channel 0)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 
@@ -22,6 +24,7 @@ import type {
   DeviceState,
   GpsInfo,
   History,
+  Metric,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -38,13 +41,25 @@ const mqttParam = params.get("mqtt");
 const DAY = 86_400_000;
 /** A Climate Module on channel 0, and the Humidity, Lux Meter and Barometer Tags on channel 1. */
 const CHANNELS = params.get("tags") === "0" ? [0] : [0, 1];
+const HUMIDITY_TAG = {
+  sht20: { sensor: "SHT20", address: 0x40 },
+  sht30: { sensor: "SHT30", address: 0x44 },
+  hdc2080: { sensor: "HDC2080", address: 0x40 },
+  hts221: { sensor: "HTS221", address: 0x5f },
+}[params.get("humidity") ?? "sht20"] ?? { sensor: "SHT20", address: 0x40 };
 /** ?co2=1: a CO2 Module and a VOC-LP Tag on channel 0; ?co2=warming: the same with no values yet. */
 const WARMING = params.get("co2") === "warming";
 const AIR = params.get("co2") === "1" || WARMING;
+const FURTHER = params.get("further") === "1" ? ["tmp112-48", "sht20-40"] : [];
+const LINES: { channel: number; sensorId: string | null }[] = [
+  ...CHANNELS.map((channel) => ({ channel, sensorId: null })),
+  ...FURTHER.map((sensorId) => ({ channel: 0, sensorId })),
+];
 
 type Mocked = Record<"temperature" | "humidity" | "illuminance" | "pressure", number> & {
   co2: number | null;
   voc: number | null;
+  eco2: number | null;
 };
 
 function values(ts: number, channel = 0): Mocked {
@@ -58,6 +73,7 @@ function values(ts: number, channel = 0): Mocked {
       pressure: v.pressure + 12,
       co2: null,
       voc: null,
+      eco2: null,
     };
   }
   const wall = ts / 1000;
@@ -73,12 +89,22 @@ function values(ts: number, channel = 0): Mocked {
     // People in the room during the day.
     co2: AIR && !WARMING ? Math.round(620 + 380 * Math.max(0, Math.sin(day - 2.2)) + 40 * drift + 8 * n()) : null,
     voc: AIR && !WARMING ? Math.round(110 + 90 * Math.max(0, Math.sin(day - 2.4)) + 20 * drift + 5 * n()) : null,
+    eco2: null,
   };
 }
 
-function reading(ts: number, channel = 0): Reading {
-  const v = values(ts, channel);
-  return { ts, device: "TB4F2A91", channel, ...v, altitude: 44330.77 * (1 - Math.pow(v.pressure / 101325, 0.190263)) };
+function furtherValues(ts: number, sensorId: string): Record<Metric, number | null> {
+  const v = values(ts);
+  const none = { illuminance: null, pressure: null, co2: null, voc: null, eco2: null };
+  return sensorId === "tmp112-48"
+    ? { ...none, temperature: v.temperature + 0.6, humidity: null }
+    : { ...none, temperature: v.temperature - 0.4, humidity: v.humidity + 2.5 };
+}
+
+function reading(ts: number, channel = 0, sensorId: string | null = null): Reading {
+  const v = sensorId ? furtherValues(ts, sensorId) : values(ts, channel);
+  const altitude = v.pressure === null ? null : 44330.77 * (1 - Math.pow(v.pressure / 101325, 0.190263));
+  return { ts, device: "TB4F2A91", channel, ...(sensorId ? { sensor_id: sensorId } : {}), ...v, altitude };
 }
 
 function history(from: number, to: number, maxPoints = 900): History {
@@ -87,24 +113,28 @@ function history(from: number, to: number, maxPoints = 900): History {
   // ?gap=<hours>: data only for the last <hours> hours (the data range claims 30 days, to test panning limits).
   const gap = params.has("gap") ? Number(params.get("gap")) * 3_600_000 : null;
   const first = gap === null ? Date.now() - 14 * DAY : Date.now() - gap;
-  const empty = (): Series[] => CHANNELS.map(() => ({ avg: [], min: [], max: [] }));
+  const empty = (): Series[] => LINES.map(() => ({ avg: [], min: [], max: [] }));
   const h: History = {
     from,
     to,
     bucket_ms: bucket,
     t: [],
-    channels: CHANNELS,
+    channels: LINES.map((l) => l.channel),
+    sensor_ids: LINES.map((l) => l.sensorId),
     temperature: empty(),
     humidity: empty(),
     illuminance: empty(),
     pressure: empty(),
     co2: empty(),
     voc: empty(),
+    eco2: empty(),
   };
   for (let b = Math.floor(Math.max(from, first) / bucket) * bucket; b < Math.min(to, Date.now()); b += bucket) {
     h.t.push((b + bucket / 2) / 1000);
-    CHANNELS.forEach((channel, c) => {
-      const samples = [0, 0.33, 0.66].map((f) => values(b + f * bucket, channel));
+    LINES.forEach(({ channel, sensorId }, c) => {
+      const samples = [0, 0.33, 0.66].map((f) =>
+        sensorId ? furtherValues(b + f * bucket, sensorId) : values(b + f * bucket, channel),
+      );
       for (const m of METRICS) {
         const xs = samples.map((s) => s[m]).filter((x): x is number => x !== null);
         h[m][c].avg.push(xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
@@ -153,20 +183,8 @@ const SOURCES: SensorSource[] = [
     : []),
   ...(CHANNELS.includes(1)
     ? ([
-        {
-          metric: "temperature",
-          channel: 1,
-          module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
-        },
-        {
-          metric: "humidity",
-          channel: 1,
-          module: "humidity_tag",
-          sensor: "SHT20",
-          address: 0x40,
-        },
+        { metric: "temperature", channel: 1, module: "humidity_tag", ...HUMIDITY_TAG },
+        { metric: "humidity", channel: 1, module: "humidity_tag", ...HUMIDITY_TAG },
         {
           metric: "illuminance",
           channel: 1,
@@ -180,6 +198,34 @@ const SOURCES: SensorSource[] = [
           module: "barometer_tag",
           sensor: "MPL3115A2",
           address: 0x60,
+        },
+      ] satisfies SensorSource[])
+    : []),
+  ...(FURTHER.length
+    ? ([
+        {
+          metric: "temperature",
+          channel: 0,
+          module: "temperature_tag",
+          sensor: "TMP112",
+          address: 0x48,
+          sensor_id: "tmp112-48",
+        },
+        {
+          metric: "temperature",
+          channel: 0,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+          sensor_id: "sht20-40",
+        },
+        {
+          metric: "humidity",
+          channel: 0,
+          module: "humidity_tag",
+          sensor: "SHT20",
+          address: 0x40,
+          sensor_id: "sht20-40",
         },
       ] satisfies SensorSource[])
     : []),
@@ -226,6 +272,7 @@ const settings: Settings = {
     pressure: { enabled: false, min: null, max: null, hysteresis: 100, cooldown_ms: 900_000, notify_recovery: true },
     co2: { enabled: true, min: null, max: 1200, hysteresis: 50, cooldown_ms: 900_000, notify_recovery: true },
     voc: { enabled: false, min: null, max: 500, hysteresis: 25, cooldown_ms: 900_000, notify_recovery: true },
+    eco2: { enabled: false, min: null, max: 1200, hysteresis: 50, cooldown_ms: 900_000, notify_recovery: true },
   },
   notify_device_lost: true,
   check_for_updates: true,
@@ -248,6 +295,7 @@ const settings: Settings = {
     pressure: { colors: ["violet", "green"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
     co2: { colors: ["green", "pink"], show_min: false, show_avg: true, show_max: true, hidden_channels: [] },
     voc: { colors: ["teal", "orange"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
+    eco2: { colors: ["blue", "gold"], show_min: false, show_avg: true, show_max: false, hidden_channels: [] },
   },
   api: {
     enabled: true,
@@ -260,7 +308,7 @@ const settings: Settings = {
 };
 
 const now = Date.now();
-const latest = device.status === "ready" ? CHANNELS.map((c) => reading(now, c)) : [];
+const latest = device.status === "ready" ? LINES.map((l) => reading(now, l.channel, l.sensorId)) : [];
 // ?update=...: what the update check found, two hours ago.
 let update: UpdateState = (() => {
   const last_check = now - 7_200_000;
@@ -468,7 +516,7 @@ await import("./main");
 if (latest.length) {
   setInterval(() => {
     const ts = Date.now();
-    for (const c of CHANNELS) void emit("reading", reading(ts, c));
+    for (const l of LINES) void emit("reading", reading(ts, l.channel, l.sensorId));
   }, 10_000);
 }
 

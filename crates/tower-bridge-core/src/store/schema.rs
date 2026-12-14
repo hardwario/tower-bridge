@@ -70,6 +70,50 @@ const MIGRATIONS: &[&str] = &[
                SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
                SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
         FROM readings GROUP BY 1, 2;",
+    // 5: eCO2 (ppm) from the VOC Tag. New rows only, so nothing to summarize.
+    // Its hourly summary has a table of its own: builds up to 1.1.2 refresh
+    // `readings_hourly` with an INSERT without a column list, which fails
+    // once that table has more columns, and they would then store nothing.
+    // An older build leaves `eco2` NULL, since it names its columns.
+    "ALTER TABLE readings ADD COLUMN eco2 REAL;
+    CREATE TABLE readings_hourly_eco2 (
+        hour INTEGER NOT NULL,
+        channel INTEGER NOT NULL,
+        eco2_sum REAL,
+        eco2_n INTEGER NOT NULL,
+        eco2_min REAL,
+        eco2_max REAL,
+        PRIMARY KEY (hour, channel)
+    ) WITHOUT ROWID;",
+    // 6: further sensors (`sht20-40`) get tables of their own, because 1.0.0 to 1.1.2
+    // insert into `readings_hourly` without a column list.
+    "CREATE TABLE sensor_readings (
+        ts INTEGER NOT NULL,
+        device_id INTEGER NOT NULL REFERENCES devices(id),
+        channel INTEGER NOT NULL,
+        sensor_id TEXT NOT NULL,
+        temperature REAL,
+        humidity REAL,
+        illuminance REAL,
+        pressure REAL,
+        co2 REAL,
+        voc REAL,
+        eco2 REAL,
+        PRIMARY KEY (ts, device_id, channel, sensor_id)
+    ) WITHOUT ROWID;
+    CREATE TABLE sensor_readings_hourly (
+        hour INTEGER NOT NULL,
+        channel INTEGER NOT NULL,
+        sensor_id TEXT NOT NULL,
+        temperature_sum REAL, temperature_n INTEGER NOT NULL, temperature_min REAL, temperature_max REAL,
+        humidity_sum REAL, humidity_n INTEGER NOT NULL, humidity_min REAL, humidity_max REAL,
+        illuminance_sum REAL, illuminance_n INTEGER NOT NULL, illuminance_min REAL, illuminance_max REAL,
+        pressure_sum REAL, pressure_n INTEGER NOT NULL, pressure_min REAL, pressure_max REAL,
+        co2_sum REAL, co2_n INTEGER NOT NULL, co2_min REAL, co2_max REAL,
+        voc_sum REAL, voc_n INTEGER NOT NULL, voc_min REAL, voc_max REAL,
+        PRIMARY KEY (hour, channel, sensor_id)
+    ) WITHOUT ROWID;
+    ALTER TABLE alert_log ADD COLUMN sensor_id TEXT;",
 ];
 
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -147,6 +191,78 @@ mod tests {
             |r| r.get(0),
         )?;
         assert_eq!(b, 0, "the half-done migration was rolled back");
+        Ok(())
+    }
+
+    /// Builds up to 1.1.2 refresh the hourly summary with an INSERT without a
+    /// column list and write readings with their own columns: both must still
+    /// work on a database this version migrated, or such a build (a
+    /// downgrade, an older service) stores nothing.
+    #[test]
+    fn older_builds_still_write_after_eco2() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate(&conn)?;
+        conn.execute_batch(
+            "INSERT INTO devices (id, serial, first_seen) VALUES (1, 'SN1', 0);
+             INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
+                 VALUES (3600000, 1, 0, 20.0, NULL, NULL, NULL, NULL, NULL);
+             INSERT INTO readings_hourly
+             SELECT 3600000, channel,
+                    SUM(temperature), COUNT(temperature), MIN(temperature), MAX(temperature),
+                    SUM(humidity), COUNT(humidity), MIN(humidity), MAX(humidity),
+                    SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
+                    SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
+                    SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
+                    SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
+             FROM readings WHERE channel = 0 GROUP BY channel;",
+        )?;
+        let n: i64 = conn.query_row("SELECT temperature_n FROM readings_hourly", [], |r| {
+            r.get(0)
+        })?;
+        assert_eq!(n, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn version_4_keeps_its_history_and_older_builds_can_still_write() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        migrate_to(&conn, 4)?;
+        conn.execute_batch(
+            "INSERT INTO devices (id, serial, first_seen) VALUES (1, 'SN1', 0);
+             INSERT INTO readings (ts, device_id, channel, temperature, humidity) VALUES
+                 (3600000, 1, 0, 20.0, 40.0),
+                 (3610000, 1, 1, 10.0, 80.0);
+             INSERT INTO alert_log (ts, metric, bound, kind, value, threshold, channel)
+                 VALUES (3600000, 'humidity', 'high', 'triggered', 80.0, 60.0, 1);",
+        )?;
+        migrate(&conn)?;
+        assert_eq!(version(&conn)?, 6);
+        let readings: i64 = conn.query_row("SELECT COUNT(*) FROM readings", [], |r| r.get(0))?;
+        assert_eq!(readings, 2, "the channels' history is where it was");
+        let sensor_id: Option<String> =
+            conn.query_row("SELECT sensor_id FROM alert_log", [], |r| r.get(0))?;
+        assert_eq!(sensor_id, None, "old alerts are the channel's");
+        conn.execute_batch(
+            "INSERT OR REPLACE INTO readings (ts, device_id, channel, temperature, humidity, illuminance, pressure, co2, voc)
+                 VALUES (3620000, 1, 0, 21.0, 41.0, NULL, NULL, NULL, NULL);
+             DELETE FROM readings_hourly WHERE hour = 3600000 AND channel = 0;
+             INSERT INTO readings_hourly
+                 SELECT 3600000, channel,
+                        SUM(temperature), COUNT(temperature), MIN(temperature), MAX(temperature),
+                        SUM(humidity), COUNT(humidity), MIN(humidity), MAX(humidity),
+                        SUM(illuminance), COUNT(illuminance), MIN(illuminance), MAX(illuminance),
+                        SUM(pressure), COUNT(pressure), MIN(pressure), MAX(pressure),
+                        SUM(co2), COUNT(co2), MIN(co2), MAX(co2),
+                        SUM(voc), COUNT(voc), MIN(voc), MAX(voc)
+                 FROM readings WHERE ts >= 3600000 AND ts < 7200000 AND channel = 0
+                 GROUP BY channel;
+             INSERT INTO alert_log (ts, metric, channel, bound, kind, value, threshold)
+                 VALUES (3620000, 'humidity', 0, 'high', 'recovered', 50.0, 60.0);",
+        )?;
+        conn.execute_batch(
+            "INSERT INTO sensor_readings (ts, device_id, channel, sensor_id, humidity)
+                 VALUES (3620000, 1, 0, 'sht20-40', 55.0);",
+        )?;
         Ok(())
     }
 

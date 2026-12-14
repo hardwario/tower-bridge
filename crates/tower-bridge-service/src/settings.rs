@@ -214,6 +214,7 @@ pub struct ChartStyles {
     pub pressure: ChartStyle,
     pub co2: ChartStyle,
     pub voc: ChartStyle,
+    pub eco2: ChartStyle,
 }
 
 impl Default for ChartStyles {
@@ -231,12 +232,13 @@ impl Default for ChartStyles {
             pressure: colored(ChartColor::Violet, ChartColor::Green),
             co2: colored(ChartColor::Green, ChartColor::Pink),
             voc: colored(ChartColor::Teal, ChartColor::Orange),
+            eco2: colored(ChartColor::Blue, ChartColor::Gold),
         }
     }
 }
 
 impl ChartStyles {
-    fn each(&mut self) -> [(&mut ChartStyle, ChartStyle); 6] {
+    fn each(&mut self) -> [(&mut ChartStyle, ChartStyle); 7] {
         let d = Self::default();
         [
             (&mut self.temperature, d.temperature),
@@ -245,6 +247,7 @@ impl ChartStyles {
             (&mut self.pressure, d.pressure),
             (&mut self.co2, d.co2),
             (&mut self.voc, d.voc),
+            (&mut self.eco2, d.eco2),
         ]
     }
 

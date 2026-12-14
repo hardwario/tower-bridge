@@ -5,6 +5,7 @@
   /** One line of a chart with several I²C channels. */
   export interface LegendLine {
     channel: number;
+    sensorId: string | null;
     /** Module measuring it, e.g. "Humidity Tag" (with the channel when two read the same). */
     name: string;
     stats: WindowStats | null;
@@ -17,6 +18,8 @@
 <script lang="ts">
   import { NO_VALUE, fmtValue } from "../format";
   import { fill, t } from "../i18n/index.svelte";
+  import { lineColor } from "../palette";
+  import { theme } from "../theme.svelte";
   import type { ChartStyle, Metric, TemperatureUnit } from "../types";
   import { unitLabel } from "../units";
   import ColorPicker from "./ColorPicker.svelte";
@@ -43,7 +46,7 @@
     onchange: (style: ChartStyle) => void;
     oncolor: (channel: number, color: ChartColor) => void;
     /** Show or hide a channel's line. */
-    ontoggle: (channel: number, hidden: boolean) => void;
+    ontoggle: (channel: number, hidden: boolean, sensorId: string | null) => void;
   } = $props();
 
   const KEYS = ["min", "avg", "max"] as const;
@@ -67,22 +70,26 @@
       <span class="sample"></span>{t().common[k]}
     </button>
   {/each}
-  {#each lines as line (line.channel)}
+  {#each lines as line (`${line.channel}/${line.sensorId ?? ""}`)}
     <!-- The last line in sight stays: an empty chart says nothing. -->
     {@const last = !line.hidden && shown <= 1}
     <span class="source" class:off={line.hidden}>
-      <ColorPicker
-        value={line.color}
-        label="{t().chart.lineColor}: {line.name}"
-        onchange={(c) => oncolor(line.channel, c)}
-      />
+      {#if line.sensorId}
+        <span class="fixed"><span style:background={lineColor(line.color, theme.effective === "dark")}></span></span>
+      {:else}
+        <ColorPicker
+          value={line.color}
+          label="{t().chart.lineColor}: {line.name}"
+          onchange={(c) => oncolor(line.channel, c)}
+        />
+      {/if}
       <button
         type="button"
         class="name"
         aria-pressed={!line.hidden}
         aria-disabled={last}
         title={`${line.name} · ${fill(t().common.channel, { n: line.channel })}\n${last ? t().chart.keepOneLine : t().chart.toggleLine}`}
-        onclick={() => !last && ontoggle(line.channel, !line.hidden)}>{line.name}</button
+        onclick={() => !last && ontoggle(line.channel, !line.hidden, line.sensorId)}>{line.name}</button
       >
     </span>
     {#each KEYS as k (k)}
@@ -181,6 +188,19 @@
   .value.off {
     opacity: 0.6;
   }
+  .fixed {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+  }
+  .fixed span {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .source.off .fixed,
   .source.off :global(.trigger) {
     filter: grayscale(1);
     opacity: 0.45;

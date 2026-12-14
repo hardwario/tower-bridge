@@ -259,6 +259,7 @@ fn supervise(
         last_nfc: None,
         last_gps: None,
         gps_rejected_until: [None; 2],
+        extras_now: false,
         pulse: None,
         deferred: VecDeque::new(),
         pending_rescan: Vec::new(),
@@ -363,6 +364,9 @@ struct Worker {
     /// Per channel, the clock time until which no GPS Module is looked for
     /// there (something else answered at its expander address).
     gps_rejected_until: [Option<Duration>; 2],
+    /// Set by Rescan: the NFC Tag and the GPS Module are looked for with the
+    /// sensors, not at the next once-a-minute probe.
+    extras_now: bool,
     pulse: Option<PendingPulse>,
     /// Commands received during a measurement that wait for its end.
     deferred: VecDeque<AcqCommand>,
@@ -850,7 +854,9 @@ impl Worker {
                     return Exit::Lost(e);
                 }
                 let now = self.clock.now();
-                if extras.is_none_or(|t| now - t >= PROBE_INTERVAL) {
+                if std::mem::take(&mut self.extras_now)
+                    || extras.is_none_or(|t| now - t >= PROBE_INTERVAL)
+                {
                     if let Err(e) = self.probe_nfc(bus, &mut nfc) {
                         return Exit::Lost(e);
                     }
@@ -972,13 +978,19 @@ impl Worker {
                         for (sensor, err) in &report.errors {
                             warn!("{} on channel {channel}: {err}", sensor.name());
                         }
-                        if !report.values.is_empty() {
+                        let readings = std::iter::once((None, report.values))
+                            .chain(report.further.into_iter().map(|(id, v)| (Some(id), v)));
+                        for (sensor_id, values) in readings {
+                            if values.is_empty() {
+                                continue;
+                            }
                             measured_any = true;
                             let _ = self.events.send(AcqEvent::Reading(Reading {
                                 ts,
                                 device: device.serial.clone(),
                                 channel,
-                                values: report.values,
+                                sensor_id,
+                                values,
                                 altitude: None,
                             }));
                         }
@@ -1122,6 +1134,7 @@ impl Worker {
                     self.pending_rescan.extend(reply);
                     // A GPS Module plugged in where something else was.
                     self.gps_rejected_until = [None; 2];
+                    self.extras_now = true;
                     if let Some(s) = target.as_mut() {
                         s.sensors.forget();
                         // Looked for again together with the sensors
@@ -1207,6 +1220,7 @@ mod tests {
             pressure: Some(100_000.0),
             co2: None,
             voc: None,
+            eco2: None,
         }));
         let opener: Opener = Box::new(move || {
             Ok(
@@ -1395,6 +1409,72 @@ mod tests {
             ),
             other => panic!("unexpected {other:?}"),
         }
+        acq.shutdown(Duration::from_secs(2));
+    }
+
+    /// An NFC Tag that answers only once `plugged` is set.
+    struct PluggableNtag {
+        plugged: Arc<std::sync::atomic::AtomicBool>,
+        tag: crate::bus::mock::SimNtag,
+    }
+
+    impl crate::bus::mock::SimDevice for PluggableNtag {
+        fn write(&mut self, data: &[u8]) -> Result<(), crate::bus::BusError> {
+            if !self.plugged.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(crate::bus::BusError::AddrNack);
+            }
+            self.tag.write(data)
+        }
+        fn read(&mut self, buf: &mut [u8]) -> Result<(), crate::bus::BusError> {
+            if !self.plugged.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(crate::bus::BusError::AddrNack);
+            }
+            self.tag.read(buf)
+        }
+    }
+
+    #[test]
+    fn rescan_finds_an_nfc_tag_plugged_in_later_right_away() {
+        let plugged = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = Arc::clone(&plugged);
+        let env = Arc::new(Mutex::new(Values::default()));
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R1, 0, env.clone());
+            bus.attach(
+                1,
+                crate::nfc::ADDRESSES[0],
+                Box::new(PluggableNtag {
+                    plugged: Arc::clone(&flag),
+                    tag: crate::bus::mock::SimNtag::new(),
+                }),
+            );
+            Ok(Box::new(bus) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let acq = match Acquisition::spawn(
+            AcqConfig::default(),
+            opener,
+            Box::new(MockClock::new()),
+            tx,
+        ) {
+            Ok(a) => a,
+            Err(e) => panic!("spawn failed: {e}"),
+        };
+        assert!(recv_until(&rx, |e| matches!(e, AcqEvent::Reading(_))).is_some());
+
+        // Plugged in after the start: without a Rescan it would wait for
+        // the once-a-minute probe, which the mock clock never reaches.
+        plugged.store(true, std::sync::atomic::Ordering::SeqCst);
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::Rescan(Some(reply)));
+        assert!(matches!(
+            done.recv_timeout(Duration::from_secs(5)),
+            Ok(Ok(RescanOutcome::Found { .. }))
+        ));
+        assert!(
+            recv_until(&rx, |e| matches!(e, AcqEvent::Nfc(Some(_)))).is_some(),
+            "NFC Tag not found by the Rescan"
+        );
         acq.shutdown(Duration::from_secs(2));
     }
 
@@ -1835,12 +1915,12 @@ mod tests {
 
     #[test]
     fn unplugging_with_background_jobs_reconnects() {
-        use crate::bus::mock::{attach_gps_module, attach_sgpc3};
+        use crate::bus::mock::{attach_gps_module, attach_sgp};
         let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            attach_sgpc3(&mut bus, 0);
+            attach_sgp(&mut bus, 0, crate::sensors::sgp::Chip::Sgpc3);
             attach_gps_module(&mut bus, 1);
             Ok(Box::new(Unpluggable {
                 inner: bus,
@@ -1893,7 +1973,7 @@ mod tests {
         let g = gone.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
-            let sgp = crate::bus::mock::attach_sgpc3(&mut bus, 1);
+            let sgp = crate::bus::mock::attach_sgp(&mut bus, 1, crate::sensors::sgp::Chip::Sgpc3);
             let g = g.clone();
             // The tag stops answering its measurements once `gone` is set.
             std::thread::spawn(move || {

@@ -92,6 +92,10 @@ impl App {
         }
     }
 
+    pub fn sources(&self) -> &[tower_bridge_core::model::SensorSource] {
+        self.snap.as_ref().map_or(&[], |s| s.device.sources())
+    }
+
     /// The measured values, by channel and in the usual metric order.
     pub fn rows(&self) -> Vec<(u8, Metric)> {
         let Some(snap) = &self.snap else {
@@ -106,7 +110,11 @@ impl App {
             .flat_map(|c| {
                 Metric::ALL
                     .into_iter()
-                    .filter(move |m| sources.iter().any(|s| s.channel == c && s.metric == *m))
+                    .filter(move |m| {
+                        sources
+                            .iter()
+                            .any(|s| s.channel == c && s.metric == *m && s.sensor_id.is_none())
+                    })
                     .map(move |m| (c, m))
             })
             .collect()

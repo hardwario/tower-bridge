@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- A TOWER Humidity Tag with an HTS221, an HDC2080 or an SHT30 (at `0x44`)
+  measures temperature and humidity, like one with an SHT20 before. The TOWER
+  Bridge Module card, the sidebar and `tower-bridge-cli status` name the
+  tag's chip, for example "TOWER Humidity Tag (SHT20)".
+- An SHT20 reading of all zeros is refused instead of showing −46.85 °C.
+- TOWER VOC Tag (Sensirion SGP30): TVOC in ppb every second, humidity
+  compensated, with its learned baseline kept between runs, everywhere the
+  VOC-LP Tag's TVOC goes. Its module `voc_tag` and its metric `eco2` in the
+  API are unknown to a CLI of an older version: use the CLI of the same version
+  as the app.
+- eCO₂ from the TOWER VOC Tag (ppm, estimated from the VOCs) as a metric of its
+  own: Dashboard panel and chart, alerts, history, CSV and XLSX export (column
+  `eco2_ppm` after `voc_ppb`), MQTT `tower/eco2/<channel>`, REST, Prometheus
+  `tower_bridge_eco2_ppm` and MCP. Versions 1.0.0 to 1.1.1 started later on
+  the same data folder record no history.
+
+- Every sensor found is measured, also next to another one of the same
+  quantity on a channel: a Humidity Tag or a Temperature Tag next to a Climate
+  Module R2, or Lux Meter Tags at `0x44` and `0x45`
+  ([#2](https://github.com/hardwario/tower-bridge/issues/2)). Before, such a
+  tag was found but not measured. Each further sensor has its own line on the
+  Dashboard, columns on the Data page, rows in CSV and XLSX exports (a new last
+  column names it), alerts with the same limits, and its values in the tray
+  menu, notifications, `status`, `watch` and the terminal dashboard.
+- MQTT: a further sensor publishes one level down, under its sensor ID:
+  `tower/humidity/0/sht20-40`. The topic stays the same when other sensors
+  are plugged in or removed. The channel's topics keep their values, and the
+  sensor behind them stays the same while it is plugged in.
+- REST, MCP and Prometheus: a further sensor's readings, history series and
+  alerts carry a `sensor_id` (`sht20-40`); the history has `sensor_ids` next
+  to `channels`.
+- Docs and manual: which tags share an I²C address with a Climate Module and
+  belong on the other channel.
+- A Climate Module R1 is recognized only when all four of its parts answer at
+  their default addresses. A Humidity Tag and a Temperature Tag on one channel
+  were taken for an R1 before; now they show as the two tags.
+- **Rescan** looks for the NFC Tag and the GPS Module right away, with the
+  sensors. Before, one plugged in later was found only at the next
+  once-a-minute probe.
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1

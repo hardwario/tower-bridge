@@ -14,6 +14,7 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);
@@ -28,6 +29,7 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);
@@ -39,6 +41,7 @@ describe("dashboard layout", () => {
       "pressure",
       "co2",
       "voc",
+      "eco2",
       "gps",
       "nfc",
     ]);

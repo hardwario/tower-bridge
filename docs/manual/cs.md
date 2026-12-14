@@ -9,13 +9,13 @@ Potřebujete:
 - **TOWER Bridge Module** připojený k počítači přes USB.
 - **TOWER Climate Module** (revize R1 nebo R2) pro teplotu, relativní vlhkost, osvětlení a atmosférický tlak.
 - Volitelně senzorové tagy TOWER, samostatně nebo vedle Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (s čipem HTS221, HDC2080, SHT20 nebo SHT30, který aplikace ukazuje za jeho názvem)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
 - Volitelně **TOWER Relay Module**, bistabilní relé, které ovládáte z aplikace.
 - Volitelně **TOWER NFC Tag**, který telefonu, jenž se ho dotkne, předá webovou adresu podle vaší volby.
-- Volitelně **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** (těkavé organické látky) a **TOWER GPS Module** (poloha).
+- Volitelně **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** nebo **TOWER VOC Tag** (těkavé organické látky) a **TOWER GPS Module** (poloha).
 
 Aplikace běží v řádku nabídek (macOS) nebo v oznamovací oblasti (Windows, Linux). Měří i se zavřeným oknem.
 
@@ -70,7 +70,7 @@ Nástěnka ukazuje Relay Module, poslední hodnotu každé veličiny s grafem, k
 
 Červený okraj nahoře na panelu znamená, že hodnota je mimo limity upozornění; v grafu je oblast za limitem podbarvená světle červeně.
 
-Když se stejná veličina měří na obou kanálech, například teplotu měří Climate Module i Humidity Tag, panel ukazuje obě hodnoty, pro každý kanál čáru ve vlastní barvě a pod grafem pro každý z nich řádek s min, průměrem a max. Barevná tečka na začátku řádku vybírá barvu jeho čáry a záhlaví sloupců zapínají a vypínají čáry min, průměru a max. Kliknutím na název řádku, například *Humidity Tag*, jeho čáru v grafu skryjete; řádek zešedne a další kliknutí čáru vrátí. Jedna čára zůstává vždy.
+Když se stejná veličina měří na obou kanálech, například teplotu měří Climate Module i Humidity Tag, panel ukazuje obě hodnoty, pro každý kanál čáru ve vlastní barvě a pod grafem pro každý z nich řádek s min, průměrem a max. Barevná tečka na začátku řádku vybírá barvu jeho čáry a záhlaví sloupců zapínají a vypínají čáry min, průměru a max. Kliknutím na název řádku, například *Humidity Tag*, jeho čáru v grafu skryjete; řádek zešedne a další kliknutí čáru vrátí. Jedna čára zůstává vždy. Stejně je to s více senzory jedné veličiny na jednom kanálu, například s Humidity Tag nebo Temperature Tag vedle Climate Module: každý má vlastní čáru v barvě, kterou nepoužívá žádný kanál. Skrytá čára takového senzoru se vrátí po zavření okna.
 
 ![Panel se dvěma zdroji](images/cs/chart.webp)
 
@@ -87,12 +87,13 @@ Relé je bistabilní, takže si polohu drží i bez napájení. Jeho stav je **T
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
-### CO₂ a VOC {#air}
+### CO₂, eCO₂ a VOC {#air}
 
-Panely CO₂ a VOC se objeví, když je připojený TOWER CO2 Module nebo VOC-LP Tag.
+Panely CO₂ a VOC se objeví, když je připojený TOWER CO2 Module, VOC-LP Tag nebo VOC Tag.
 
 - **CO₂** v ppm. První hodnota přijde asi minutu po spuštění, zatímco modul nabíjí kondenzátor; potom se měří při každém měření, nejvýše každých 16 sekund. Hodnota je filtrovaná od šumu a korigovaná na tlak vzduchu podle barometru, pokud je připojený. Senzor si každých 8 dní sám opraví základní linii, proto místnost občas vyvětrejte; po novém startu se hodnoty ustálí během několika dní.
-- **VOC** (těkavé organické látky celkem) v ppb, měří se každých 30 sekund. První hodnoty přijdou asi po pěti minutách zahřívání. S vlhkoměrem na stejném kanálu se hodnota koriguje na vlhkost.
+- **VOC** (těkavé organické látky celkem) v ppb. VOC-LP Tag měří každých 30 sekund a první hodnoty dá asi po pěti minutách zahřívání; VOC Tag měří každou sekundu a první hodnotu dá asi po 15 sekundách. S vlhkoměrem na stejném kanálu se hodnota koriguje na vlhkost.
+- **eCO₂** v ppm, jen z VOC Tagu: odhad CO₂ z těkavých látek, ne měření CO₂.
 
 Oba senzory si naučené hodnoty pamatují i po restartu aplikace.
 
@@ -112,7 +113,7 @@ Ukazuje moduly nalezené na jednotlivých kanálech I²C (včetně Relay Module)
 
 ## Data {#data}
 
-Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Exporty mají jeden řádek pro každé měření a kanál I²C. Grafy jsou na Nástěnce.
+Ukazuje uložené hodnoty za stejná období jako nástěnka, 1 hodinu až 365 dní, nebo za vlastní období jako tabulku, nejnovější nahoře. Každý řádek je průměr za úsek, který roste s délkou období; jak je dlouhý, říká řádek pod tabulkou. **Exportovat CSV** a **Exportovat XLSX** uloží každou jednotlivou hodnotu zvoleného období; soubory XLSX používají váš formát data a času. Exporty mají jeden řádek pro každé měření a kanál I²C a jeden pro každé měření dalšího senzoru na kanálu (Humidity Tag vedle Climate Module), který jmenuje poslední sloupec. Grafy jsou na Nástěnce.
 
 ![Data](images/cs/data.webp)
 
@@ -146,7 +147,7 @@ Tlačítko **Odeslat** u položky Zkušební oznámení ověří, že oznámení
 
 MQTT je ve výchozím stavu vypnuté. Po zapnutí aplikace publikuje každou hodnotu do vašeho vlastního brokeru MQTT, například Mosquitto nebo brokeru v Home Assistant; sama broker neprovozuje. Zadejte **Adresa brokeru** a podle potřeby port, TLS a přihlášení. Změny platí hned a aplikace se k brokeru sama znovu připojí, když vypadne. Stav pod přepínačem říká, zda je připojena.
 
-Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane.
+Každá hodnota se publikuje jako retained zpráva pod předponou témat (výchozí `tower`) s kanálem I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanálu 1 publikují na `tower/temperature/1` a tak dále. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag nebo VOC Tag na `tower/voc/0` (ppb), VOC Tag také na `tower/eco2/0` (ppm) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé se publikuje na `tower/relay/0` (kanál Relay Module) jako `true`, `false`, nebo `null`, dokud není znám. `tower/status` říká `online`, dokud aplikace publikuje, a `offline`, když přestane. Další senzor veličiny na kanálu, například Humidity Tag vedle Climate Module, publikuje o úroveň níž pod svým ID senzoru (čip a adresa): `tower/humidity/0/sht20-40`. `tower/humidity/0` zůstává hodnotou Climate Module. Téma se nemění, když jiné senzory přibudou nebo zmizí.
 
 Se zapnutým **Povolit ovládání relé** přijímá relé `true` nebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
 
@@ -184,6 +185,7 @@ Běží vždy jen jedno z nich, protože Bridge Module může používat jen jed
 - **Už běží jiný TOWER Bridge:** Bridge Module a data této aplikace drží `tower-bridge-cli run` nebo jeho nástěnka. Ukončete ho a spusťte aplikaci znovu.
 - **Chybí oprávnění (Linux):** nainstalujte [pravidlo udev](#install) a zařízení znovu připojte.
 - **Senzory nenalezeny:** zkontrolujte, že jsou moduly a tagy dobře zasunuté, a stiskněte **Hledat znovu**. Kanály I²C nechte na „Automaticky“, nebo nastavte kanál, ke kterému jsou připojeny.
+- **Dvě zařízení na jedné adrese I²C:** Lux Meter Tag nebo Barometer Tag na stejném kanálu jako Climate Module používá adresu senzoru modulu a oba dávají špatné hodnoty. Připojte tag na druhý kanál. Humidity Tag a Temperature Tag mohou zůstat vedle Climate Module R2.
 - **Stav relé je neznámý:** přepněte relé jednou pomocí Aktivovat TRUE nebo Aktivovat FALSE.
 - **Oznámení nechodí:** povolte oznámení pro TOWER Bridge v nastavení systému a použijte **Odeslat** u položky Zkušební oznámení.
 
