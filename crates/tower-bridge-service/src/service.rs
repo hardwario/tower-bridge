@@ -275,6 +275,7 @@ fn seed_simulated_history(store: &mut Store, interval_ms: u64) {
                 ts,
                 device: "SIMULATED".into(),
                 channel,
+                sensor_id: None,
                 values,
                 altitude: None,
             });

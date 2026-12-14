@@ -15,7 +15,15 @@
   import { layout } from "../lib/overview-layout.svelte";
   import { channelColor, chartStyle, lineColor } from "../lib/palette";
   import { theme } from "../lib/theme.svelte";
-  import { channelLabel, channelName, metricChannels, metricSource, moduleLines, sourcesOf } from "../lib/source";
+  import {
+    channelLabel,
+    channelName,
+    furtherSensors,
+    metricChannels,
+    metricSource,
+    moduleLines,
+    sourcesOf,
+  } from "../lib/source";
   import { METRICS, OPTIONAL_METRICS, type History, type Metric } from "../lib/types";
   import { altitude } from "../lib/units";
   import { SPANS, type Span } from "../lib/time";
@@ -86,23 +94,27 @@
   const latest = $derived(ready ? live.latest : []);
   const newest = $derived(ready ? live.newestTs : null);
 
-  /** One line per I²C channel measuring `m` (none for CO₂ and VOC without a sensor or data). */
+  /** One line per I²C channel and further sensor measuring `m` (none for CO₂ and VOC without a sensor or data). */
   function panelLines(m: Metric): PanelLine[] {
     // With the bridge working, only what is connected now: stored data of a
     // module unplugged since is on the Data page (the user, 2026-10-18).
     // Without it, the stored lines, over the whole span so a panel keeps its
     // lines while zooming.
     const fallback = !OPTIONAL_METRICS.includes(m);
-    const channels =
-      live.device.status === "ready"
+    const lines: { channel: number; sensorId: string | null }[] = [
+      ...(ready
         ? metricChannels(live.device, m, null, [], false)
-        : metricChannels(live.device, m, [history, shown], latest, fallback);
-    return channels.map((channel) => ({
+        : metricChannels(live.device, m, [history, shown], latest, fallback)
+      ).map((channel) => ({ channel, sensorId: null })),
+      ...(ready ? furtherSensors(live.device, m, null, []) : furtherSensors(live.device, m, [history, shown], latest)),
+    ];
+    return lines.map(({ channel, sensorId }) => ({
       channel,
-      name: channelName(live.device, m, channel),
-      value: latest.find((r) => r.channel === channel)?.[m] ?? null,
-      stats: windowStats(shown, m, channel, group.zoom),
-      source: metricSource(live.device, m, channel),
+      sensorId,
+      name: channelName(live.device, m, channel, sensorId),
+      value: latest.find((r) => r.channel === channel && (r.sensor_id ?? null) === sensorId)?.[m] ?? null,
+      stats: windowStats(shown, m, channel, group.zoom, sensorId),
+      source: metricSource(live.device, m, channel, sensorId),
     }));
   }
 
@@ -110,7 +122,7 @@
   const altitudes = $derived(
     live.settings
       ? latest.flatMap((r) =>
-          r.pressure === null
+          r.pressure === null || r.sensor_id
             ? []
             : [
                 {

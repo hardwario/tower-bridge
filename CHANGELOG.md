@@ -18,6 +18,24 @@
   `tower_bridge_eco2_ppm` and MCP. Versions 1.0.0 to 1.1.1 started later on
   the same data folder record no history.
 
+- Every sensor found is measured, also next to another one of the same
+  quantity on a channel: a Humidity Tag or a Temperature Tag next to a Climate
+  Module R2, or Lux Meter Tags at `0x44` and `0x45`
+  ([#2](https://github.com/hardwario/tower-bridge/issues/2)). Before, such a
+  tag was found but not measured. Each further sensor has its own line on the
+  Dashboard, columns on the Data page, rows in CSV and XLSX exports (a new last
+  column names it), alerts with the same limits, and its values in the tray
+  menu, notifications, `status`, `watch` and the terminal dashboard.
+- MQTT: a further sensor publishes one level down, under its sensor ID:
+  `tower/humidity/0/sht20-40`. The topic stays the same when other sensors
+  are plugged in or removed. The channel's topics keep their values, and the
+  sensor behind them stays the same while it is plugged in.
+- REST, MCP and Prometheus: a further sensor's readings, history series and
+  alerts carry a `sensor_id` (`sht20-40`); the history has `sensor_ids` next
+  to `channels`.
+- Docs and manual: which tags share an I²C address with a Climate Module and
+  belong on the other channel.
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1
