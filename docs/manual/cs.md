@@ -156,7 +156,7 @@ Volitelný místní server nabízí REST API, metriky pro Prometheus a server MC
 
 ### Nástěnka v telefonu {#phone}
 
-Telefon ve stejné síti může ukázat živé hodnoty a grafy ve webovém prohlížeči, bez aplikace. V nastavení zapněte **Zapnout API server** a **Povolit přístup ze sítě** a v telefonu otevřete `http://<adresa tohoto počítače>:8180/d#t=<token>`, kde za `#t=` je **Token jen pro čtení** z nastavení. Stránka jen čte: ukazuje hodnoty, grafy za zvolený rozsah a aktivní upozornění, v jazyce a ve světlém nebo tmavém režimu telefonu. Otevřená může být nejvýše v 6 telefonech najednou. **Nový** u tokenu jen pro čtení ukončí všechny odkazy se starým tokenem. Spojení je nešifrované HTTP, proto ho používejte jen v síti, které důvěřujete.
+Telefon ve stejné síti může ukázat živé hodnoty a grafy ve webovém prohlížeči, bez aplikace. V nastavení zapněte **Zapnout API server** a **Povolit přístup ze sítě** a v telefonu otevřete `http://<adresa tohoto počítače>:8180/d#t=<token>`, kde za `#t=` je **Token jen pro čtení** z nastavení. Stránka jen čte: ukazuje hodnoty, grafy za zvolený rozsah a aktivní upozornění, v jazyce a ve světlém nebo tmavém režimu telefonu. Otevřená může být nejvýše v 6 telefonech najednou. **Nový** u tokenu jen pro čtení ukončí všechny odkazy se starým tokenem. Spojení je nešifrované HTTP, proto ho používejte jen v síti, které důvěřujete. Stránka po otevření token z adresy odstraní, takže záložka nebo ikona na ploše vytvořená z otevřené stránky nefunguje: otevřete znovu původní odkaz.
 
 ### Aktualizace {#updates}
 

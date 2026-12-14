@@ -156,7 +156,7 @@ The optional local server offers a REST API, Prometheus metrics and an MCP serve
 
 ### Dashboard on a phone {#phone}
 
-A phone on the same network can show the live values and charts in its web browser, without an app. In the settings, turn on **Enable API server** and **Allow network access**, then open `http://<address of this computer>:8180/d#t=<token>` on the phone, with the **Read-only token** from the settings after `#t=`. The page only reads: it shows the values, the charts over the chosen span and the active alerts, in the phone's language and light or dark mode. Up to 6 phones can have it open at once. **New** next to the read-only token ends every link with the old one. The connection is plain HTTP, so use it only on a network you trust.
+A phone on the same network can show the live values and charts in its web browser, without an app. In the settings, turn on **Enable API server** and **Allow network access**, then open `http://<address of this computer>:8180/d#t=<token>` on the phone, with the **Read-only token** from the settings after `#t=`. The page only reads: it shows the values, the charts over the chosen span and the active alerts, in the phone's language and light or dark mode. Up to 6 phones can have it open at once. **New** next to the read-only token ends every link with the old one. The connection is plain HTTP, so use it only on a network you trust. The page removes the token from the address once it opens, so a bookmark or home screen icon made from the open page does not work: open the original link again.
 
 ### Updates {#updates}
 

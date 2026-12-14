@@ -156,7 +156,7 @@ Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP 
 
 ### Pulpit w telefonie {#phone}
 
-Telefon w tej samej sieci może pokazać bieżące wartości i wykresy w przeglądarce, bez aplikacji. W ustawieniach włącz opcje **Włącz serwer API** i **Zezwalaj na dostęp z sieci**, a w telefonie otwórz `http://<adres tego komputera>:8180/d#t=<token>`, wstawiając po `#t=` **Token tylko do odczytu** z ustawień. Strona tylko odczytuje: pokazuje wartości, wykresy z wybranego zakresu i aktywne alarmy, w języku oraz w jasnym lub ciemnym trybie telefonu. Jednocześnie może ją mieć otwartą najwyżej 6 telefonów. **Nowy** przy tokenie tylko do odczytu kończy wszystkie linki ze starym tokenem. Połączenie to nieszyfrowane HTTP, więc używaj go tylko w zaufanej sieci.
+Telefon w tej samej sieci może pokazać bieżące wartości i wykresy w przeglądarce, bez aplikacji. W ustawieniach włącz opcje **Włącz serwer API** i **Zezwalaj na dostęp z sieci**, a w telefonie otwórz `http://<adres tego komputera>:8180/d#t=<token>`, wstawiając po `#t=` **Token tylko do odczytu** z ustawień. Strona tylko odczytuje: pokazuje wartości, wykresy z wybranego zakresu i aktywne alarmy, w języku oraz w jasnym lub ciemnym trybie telefonu. Jednocześnie może ją mieć otwartą najwyżej 6 telefonów. **Nowy** przy tokenie tylko do odczytu kończy wszystkie linki ze starym tokenem. Połączenie to nieszyfrowane HTTP, więc używaj go tylko w zaufanej sieci. Po otwarciu strona usuwa token z adresu, więc zakładka lub ikona na ekranie głównym utworzona z otwartej strony nie działa: otwórz ponownie pierwotny link.
 
 ### Aktualizacje {#updates}
 

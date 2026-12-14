@@ -10,8 +10,9 @@
   streams (see [docs/api.md](docs/api.md#access)).
 - Local API: a live, read-only dashboard for phones at `/d`, opened with the
   read-only token after `#t=` (see
-  [docs/api.md](docs/api.md#dashboard-for-phones)). The live events'
-  `snapshot` carries the app's `temperature_unit`.
+  [docs/api.md](docs/api.md#dashboard-for-phones)). The page removes the
+  token from its address once it opens. The live events' `snapshot` carries
+  the app's `temperature_unit`.
 
 ## 1.1.2 (2026-12-14)
 
