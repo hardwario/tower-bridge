@@ -236,7 +236,8 @@ tower-bridge-cli config set api.allow_control true    # switching the relay, wri
 The Debian package brings a system service of its own (see
 [Raspberry Pi OS: Debian package](#raspberry-pi-os-debian-package)); do not
 run this user service next to it, since both would use the bridge at once and mix up their I²C
-transfers.
+transfers. The packaged service runs restricted by systemd and writes only to
+`/var/lib/tower-bridge`.
 
 A user service, which runs while you are logged in (or always, after
 `loginctl enable-linger $USER`). Put this in

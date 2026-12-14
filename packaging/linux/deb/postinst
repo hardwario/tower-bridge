@@ -2,6 +2,7 @@
 set -e
 
 if [ "$1" = configure ]; then
+    getent group plugdev >/dev/null || addgroup --system --quiet plugdev
     adduser --system --group --home /var/lib/tower-bridge --no-create-home --quiet tower-bridge
     # Without /run/udev (a chroot or a container) there is no udev to ask.
     if [ -d /run/udev ]; then

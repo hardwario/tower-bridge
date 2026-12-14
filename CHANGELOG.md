@@ -64,6 +64,7 @@
   `armhf`). They install the udev rule and a system service that runs
   `tower-bridge-cli run` as the user `tower-bridge`, with its data in
   `/var/lib/tower-bridge`.
+  The service runs with systemd's restrictions.
 
 ## 1.1.2 (2026-12-14)
 
