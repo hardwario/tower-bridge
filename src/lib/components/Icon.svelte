@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // Icon paths from Lucide (ISC license, https://lucide.dev).
+  // Icon paths from Lucide (ISC license, https://lucide.dev), except the loader.
   const ICONS: Record<string, string> = {
     gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
@@ -18,7 +18,10 @@
     table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
     radio: '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
-    loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+    // A faint full ring with a quarter arc turning on it (not Lucide's): the
+    // user chose it over Lucide's open arc, whose fast turn seemed to spin its
+    // centre too. The ring keeps the eye still.
+    loader: '<circle cx="12" cy="12" r="9" opacity=".22"/><path d="M12 3a9 9 0 0 1 9 9"/>',
     monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
@@ -73,7 +76,7 @@
 
 <style>
   .spin {
-    animation: spin 0.8s linear infinite;
+    animation: spin 1s linear infinite;
   }
   @keyframes spin {
     to {
@@ -82,7 +85,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .spin {
-      animation-duration: 2.4s;
+      animation-duration: 3s;
     }
   }
 </style>
