@@ -476,6 +476,17 @@ impl Settings {
             for field in [&mut r.name, &mut r.address, &mut r.token] {
                 *field = field.trim().to_string();
             }
+            let hex: Vec<char> = r
+                .fingerprint
+                .chars()
+                .filter(char::is_ascii_hexdigit)
+                .collect();
+            r.fingerprint = hex
+                .chunks(2)
+                .map(String::from_iter)
+                .collect::<Vec<_>>()
+                .join(":")
+                .to_uppercase();
         }
         self.bridge.selected = self.bridge.selected.trim().to_string();
         if self.bridge.selected().is_none() {
