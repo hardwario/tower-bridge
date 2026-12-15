@@ -930,8 +930,14 @@ mod tests {
             Duration::from_secs(5),
         )?;
         assert_eq!(r.status, 200);
+        assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
         let r = request(addr, "GET", "/d", &[], b"", Duration::from_secs(5))?;
         assert_eq!(r.status, 200);
+        assert_eq!(r.header("referrer-policy"), Some("no-referrer"));
+        assert!(
+            r.header("content-security-policy")
+                .is_some_and(|c| c.starts_with("default-src 'self'"))
+        );
         let r = request(addr, "GET", "/nothing", &[], b"", Duration::from_secs(5))?;
         assert_eq!(r.status, 401);
         Ok(())
