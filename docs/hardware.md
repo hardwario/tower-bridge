@@ -376,6 +376,20 @@ receiver acknowledges within about a second but leaves NAV-PVT polls
 unanswered for 10 s to more than 2 minutes (seen on a real module indoors), so
 the module is shown as searching from the acknowledgement on.
 
+## TOWER LCD Module and TOWER Sensor Module
+
+The app finds these modules but does not use them; they are listed with
+`supported: false`. It looks on both channels when the bridge opens, on Rescan
+and every minute. Detection only reads; the only bytes written are register
+pointers and the I²C switch channel.
+
+- LCD Module: the TCA9534A at `0x3C` (schematic rev 2.4 says `0x38`, which is
+  wrong) answers a read of its configuration register, and the APDS-9960 at
+  `0x39` reads `0xAB` from its ID register (`0x92`). Both must answer: an
+  expander at `0x3C` alone may be an OLED display.
+- Sensor Module: the TCA9534A at `0x3E` answers. No other TOWER module uses
+  that address.
+
 ## Diagnostics CLI
 
 `tower-bridge-cli toolbox` validates hardware support without the desktop app

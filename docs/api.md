@@ -103,7 +103,7 @@ own series has none.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
+| GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value, and in `device.modules` each module found on each channel, such as `{"module": "lcd_module", "channel": 0, "supported": false}`; the TOWER LCD Module and the TOWER Sensor Module are found but not supported), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
 | GET | `/api/v1/readings/latest` | Latest reading of each channel and of each further sensor (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
 | GET | `/api/v1/readings/range` | Time of the first and the last stored reading, `{"first": …, "last": …}` in Unix milliseconds; 204 when none are stored |
@@ -249,7 +249,7 @@ The tools use friendly units (°C, %, lx, **hPa**, ppm, ppb):
 | `get_current_readings` | Latest values of each channel with the module that measured them, measurement time, active alerts |
 | `get_history` | Averaged points and min/avg/max per channel for `hours` back or a `from`/`to` range |
 | `get_alerts` | Alert limits, active alerts, recent events (with the channel) |
-| `get_device_status` | Bridge status, the modules and sensors on each channel with their I²C addresses, interval, relay state, GPS position, the URL on the NFC Tag |
+| `get_device_status` | Bridge status, the modules (`modules`, entries as in `device.modules` of `/api/v1/status`) and the sensors on each channel with their I²C addresses, interval, relay state, GPS position, the URL on the NFC Tag |
 | `set_alert_threshold` | Change one metric's limits *(only with "Allow changes")* |
 | `identify_device` | Blink the bridge LED *(only with "Allow changes")* |
 | `set_relay` | Switch the Relay Module: `state` `true` or `false` *(only with "Allow changes")* |
