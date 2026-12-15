@@ -2,7 +2,7 @@
   import { api, errorCode, errorMessage } from "../api";
   import { fill, t } from "../i18n/index.svelte";
   import { live } from "../live.svelte";
-  import { nfcSource } from "../source";
+  import { modulesByChannel, nfcSource, sourcesOf } from "../source";
   import type { NfcInfo } from "../types";
   import DragHandle from "./DragHandle.svelte";
   import Icon from "./Icon.svelte";
@@ -69,6 +69,11 @@
   void api.lanAddress().then((a) => (lan = a));
   let host = $state("");
   let channel = $state<number | null>(null);
+  const channelModules = $derived(
+    channel !== null && live.device.status === "ready"
+      ? (modulesByChannel(sourcesOf(live.device)).find((e) => e.channel === channel)?.names ?? [])
+      : null,
+  );
   let linkBusy = $state(false);
   let linkError = $state<string | null>(null);
   let linkWritten = $state(false);
@@ -147,6 +152,22 @@
     {#if error}<Icon name="warning" size={14} /> {error}{:else if written}<Icon name="check" size={14} />
       {m.written}{:else if !nfc.formatted}{m.emptyHint}{:else}{m.hint}{/if}
   </p>
+  <label class="channel">
+    <span class="muted">{m.dashboardChannel}</span>
+    <select class="select" bind:value={channel} disabled={linkBusy}>
+      <option value={null}>{m.dashboardAll}</option>
+      {#each [0, 1] as n (n)}
+        <option value={n}>{fill(t().overview.i2cChannel, { n })}</option>
+      {/each}
+    </select>
+  </label>
+  {#if channelModules}
+    <p class="detail">
+      {channelModules.length
+        ? fill(m.dashboardChannelModules, { modules: channelModules.join(", ") })
+        : m.dashboardChannelEmpty}
+    </p>
+  {/if}
   <form class="write" onsubmit={writeLink}>
     <input
       class="input"
@@ -162,12 +183,6 @@
       }}
       disabled={linkBusy}
     />
-    <select class="select" aria-label={t().settings.channel} bind:value={channel} disabled={linkBusy}>
-      <option value={null}>{m.dashboardAll}</option>
-      {#each [0, 1] as n (n)}
-        <option value={n}>{fill(t().overview.i2cChannel, { n })}</option>
-      {/each}
-    </select>
     <button class="btn" type="submit" disabled={linkBusy || !apiReady} aria-busy={linkBusy}>
       <Icon name={linkBusy ? "loader" : "nfc"} size={14} />
       {linkBusy ? m.writing : m.writeDashboard}
@@ -211,6 +226,14 @@
     color: var(--text);
     -webkit-user-select: text;
     user-select: text;
+  }
+  .channel {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 13px;
   }
   .write {
     display: flex;
