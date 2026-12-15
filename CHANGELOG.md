@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.0 (2026-12-15)
 
 - Local API: `/api/v1/events` streams new readings, module changes and active
   alerts as Server-Sent Events, so a dashboard needs no polling (see
