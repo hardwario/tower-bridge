@@ -7,6 +7,9 @@
 //!
 //! Access rules:
 //! - Requests carrying the valid bearer token are always accepted.
+//! - The read-only token may only `GET` the live events, the readings and
+//!   the alerts.
+//! - The files of the phone dashboard (`/d`) need no token.
 //! - Without a token, requests are accepted only when the server listens on
 //!   loopback and both `Host` and `Origin` (if present) are loopback names,
 //!   which blocks DNS-rebinding attacks from web pages.
@@ -40,6 +43,8 @@ use crate::store::{AlertLogEntry, History};
 pub struct Policy {
     /// Bearer token; empty disables token authentication.
     pub token: String,
+    /// Bearer token for `GET` on the read-only paths; empty disables it.
+    pub read_token: String,
     /// Allow changing alert limits and other actions.
     pub allow_control: bool,
     /// Serve the MCP endpoint.
@@ -56,6 +61,13 @@ pub enum ApiEvent {
     Nfc(Option<crate::nfc::NfcInfo>),
     Gps(Option<crate::gps::GpsInfo>),
     Alert(AlertEvent),
+}
+
+impl ApiEvent {
+    /// Whether the read-only token may see this event.
+    pub fn read_only(&self) -> bool {
+        matches!(self, Self::Reading(_) | Self::Device(_) | Self::Alerts(_))
+    }
 }
 
 /// Identity reported by the API and the MCP server.
@@ -90,6 +102,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     /// The latest reading of each I2C channel, in channel order.
     fn latest(&self) -> Vec<Reading>;
     fn sample_interval_ms(&self) -> u64;
+    /// Temperatures shown in °F rather than °C.
+    fn fahrenheit(&self) -> bool {
+        false
+    }
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError>;
     /// Time of the first and the last stored reading; `None` when there are none.
     fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError>;
@@ -119,6 +135,16 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn write_nfc(&self, url: String) -> Result<crate::nfc::NfcInfo, ApiError> {
         let _ = url;
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
+    }
+    /// The link to the phone dashboard at `host`, or at this computer's
+    /// network address when none is given, for one I²C channel or all.
+    fn dashboard_link(
+        &self,
+        host: Option<String>,
+        channel: Option<u8>,
+    ) -> Result<String, ApiError> {
+        let _ = (host, channel);
+        Err(ApiError::Unavailable("no dashboard link".into()))
     }
     /// The connection to the MQTT broker, as the front ends show it
     /// (`{"status": "connected", "address": ...}`); `null` when unknown.
@@ -380,6 +406,14 @@ pub(crate) mod testing {
                 .ok_or_else(|| ApiError::Unavailable("no NFC Tag".into()))?;
             tag.url = Some(url);
             Ok(tag.clone())
+        }
+        fn dashboard_link(
+            &self,
+            _host: Option<String>,
+            channel: Option<u8>,
+        ) -> Result<String, ApiError> {
+            let query = channel.map(|c| format!("?ch={c}")).unwrap_or_default();
+            Ok(format!("http://192.0.2.10:8180/d{query}#t=read"))
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })

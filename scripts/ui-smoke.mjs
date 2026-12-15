@@ -18,8 +18,9 @@ import { createServer } from "vite";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * [query, steps]; a step is ["click" | "hover", selector], ["tab", name] or
+ * [query, steps, page]; a step is ["click" | "hover", selector], ["tab", name] or
  * ["drawn", canvas selector] (waits until the canvas shows more than a few colours).
+ * The page is preview.html unless given; the query may end with a #fragment.
  */
 const CASES = [];
 for (const lang of ["en", "cs", "de"]) {
@@ -164,6 +165,13 @@ CASES.push([
   ],
 ]);
 for (const update of ["checking", "failed", "unchecked"]) CASES.push([`lang=de&update=${update}`, [["tab", "settings"]]]);
+// The phone dashboard: live, no bridge, further sensors, a replaced link, one I²C channel, a channel that does not exist.
+CASES.push(["#t=preview", [["hover", "article.metric .u-over"]], "dashboard.html"]);
+CASES.push(["state=not_found#t=preview", [], "dashboard.html"]);
+CASES.push(["further=1#t=preview", [], "dashboard.html"]);
+CASES.push(["#t=invalid", [], "dashboard.html"]);
+CASES.push(["ch=1#t=preview", [], "dashboard.html"]);
+CASES.push(["ch=9#t=preview", [], "dashboard.html"]);
 
 const server = await createServer({
   root: ROOT,
@@ -183,17 +191,18 @@ console.log(`UI smoke test in ${engine}`);
 
 const failures = [];
 try {
-  for (const [query, steps] of CASES) {
+  for (const [query, steps, file = "preview.html"] of CASES) {
+    const phone = file === "dashboard.html";
     const page = await browser.newPage({
-      viewport: { width: 1200, height: 900 },
+      viewport: phone ? { width: 390, height: 844 } : { width: 1200, height: 900 },
     });
     const problems = [];
     page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
     page.on("console", (m) => {
       if (m.type() === "error") problems.push(`console: ${m.text()}`);
     });
-    await page.goto(`${url}preview.html?${query}`);
-    await page.waitForSelector("nav button[data-tab]");
+    await page.goto(`${url}${file}?${query}`);
+    await page.waitForSelector(phone ? "main" : "nav button[data-tab]");
     await page.waitForTimeout(600);
     const check = async (where) => {
       // Layout: nothing wider than the window, and no squeezed status dots

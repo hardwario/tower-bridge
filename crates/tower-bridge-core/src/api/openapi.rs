@@ -24,7 +24,7 @@ pub fn document(info: &ApiInfo) -> Value {
     let guarded = |mut responses: Value| {
         responses["401"] =
             json!({ "description": "Invalid access token, or one is required (network access)" });
-        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, or changes not allowed" });
+        responses["403"] = json!({ "description": "Not addressed to localhost, a cross-origin request, changes not allowed, or `read_only`: the read-only token used beyond its paths" });
         responses
     };
     let unavailable = json!({ "description": "The bridge is not connected or failed", "content": error["content"].clone() });
@@ -41,7 +41,10 @@ pub fn document(info: &ApiInfo) -> Value {
             "license": { "name": "MIT" }
         },
         "components": {
-            "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
+            "securitySchemes": { "bearer": {
+                "type": "http", "scheme": "bearer",
+                "description": "The access token, or the read-only token, which may only GET /api/v1/events, /api/v1/readings and /api/v1/alerts"
+            } },
             "schemas": {
                 "Relay": {
                     "type": "object",
@@ -133,7 +136,7 @@ pub fn document(info: &ApiInfo) -> Value {
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
             } },
             "/api/v1/events": { "get": {
-                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts, relay, nfc, gps), then reading \
+                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts, relay, nfc, gps, temperature_unit), then reading \
     (one Reading without time), device (as in status), alerts (all active alerts), relay, nfc and gps (as their endpoints, null \
     when gone) as they change, and alert (one alert triggered or recovered, as in the alert log). After a disconnect, connect \
     again for a new snapshot; a client that falls behind gets one too. A comment after 15 s without events keeps the connection open.",
@@ -191,6 +194,21 @@ pub fn document(info: &ApiInfo) -> Value {
                         "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                         "503": unavailable.clone() })) }
             },
+            "/api/v1/nfc/dashboard": { "post": {
+                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/d?ch={channel}#t={read-only token}",
+                "description": format!("{control} The API server must allow network access. Without a host, the address \
+    of the interface this computer reaches the network through is used."),
+                "requestBody": { "content": { "application/json": { "schema": {
+                    "type": "object",
+                    "properties": { "host": { "type": "string",
+                        "description": "A host name or an IPv4 address, without scheme or port" },
+                        "channel": { "type": "integer", "enum": [0, 1],
+                            "description": "Show only this I²C channel; all channels when left out" } } } } } },
+                "responses": guarded(json!({ "200": { "description": "What the tag holds afterwards" },
+                    "400": { "description": "Network access is off, the host is not an address alone, the channel is not 0 or 1, or this computer has no network address", "content": error["content"].clone() },
+                    "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
+                    "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
+                    "503": unavailable.clone() })) } },
             "/api/v1/relay": {
                 "get": { "summary": "Relay Module state (true, false or null when unknown)",
                     "responses": guarded(json!({ "200": { "description": "Relay", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Relay" } } } },

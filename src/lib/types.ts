@@ -149,6 +149,7 @@ export interface ApiSettings {
   mcp: boolean;
   allow_control: boolean;
   token: string;
+  read_token: string;
 }
 
 /** Another instance's bridge, followed through its API. */

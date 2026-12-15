@@ -354,6 +354,7 @@ pub struct ApiSettings {
     /// Let API and MCP clients change alert limits and blink the LED.
     pub allow_control: bool,
     pub token: String,
+    pub read_token: String,
 }
 
 impl Default for ApiSettings {
@@ -367,6 +368,7 @@ impl Default for ApiSettings {
             mcp: false,
             allow_control: false,
             token: String::new(),
+            read_token: String::new(),
         }
     }
 }
@@ -474,7 +476,6 @@ impl Settings {
                 .pulse_duration_ms
                 .clamp(MIN_PULSE.as_millis() as u64, MAX_PULSE.as_millis() as u64);
         }
-        self.api.token = self.api.token.trim().to_string();
         for r in &mut self.bridge.remotes {
             for field in [&mut r.name, &mut r.address, &mut r.token] {
                 *field = field.trim().to_string();
@@ -495,8 +496,14 @@ impl Settings {
         if self.bridge.selected().is_none() {
             self.bridge.selected.clear();
         }
-        if self.api.token.len() < 16 {
-            self.api.token = generate_token();
+        for token in [&mut self.api.token, &mut self.api.read_token] {
+            *token = token.trim().to_string();
+            if token.len() < 16 {
+                *token = generate_token();
+            }
+        }
+        if self.api.read_token == self.api.token {
+            self.api.read_token = generate_token();
         }
         for metric in Metric::ALL {
             let rule = self.alerts.get_mut(metric);
@@ -1190,6 +1197,9 @@ mod tests {
         let again = s.clone().validated();
         assert_eq!(again.api.token, s.api.token);
         assert_ne!(Settings::default().validated().api.token, s.api.token);
+        let mut same = s.clone();
+        same.api.read_token = same.api.token.clone();
+        assert_ne!(same.validated().api.read_token, s.api.token);
     }
 
     #[test]

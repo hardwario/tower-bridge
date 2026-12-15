@@ -101,6 +101,30 @@
   off the main thread and a deadlock in looking up the focused window),
   Svelte 5.61, Vite 8.4.3, rust_xlsxwriter 0.106, and other updates.
 
+- `tower-bridge-cli` for 32-bit Raspberry Pi OS
+  (`armv7-unknown-linux-gnueabihf`, a Raspberry Pi 2 or newer).
+- Debian packages of `tower-bridge-cli` for Raspberry Pi OS (`arm64` and
+  `armhf`). They install the udev rule and a system service that runs
+  `tower-bridge-cli run` as the user `tower-bridge`, with its data in
+  `/var/lib/tower-bridge`.
+  The service runs with systemd's restrictions.
+
+- Local API: `/api/v1/events` streams new readings, module changes and active
+  alerts as Server-Sent Events, so a dashboard needs no polling (see
+  [docs/api.md](docs/api.md#live-events)).
+- Local API: a second, read-only token (Settings, API & MCP) reads only the live
+  events, the readings and the alerts, and holds at most 6 of the 8 event
+  streams (see [docs/api.md](docs/api.md#access)).
+- Local API: a live, read-only dashboard for phones at `/d`, opened with the
+  read-only token after `#t=` (see
+  [docs/api.md](docs/api.md#dashboard-for-phones)). The page removes the
+  token from its address once it opens. The live events' `snapshot` carries
+  the app's `temperature_unit`.
+- NFC Tag: **Write dashboard link** writes the link to the dashboard for
+  phones, with this computer's network address and the read-only token
+  (`POST /api/v1/nfc/dashboard`, `tower-bridge-cli nfc write-dashboard`).
+  A link can show one I²C channel only (`/d?ch=1`).
+
 ## 1.1.2 (2026-12-14)
 
 - Relay: a timed pulse no longer ends up to 1 ms before its time (1.1.1

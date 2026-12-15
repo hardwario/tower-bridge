@@ -49,3 +49,15 @@ tower-bridge-service.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.deb]
+section = "utils"
+depends = "adduser, libc6 (>= 2.28), libgcc-s1 | libgcc1, libudev1"
+assets = [
+    ["target/release/tower-bridge-cli", "usr/bin/", "755"],
+    ["../../packaging/linux/70-hardwario-tower-bridge.rules", "usr/lib/udev/rules.d/", "644"],
+    ["../../docs/cli.md", "usr/share/doc/tower-bridge-cli/README.md", "644"],
+    ["../../THIRD-PARTY-NOTICES.md", "usr/share/doc/tower-bridge-cli/", "644"],
+]
+maintainer-scripts = "../../packaging/linux/deb/"
+systemd-units = { unit-name = "tower-bridge", enable = true, start = true }

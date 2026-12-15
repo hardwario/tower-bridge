@@ -18,7 +18,7 @@ use tracing::{debug, info, warn};
 
 use super::ApiBackend;
 use super::mcp::McpServer;
-use super::rest::{Ctx, MAX_STREAMS, router};
+use super::rest::{Ctx, MAX_READ_STREAMS, MAX_STREAMS, router};
 use super::tls::Identity;
 
 pub struct ApiServer {
@@ -44,6 +44,7 @@ impl ApiServer {
             backend,
             lan: !local.ip().is_loopback(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            read_streams: Arc::new(Semaphore::new(MAX_READ_STREAMS)),
             stopping: rx.clone(),
         };
         let app = router(ctx);
@@ -436,6 +437,7 @@ mod tests {
     fn open_policy() -> Policy {
         Policy {
             token: "tok".into(),
+            read_token: "read".into(),
             allow_control: false,
             mcp: true,
         }
@@ -649,8 +651,19 @@ mod tests {
         assert_eq!(status["nfc"]["address"], 0x08);
         assert_eq!(status["mqtt"]["status"], "disabled");
 
+        let dashboard = |body: &[u8]| {
+            request(
+                addr,
+                "POST",
+                "/api/v1/nfc/dashboard",
+                &[],
+                body,
+                Duration::from_secs(5),
+            )
+        };
         // Writing needs "Allow changes", like the relay.
         assert_eq!(put(br#"{"url":"hardwario.com"}"#)?.status, 403);
+        assert_eq!(dashboard(b"")?.status, 403);
         if let Ok(mut p) = backend.policy.lock() {
             p.allow_control = true;
         }
@@ -663,6 +676,20 @@ mod tests {
         );
         assert_eq!(put(br#"{"url":""}"#)?.status, 400);
         assert_eq!(put(br#"{}"#)?.status, 400);
+        let r = dashboard(b"")?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert!(
+            json_body(&r)["url"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("http://"))
+        );
+        let r = dashboard(br#"{"channel":1}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        assert!(
+            json_body(&r)["url"]
+                .as_str()
+                .is_some_and(|u| u.contains("/d?ch=1#t="))
+        );
 
         if let Ok(mut n) = backend.nfc.lock() {
             *n = None;
@@ -903,6 +930,48 @@ mod tests {
             Duration::from_secs(5),
         )?;
         assert_eq!(r.status, 200);
+        let r = request(addr, "GET", "/d", &[], b"", Duration::from_secs(5))?;
+        assert_eq!(r.status, 200);
+        let r = request(addr, "GET", "/nothing", &[], b"", Duration::from_secs(5))?;
+        assert_eq!(r.status, 401);
+        Ok(())
+    }
+
+    #[test]
+    fn read_only_token_only_reads() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let send = |method, path, token: &str, body: &[u8]| {
+            let auth = format!("Bearer {token}");
+            let headers = [
+                ("Authorization", auth.as_str()),
+                ("Content-Type", "application/json"),
+            ];
+            request(
+                server.local_addr(),
+                method,
+                path,
+                &headers,
+                body,
+                Duration::from_secs(5),
+            )
+        };
+        assert_eq!(send("GET", "/api/v1/alerts", "read", b"")?.status, 200);
+        for (method, path, body) in [
+            ("GET", "/api/v1/status", &b""[..]),
+            ("GET", "/api/v1/readings.csv", b""),
+            ("PUT", "/api/v1/relay", br#"{"state":true}"#),
+            ("PATCH", "/api/v1/alerts/humidity", br#"{"enabled":true}"#),
+            ("POST", "/mcp", b"{}"),
+        ] {
+            let r = send(method, path, "read", body)?;
+            assert_eq!(r.status, 403, "{method} {path}");
+            assert_eq!(json_body(&r)["error"]["code"], "read_only");
+        }
+        let r = send("PUT", "/api/v1/relay", "tok", br#"{"state":true}"#)?;
+        assert_eq!(r.status, 200);
         Ok(())
     }
 
@@ -973,6 +1042,7 @@ mod tests {
         use std::io::{Read, Write};
         let (mut server, _) = start(Policy {
             token: "tok".into(),
+            read_token: "read".into(),
             allow_control: false,
             mcp: false,
         })?;
@@ -1104,6 +1174,41 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2));
         while started.elapsed() < IDLE_TIMEOUT + Duration::from_secs(1) {
             read_until(&mut s, |t| t.contains(":\n\n"))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_read_only_token_gets_no_relay_nfc_gps_or_alert_events() -> std::io::Result<()> {
+        use std::io::Write;
+        let (server, backend) = start(Policy {
+            token: "tok".into(),
+            read_token: "read".into(),
+            allow_control: false,
+            mcp: false,
+        })?;
+        let mut s = std::net::TcpStream::connect(server.local_addr())?;
+        s.set_read_timeout(Some(Duration::from_secs(5)))?;
+        s.write_all(
+            b"GET /api/v1/events HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer read\r\n\r\n",
+        )?;
+        let text = read_until(&mut s, |t| has_event(t, "snapshot"))?;
+        assert!(text.starts_with("HTTP/1.1 200"), "{text}");
+        for key in ["\"relay\":", "\"nfc\":", "\"gps\":"] {
+            assert!(!text.contains(key), "{key} in {text}");
+        }
+        let _ = backend.events.send(crate::api::ApiEvent::Relay(None));
+        let _ = backend.events.send(crate::api::ApiEvent::Nfc(None));
+        let _ = backend.events.send(crate::api::ApiEvent::Gps(None));
+        let mut r = backend.latest().remove(0);
+        r.values.temperature = Some(24.5);
+        let _ = backend.events.send(crate::api::ApiEvent::Reading(r));
+        let text = read_until(&mut s, |t| has_event(t, "reading"))?;
+        for name in ["relay", "nfc", "gps"] {
+            assert!(
+                !text.contains(&format!("event: {name}\n")),
+                "{name} in {text}"
+            );
         }
         Ok(())
     }

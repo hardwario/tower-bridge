@@ -131,6 +131,15 @@ pub enum NfcAction {
         /// At most 240 bytes, e.g. hardwario.com/tower
         url: String,
     },
+    /// Write the link to the phone dashboard; needs a running TOWER Bridge with network access and Allow changes.
+    WriteDashboard {
+        /// The address phones reach this computer at (default: its network address)
+        #[arg(long)]
+        host: Option<String>,
+        /// Show only this I²C channel on the dashboard
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=1))]
+        channel: Option<u8>,
+    },
 }
 
 #[derive(Args)]

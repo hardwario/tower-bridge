@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -31,10 +31,14 @@ pub(crate) struct Ctx {
     pub mcp: Arc<McpServer>,
     pub lan: bool,
     pub streams: Arc<Semaphore>,
+    pub read_streams: Arc<Semaphore>,
     pub stopping: watch::Receiver<bool>,
 }
 
 pub(crate) const MAX_STREAMS: usize = 8;
+// Leaves streams for the full token however many phones are open.
+pub(crate) const MAX_READ_STREAMS: usize = 6;
+const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
 // Shorter than the server's idle timeout, which would close a quiet stream.
 const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 
@@ -112,6 +116,20 @@ where
         .map_err(Into::into)
 }
 
+macro_rules! dashboard_file {
+    ($name:literal, $type:literal) => {
+        get(|| async {
+            (
+                [
+                    (header::CONTENT_TYPE, $type),
+                    (header::CACHE_CONTROL, "no-cache"),
+                ],
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/dashboard/", $name)),
+            )
+        })
+    };
+}
+
 pub(crate) fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/", get(index))
@@ -135,6 +153,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/relay", get(relay).put(set_relay))
         .route("/api/v1/gps", get(gps))
         .route("/api/v1/nfc", get(nfc).put(write_nfc))
+        .route("/api/v1/nfc/dashboard", post(write_dashboard_link))
         .route("/api/v1/relay/pulse", post(pulse_relay))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/metrics", get(metrics))
@@ -146,12 +165,36 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         )
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
+        // No guard: the page's token is in the address fragment, which browsers never send.
+        .route(
+            "/d",
+            dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
+        )
+        .route(
+            "/d/dashboard.js",
+            dashboard_file!("dashboard.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/d/dashboard.css",
+            dashboard_file!("dashboard.css", "text/css; charset=utf-8"),
+        )
         .with_state(ctx)
 }
 
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
     match security::check(req.headers(), &ctx.backend.policy(), ctx.lan) {
         Access::Token | Access::Local => next.run(req).await,
+        Access::ReadOnly
+            if req.method() == Method::GET && READ_ONLY_PATHS.contains(&req.uri().path()) =>
+        {
+            next.run(req).await
+        }
+        Access::ReadOnly => HttpError::new(
+            StatusCode::FORBIDDEN,
+            "read_only",
+            "the read-only token reads only the live events, the readings and the alerts",
+        )
+        .into_response(),
         Access::Denied(status, message) => {
             HttpError::new(status, "unauthorized", message).into_response()
         }
@@ -241,32 +284,55 @@ async fn latest(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     })))
 }
 
-async fn events(State(ctx): State<Ctx>) -> HttpResult<Response> {
-    let permit = ctx.streams.clone().try_acquire_owned().map_err(|_| {
+async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Response> {
+    let too_many = |max| {
         HttpError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "too_many_streams",
-            format!("at most {MAX_STREAMS} event streams can be open at once"),
+            format!("at most {max} event streams can be open at once"),
         )
-    })?;
+    };
+    let read_permit = match security::check(&headers, &ctx.backend.policy(), ctx.lan) {
+        Access::ReadOnly => Some(
+            ctx.read_streams
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| too_many(MAX_READ_STREAMS))?,
+        ),
+        _ => None,
+    };
+    let permit = ctx
+        .streams
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| too_many(MAX_STREAMS))?;
+    // The read-only token sees readings, the device state and the active alerts only.
+    let full = read_permit.is_none();
+    let permit = (permit, read_permit);
     let rx = ctx
         .backend
         .subscribe()
         .ok_or_else(|| ApiError::Unavailable("no live events".into()))?;
-    let token = ctx.backend.policy().token;
-    let first = snapshot(ctx.backend.as_ref());
+    let policy = ctx.backend.policy();
+    let token = (policy.token, policy.read_token);
+    let first = snapshot(ctx.backend.as_ref(), full);
     let state = (rx, permit, ctx.backend.clone(), token);
     let changes =
-        futures_util::stream::unfold(state, |(mut rx, permit, backend, token)| async move {
-            let event = match rx.recv().await {
-                Ok(e) => sse_event(e),
-                Err(RecvError::Lagged(_)) => {
-                    rx = rx.resubscribe();
-                    snapshot(backend.as_ref())
+        futures_util::stream::unfold(state, move |(mut rx, permit, backend, token)| async move {
+            let event = loop {
+                match rx.recv().await {
+                    Ok(e) if full || e.read_only() => break sse_event(e),
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(_)) => {
+                        rx = rx.resubscribe();
+                        break snapshot(backend.as_ref(), full);
+                    }
+                    Err(RecvError::Closed) => return None,
                 }
-                Err(RecvError::Closed) => return None,
             };
-            (backend.policy().token == token).then_some((event, (rx, permit, backend, token)))
+            let policy = backend.policy();
+            ((policy.token, policy.read_token) == token)
+                .then_some((event, (rx, permit, backend, token)))
         });
     let mut stopping = ctx.stopping.clone();
     use futures_util::StreamExt as _;
@@ -280,15 +346,19 @@ async fn events(State(ctx): State<Ctx>) -> HttpResult<Response> {
         .into_response())
 }
 
-fn snapshot(backend: &dyn ApiBackend) -> Result<Event, axum::Error> {
-    Event::default().event("snapshot").json_data(json!({
+fn snapshot(backend: &dyn ApiBackend, full: bool) -> Result<Event, axum::Error> {
+    let mut data = json!({
         "device": backend.device(),
         "readings": backend.latest(),
         "active_alerts": backend.active_alerts(),
-        "relay": backend.relay(),
-        "nfc": backend.nfc(),
-        "gps": backend.gps(),
-    }))
+        "temperature_unit": if backend.fahrenheit() { "fahrenheit" } else { "celsius" },
+    });
+    if full {
+        data["relay"] = json!(backend.relay());
+        data["nfc"] = json!(backend.nfc());
+        data["gps"] = json!(backend.gps());
+    }
+    Event::default().event("snapshot").json_data(data)
 }
 
 fn sse_event(e: ApiEvent) -> Result<Event, axum::Error> {
@@ -593,6 +663,36 @@ async fn write_nfc(
     }
     let backend = ctx.backend.clone();
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
+}
+
+async fn write_dashboard_link(
+    State(ctx): State<Ctx>,
+    body: Bytes,
+) -> HttpResult<Json<crate::nfc::NfcInfo>> {
+    require_control(&ctx)?;
+    let body: Value = if body.iter().all(u8::is_ascii_whitespace) {
+        json!({})
+    } else {
+        serde_json::from_slice(&body).map_err(|e| HttpError::bad_request(e.to_string()))?
+    };
+    let host = match body.get("host") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or_else(|| HttpError::bad_request("'host' must be a string"))?
+                .to_string(),
+        ),
+    };
+    let channel = match body.get("channel") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|c| u8::try_from(c).ok())
+                .ok_or_else(|| HttpError::bad_request("'channel' must be 0 or 1"))?,
+        ),
+    };
+    let url = ctx.backend.dashboard_link(host, channel)?;
+    write_nfc(State(ctx), Ok(Json(json!({ "url": url })))).await
 }
 
 async fn relay(State(ctx): State<Ctx>) -> HttpResult<Json<RelayInfo>> {

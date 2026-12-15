@@ -57,6 +57,7 @@ const LABELS = [
   "settings.api.announce",
   "overview.interval",
   "nfc.write",
+  "nfc.writeDashboard",
   "manual.notices",
   "settings.updates.check",
   "settings.updates.checkNow",

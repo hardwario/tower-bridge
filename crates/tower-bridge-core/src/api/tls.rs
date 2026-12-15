@@ -211,6 +211,7 @@ mod tests {
         let trusted = identity.fingerprint.clone();
         let backend = Arc::new(FakeBackend::new(Policy {
             token: "tok".into(),
+            read_token: "read".into(),
             allow_control: true,
             mcp: false,
         }));

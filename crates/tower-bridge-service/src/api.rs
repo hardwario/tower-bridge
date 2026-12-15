@@ -40,6 +40,17 @@ pub fn bind_addr(settings: &Settings) -> SocketAddr {
     SocketAddr::new(ip, settings.api.port)
 }
 
+/// The address of the interface this computer reaches the network through.
+pub fn lan_address() -> Option<Ipv4Addr> {
+    // Connecting a UDP socket only picks the route; nothing is sent.
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
+}
+
 impl ServiceState {
     /// Start, stop or re-bind the server to match the settings. Token, MCP
     /// and control switches are read live and need no restart. HTTPS uses the
@@ -194,12 +205,14 @@ impl ApiBackend for Backend {
                 let s = s.settings();
                 Policy {
                     token: s.api.token.clone(),
+                    read_token: s.api.read_token.clone(),
                     allow_control: s.api.allow_control,
                     mcp: s.api.mcp,
                 }
             }
             None => Policy {
                 token: String::new(),
+                read_token: String::new(),
                 allow_control: false,
                 mcp: false,
             },
@@ -223,6 +236,12 @@ impl ApiBackend for Backend {
         self.state
             .upgrade()
             .map_or(20_000, |s| s.settings().sample_interval_ms)
+    }
+
+    fn fahrenheit(&self) -> bool {
+        self.state
+            .upgrade()
+            .is_some_and(|s| s.settings().temperature_unit == TemperatureUnit::Fahrenheit)
     }
 
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError> {
@@ -306,6 +325,16 @@ impl ApiBackend for Backend {
             )));
         }
         self.state()?.write_nfc_url(url).map_err(api_error)
+    }
+
+    fn dashboard_link(
+        &self,
+        host: Option<String>,
+        channel: Option<u8>,
+    ) -> Result<String, ApiError> {
+        self.state()?
+            .dashboard_link(host.as_deref(), channel)
+            .map_err(ApiError::BadRequest)
     }
 
     fn mqtt(&self) -> serde_json::Value {

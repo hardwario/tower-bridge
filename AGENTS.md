@@ -30,7 +30,9 @@ Prerequisites: Rust 1.99+, Node 26+ (the LTS that CI uses). On Linux, see the CI
 
 ```sh
 npm ci                                       # once
+npm run build:dashboard                      # before any cargo command: the core embeds the phone dashboard
 npm run dev                                  # browser preview, open http://localhost:1420/preview.html
+                                             # (the phone dashboard: /dashboard.html#t=preview)
 npm run tauri dev                            # the real app with hot reload
 TOWER_BRIDGE_SIMULATE=1 npm run tauri dev    # no hardware needed: a simulated bridge with every module
                                              # (Climate Module, tags, relay, CO2, VOC-LP, VOC, GPS, NFC)
@@ -48,6 +50,7 @@ npm run build && cargo build -p tower-bridge --features tauri/custom-protocol
 Run all of these before handing work over; CI runs the same:
 
 ```sh
+npm run build:dashboard
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
@@ -87,6 +90,7 @@ crates/tower-bridge-core/   hardware, data and protocols; no Tauri dependency
   store/                    SQLite schema, bucketed history, retention, CSV and XLSX export
   mqtt.rs                   client of the user's broker (rumqttc), publishing, relay commands
   api/                      REST, OpenAPI, live events (SSE), MCP (HTTP and stdio), security, HTTPS (tls.rs)
+  dashboard/                the built phone dashboard, embedded at /d (npm run build:dashboard; not in git)
 crates/tower-bridge-service/ the service the app and the CLI share; no Tauri dependency
   service.rs                start and stop: instance lock, settings, store, acquisition, hub, API (Mode::Full or Session)
   hub.rs                    fans out acquisition events to the store, alerts, MQTT, the Observer and the API's event stream
@@ -113,7 +117,8 @@ src-tauri/                  the desktop app (package "tower-bridge")
   i18n.rs                   tray and notification texts
 src/                        Svelte 5 frontend, no router
   App.svelte                shell: sidebar navigation, tabs
-  views/                    Overview (the Dashboard), Data (table and export), Alerts, Settings, Manual
+  views/                    Overview (the Dashboard), Data (table and export), Alerts, Settings, Manual;
+                            WebDashboard, the phone dashboard (dashboard.html, dashboard.ts, lib/web-api.ts)
   lib/live.svelte.ts        app state and backend events
   lib/chart-group.svelte.ts shared zoom and pan of the charts on a page
   lib/i18n/                 UI texts in en, cs, sk, de, pl
@@ -149,6 +154,9 @@ FT260 ─USB HID─> bus ─> acquisition thread ──AcqEvent──> hub threa
 - **Update notices.** `src-tauri/src/update.rs` asks GitHub's API (`releases/latest`, which skips drafts and pre-releases) a minute after the start and then once a day, an hour after a failure. A newer version shows as the tray's first item, a Dashboard banner (closed per version, in localStorage) and one notification per version (`update-notified.txt` in the data folder); each opens the release page, built from the checked tag. Nothing is downloaded or installed: the user chose notices over in-app installs (2026-10-23). `check_for_updates` (on by default) stops the daily check; **Check now** works regardless. `TOWER_BRIDGE_UPDATE_URL` points the check at a local JSON file (`{"tag_name": "v9.9.9"}`) for testing; `cargo test -p tower-bridge -- --ignored asks_github` tries the real request.
 - **Settings.** `settings.json` uses snake_case serde. On load, `snake_case_keys` converts files from older camelCase builds. `SETTINGS_VERSION` triggers upgrade steps; see `ChartStyles::upgrade` and `upgrade_ms_v5`. `ServiceState::apply_shown_settings` diffs the old and new settings and applies only what changed.
 - **Storage.** The `readings` table holds one row per timestamp and device in SI units; NULL means the sensor failed. History queries bucket rows to about 1000 points and return columns ready for uPlot. Buckets of whole hours (spans from about three weeks) read `readings_hourly` instead: per hour and channel the sum, count, min and max of each metric. `Store::insert`, `insert_many` and retention recompute the affected hours from `readings`, so anything else that writes `readings` must call `hourly::refresh` too. Further sensors' readings go to `sensor_readings` and `sensor_readings_hourly` (schema 5), because versions 1.0.0 to 1.1.1 insert into `readings_hourly` without a column list; the store's functions take the table (`store::Table`).
+- **API tokens.** Next to the access token there is a read-only token (`api.read_token`). It may only `GET` the paths in `READ_ONLY_PATHS` (`rest.rs`): the live events, the readings and the alerts; a page that reads another path needs it added there. It holds at most 6 of the 8 event streams (`MAX_READ_STREAMS`), so the full token always gets one (the user, 2026-12-10).
+- **Phone dashboard.** `/d` serves a read-only dashboard for phones, a second Vite build (`vite.dashboard.config.ts`) of three files that the core embeds with `include_str!` and serves without the token guard. Every `cargo` command therefore fails until `npm ci && npm run build:dashboard` ran, on purpose: no fallback page, so a binary without the dashboard cannot be released by mistake. The workflows that build the CLI without the app run it before cargo (2026-12-10).
+- **Dashboard link.** The NFC card, `POST /api/v1/nfc/dashboard` and `tower-bridge-cli nfc write-dashboard` write `http://<address>:<port>/d#t=<read-only token>` to the NFC Tag (`ServiceState::dashboard_link`); `?ch=0` or `?ch=1` after `/d` limits it to one I²C channel. The address comes from connecting a UDP socket (`api::lan_address`), which only picks the route and sends nothing. The CLI writes it only through a running instance: a short CLI session only reads the settings, so it could write a token that is never saved, and the page needs the running server anyway (2026-12-10).
 - **Relay.** The state is `Option<bool>`: `true` is the T direction (green LED), `false` the F direction (red LED), and `None` is unknown (after power-up, since the relay is latching). On the wire unknown is `null`. A pulse switches, waits `duration_ms` measured from the moment the coil switched, then switches back. Clicking the running pulse again ends it early.
 
 ### Frontend
@@ -209,7 +217,7 @@ The manual is part of the product. It ships inside the app (the Manual tab) and 
 - **Respect the user's running copy.** The user runs TOWER Bridge from `/Applications` or from `./target/debug/tower-bridge` with their real data, and it holds the bridge and the data folder's lock.
   - Never kill or restart it unless the user asks.
   - Test with `--simulate` or `TOWER_BRIDGE_DATA_DIR=<temp dir>` (the CLI also takes `--data-dir`), and stop test instances by PID. A CLI command on the real data folder goes through the user's app (its API server) or refuses with exit code 3.
-- **Only one program can open the FT260 at a time.** While the user's app holds it, CLI commands on the real data folder go through its API server or refuse (exit 3), and `toolbox` refuses. Ask before freeing it.
+- **Only one program may use the FT260 at a time.** On Linux a second program opens it too, and the I²C transfers of both get mixed up. While the user's app holds it, CLI commands on the real data folder go through its API server or refuse (exit 3), and `toolbox` refuses. Ask before freeing it.
 - **Keep TODO.md current.** List what is in progress, what comes next and what waits on hardware or a decision, so the next person can continue without a handover.
 - **Record key learnings.** When you find a hardware quirk, a library pitfall, or a decision whose reason is not obvious from the code, add a dated bullet below in the same change.
 - **Update the docs with the code:** README, `docs/*.md`, CHANGELOG and the manual.
@@ -306,6 +314,10 @@ Newest at the end. One bullet per learning, with the date and the reason.
 - 2026-11-10. uPlot passes the tick step to an axis's `values` callback (fifth argument, in the scale's unit: seconds on the time axis). A window over two days with ticks hours apart used to repeat the date on every tick.
 - 2026-11-10. Two listeners for Escape on `window`: the one attached later (a popover) runs after the Dashboard's. The colour palette listens in the capture phase and calls `preventDefault()`, and the Dashboard ignores a handled key.
 - 2026-11-10. Repository settings that guard the signing (set with `gh api`, the user's decision): the `signing` environment needs the approval of its reviewer, the person who releases (no admin bypass), the ruleset "Release tags" lets only admins create, move or delete `refs/tags/v*`, the ruleset "main" forbids force pushes and deleting `main`, the default workflow token is read-only, Actions cannot approve pull requests, and every action must be pinned to a full commit SHA (`sha_pinning_required`). A ruleset can let a role or a team through, not a single user: the role id of admin is 5 (`current_user_can_bypass` on the ruleset confirms it).
+- 2026-12-06. cargo-deb's `$auto` depends run `dpkg-shlibdeps`, which cannot read an ARM binary on the amd64 runner, so the `depends` of the Debian package (`crates/tower-bridge-cli/Cargo.toml`) are written by hand from `readelf -d` (libudev, libgcc_s, libm, libc; `libgcc1` is the Debian 10 name of `libgcc-s1`). Check them when a dependency adds a shared library.
+- 2026-12-06. `deluser --system` on purge removes the user's group too.
+- 2026-12-06. `systemd-analyze verify` of the unit fails where `/usr/bin/tower-bridge-cli` is missing, so verify it where the package is installed.
+- 2026-12-07. On Linux hidapi opens hidraw without locking it: a second CLI opened the bridge next to the service, and both got I²C errors.
 - 2026-12-07. A thread blocked in `read` on a `TcpStream` does not see a stop flag; the remote bridge's event follower keeps a clone of its socket and stopping it calls `shutdown(Both)` on that clone, which ends the `read` at once.
 - 2026-12-07, corrected 2026-12-10. The hub thread switches between the local and the remote bridge (`Hub::on_settings`): it stops the old source, drops what that source still sent and starts the new one. Only the hub sees the events in order; while the settings thread switched sources, the hub handled the old source's readings with the new settings, so a remote bridge's readings could reach the local history.
 - 2026-12-14. Nightly Cargo resolves the whole Cargo tree as of a time: `cargo +nightly generate-lockfile -Zunstable-options --publish-time 2026-12-12T00:00:00Z` is the Cargo counterpart of `npm install --before` for the two-day rule, and stable Cargo reads the lockfile it writes. `cargo update` alone would take Tauri 2.13.1, published 31 hours earlier.

@@ -103,7 +103,8 @@ and a chart of the chosen span.
   the dashboard, REST, MCP or MQTT
 - **GPS Module:** fix, position on an offline map (with a link to
   OpenStreetMap), altitude and satellites
-- **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag
+- **NFC Tag:** write a URL (an NDEF URI record) that phones open when they touch the tag,
+  or the link to the dashboard for phones
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/manual/images/en/relay.dark.webp">
@@ -160,6 +161,9 @@ All optional and off by default:
   claude mcp add --transport http tower-bridge http://127.0.0.1:8180/mcp
   ```
 
+- A **dashboard for phones** at `/d`: live values and charts, read-only, in
+  the phone's browser ([docs/api.md](docs/api.md#dashboard-for-phones))
+
 ### Command line
 
 `tower-bridge-cli` shares the app's settings and history. It has a terminal
@@ -199,7 +203,8 @@ Get the [latest release](https://github.com/hardwario/tower-bridge/releases/late
 | Windows 10/11 (x64) | `tower-bridge-<version>-windows-x64-portable.exe` |
 | macOS 11+ with Safari 16.2+ (Apple silicon and Intel) | `tower-bridge-<version>-macos-universal.dmg` |
 | Linux (x86_64) | `tower-bridge-<version>-linux-x86_64.AppImage` |
-| Command line, every platform (Linux also on 64-bit ARM) | `tower-bridge-cli-<version>-<target>.tar.gz` (`.zip` on Windows), see [docs/cli.md](docs/cli.md) |
+| Command line, every platform (Linux also on 64-bit and 32-bit ARM) | `tower-bridge-cli-<version>-<target>.tar.gz` (`.zip` on Windows), see [docs/cli.md](docs/cli.md) |
+| Raspberry Pi OS (64-bit, and 32-bit on a Raspberry Pi 2 or newer), the command line as a service | `tower-bridge-cli_<version>-1_arm64.deb` (`_armhf.deb` for 32-bit), see [docs/cli.md](docs/cli.md#raspberry-pi-os-debian-package) |
 
 ### First run
 
@@ -291,6 +296,10 @@ npm run tauri build                       # release bundles (dmg / AppImage)
 npm run tauri build -- --no-bundle        # Windows portable exe
 ```
 
+The core embeds the dashboard for phones, so every `cargo` command needs
+`npm run build:dashboard` after `npm ci` (`npm run build` and
+`npm run tauri dev` run it too).
+
 A debug binary started directly (`cargo run -p tower-bridge`) loads the
 dashboard from the Vite dev server at `localhost:1420` and shows a blank window
 without it. Use `npm run tauri dev`, or embed the dashboard:
@@ -325,6 +334,7 @@ menu, notification and dialog texts are in `src-tauri/src/i18n.rs`.
 <summary><b>Tests and checks</b></summary>
 
 ```sh
+npm run build:dashboard
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features

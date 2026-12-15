@@ -24,6 +24,7 @@ Windows) hold the binary, this file, the license and the third-party notices
 |---|---|
 | `x86_64-unknown-linux-gnu` | Linux on PCs (glibc 2.28 or newer) |
 | `aarch64-unknown-linux-gnu` | 64-bit Raspberry Pi OS and other 64-bit ARM Linux |
+| `armv7-unknown-linux-gnueabihf` | 32-bit Raspberry Pi OS on a Raspberry Pi 2 or newer, and other ARMv7 hard-float Linux |
 | `universal-apple-darwin` | macOS 11 or newer, Apple silicon and Intel |
 | `x86_64-pc-windows-msvc` | Windows 10 and 11 |
 
@@ -45,9 +46,59 @@ Put the binary somewhere on your `PATH`.
   Apple online; offline, clear the quarantine flag once:
   `xattr -d com.apple.quarantine tower-bridge-cli`.
 
-From source (Rust 1.99 or newer; on Linux also `libudev-dev`):
+### Raspberry Pi OS: Debian package
+
+On Raspberry Pi OS, install the Debian package from the release instead of
+the archive: `tower-bridge-cli_<version>-1_arm64.deb` for 64-bit,
+`tower-bridge-cli_<version>-1_armhf.deb` for 32-bit (a Raspberry Pi 2 or
+newer, not a Pi 1, Zero or Zero W).
 
 ```sh
+sudo apt install ./tower-bridge-cli_<version>-1_arm64.deb
+```
+
+It installs the binary, the udev rule and a system service `tower-bridge`,
+which starts at once and at every boot. The service runs
+`tower-bridge-cli run` as the user `tower-bridge`, with its data in
+`/var/lib/tower-bridge`; nobody needs to be logged in.
+
+```sh
+systemctl status tower-bridge
+journalctl -u tower-bridge -f
+```
+
+The data folder belongs to that user, so run other commands as that user with
+that folder. As yourself, with your own data folder, a command would not see
+the service and would use the bridge at the same time, which mixes up both
+programs' I²C transfers. Change the settings while the service is stopped,
+since `config set` refuses while it runs:
+
+```sh
+sudo systemctl stop tower-bridge
+sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge config set api.enabled true
+sudo systemctl start tower-bridge
+sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge status
+```
+
+To follow this Raspberry Pi from the desktop app (a remote bridge), also set
+`api.allow_lan true`, and `api.allow_control true` for changes, the same way.
+Read the token with
+`sudo -u tower-bridge tower-bridge-cli --data-dir /var/lib/tower-bridge config get api.token`:
+without `sudo -u tower-bridge` and `--data-dir` the command reads your own data
+folder and prints another token.
+
+`sudo apt remove tower-bridge-cli` stops the service and keeps the data and
+the user, and prints where the data stayed. `sudo apt purge tower-bridge-cli` also deletes
+`/var/lib/tower-bridge`, with the whole history and the settings, and the
+user.
+
+### From source
+
+Rust 1.99 or newer and Node.js 26 or newer, which builds the dashboard for
+phones; on Linux also `libudev-dev`:
+
+```sh
+npm ci && npm run build:dashboard
 cargo install --locked --path crates/tower-bridge-cli
 ```
 
@@ -66,6 +117,8 @@ tower-bridge-cli relay true           # switch it to TRUE (or false)
 tower-bridge-cli relay pulse --ms 3000  # TRUE or FALSE for 3 s, then back
 tower-bridge-cli gps                  # position and fix
 tower-bridge-cli nfc write hardwario.com/tower
+tower-bridge-cli nfc write-dashboard  # the phone dashboard's link; only through the running app or run, with network access and Allow changes
+tower-bridge-cli nfc write-dashboard --channel 1  # the same, for the modules on I²C channel 1 only
 tower-bridge-cli identify             # blink the LED on the bridge
 tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv
@@ -74,6 +127,8 @@ tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config get api.token # the REST and MCP token (secrets, also mqtt.password, show
                                       # only by their own key; the tokens in bridge.remotes never)
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
+tower-bridge-cli config get api.read_token     # the token that only reads events, readings and alerts
+tower-bridge-cli config set api.read_token <token>  # the same rules; config set needs the service stopped
 ```
 
 `--help` after any command lists its options. `--simulate` uses a simulated
@@ -191,6 +246,12 @@ server starts, and `status` prints it too, so it can be compared with what the
 other computer shows ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md#https)).
 
 ### systemd (Linux, Raspberry Pi)
+
+The Debian package brings a system service of its own (see
+[Raspberry Pi OS: Debian package](#raspberry-pi-os-debian-package)); do not
+run this user service next to it, since both would use the bridge at once and mix up their I²C
+transfers. The packaged service runs restricted by systemd and writes only to
+`/var/lib/tower-bridge`.
 
 A user service, which runs while you are logged in (or always, after
 `loginctl enable-linger $USER`). Put this in

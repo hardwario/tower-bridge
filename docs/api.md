@@ -17,13 +17,20 @@ moved to another port at any time; no restart is needed.
 | Setting | Effect |
 |---|---|
 | *Allow network access* off (default) | Listens on `127.0.0.1` only. Local clients need no token. |
-| *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
+| *Allow network access* on | Listens on all interfaces. Every request must carry the token, except the files of the [dashboard for phones](#dashboard-for-phones). |
 | *HTTPS* on (with network access) | Other computers must use HTTPS ([HTTPS](#https)). |
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
+| *Read-only token* | A second token that only reads; see below. |
 
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
+
+The *Read-only token* from the same page may only `GET` `/api/v1/events`,
+`/api/v1/readings` and `/api/v1/alerts`, what a dashboard needs. Any other
+request with it, `/api/v1/status` and `/mcp` included, gets 403 `read_only`.
+**New** next to a token replaces it: new requests with the old one are refused
+at once, and its open event streams end at their next event.
 
 Requests without a token are accepted only if they come over loopback and their
 `Host` header names `localhost`, `127.0.0.1` or `[::1]`, and their `Origin`, if
@@ -114,6 +121,7 @@ own series has none.
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; a tag without NDEF format is formatted by the write *(changes)* |
+| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "channel": 1}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/d?ch=<channel>#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `channel` the link shows both I²C channels. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, when `channel` is not 0 or 1, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -184,14 +192,14 @@ JSON:
 
 | Event | Data |
 |---|---|
-| `snapshot` | `{"device": …, "readings": […], "active_alerts": […], "relay": …, "nfc": …, "gps": …}`: the state at the start of the stream, readings without `time` |
-| `reading` | One new reading of a channel, as in `/api/v1/readings/latest` but without `time` |
+| `snapshot` | `{"device": …, "readings": […], "active_alerts": […], "relay": …, "nfc": …, "gps": …, "temperature_unit": "celsius"}`: the state at the start of the stream, readings without `time`, those of further sensors with their `sensor_id`; with the read-only token without `relay`, `nfc` and `gps` |
+| `reading` | One new reading of a channel or of a further sensor (with its `sensor_id`), as in `/api/v1/readings/latest` but without `time` |
 | `device` | The device state with its modules, as `device` in `/api/v1/status`; comes when a module is added or removed, or the bridge is lost or found |
 | `alerts` | All active alerts (`[]` when none is active), whenever that list or an active alert's value changes, and after the alert rules change |
-| `alert` | One alert as it triggers or recovers, as in `/api/v1/alerts/log`, with `notify` saying whether the app shows a notification for it |
-| `relay` | The Relay Module as in `/api/v1/relay`, `null` when it is gone; comes when it is found or switched |
-| `nfc` | The NFC Tag as in `/api/v1/nfc`, `null` when it is gone; comes when it is found or its URL changes |
-| `gps` | The GPS Module as in `/api/v1/gps`, `null` when it is gone; comes when its fix or position changes |
+| `alert` | One alert as it triggers or recovers, as in `/api/v1/alerts/log` (not with the read-only token), with `notify` saying whether the app shows a notification for it |
+| `relay` | The Relay Module as in `/api/v1/relay`, `null` when it is gone; comes when it is found or switched (not with the read-only token) |
+| `nfc` | The NFC Tag as in `/api/v1/nfc`, `null` when it is gone; comes when it is found or its URL changes (not with the read-only token) |
+| `gps` | The GPS Module as in `/api/v1/gps`, `null` when it is gone; comes when its fix or position changes (not with the read-only token) |
 
 Every stream starts with a `snapshot`. The server keeps no history of events:
 after a disconnect, connect again and the new `snapshot` brings the client up
@@ -199,9 +207,10 @@ to date; values measured in between are in `/api/v1/readings`. A client that
 cannot keep up gets a new `snapshot` too, and the stream goes on. A comment
 line (`:`) every 15 seconds keeps a quiet connection open.
 
-At most 8 streams can be open at once; another one gets 503
-`too_many_streams`. The token is checked as for any other request; after the
-token is changed, a stream ends at its next event. It also ends when the
+At most 8 streams can be open at once, and at most 6 of them with the
+read-only token, so the full token always gets one; another one gets 503
+`too_many_streams`. The token is checked as for any other request; after
+either token is changed, a stream ends at its next event. It also ends when the
 server stops (the API turned off, or its port or network access changed).
 
 ```sh
@@ -211,11 +220,25 @@ curl -N -H "Authorization: Bearer $TOKEN" http://192.168.1.20:8180/api/v1/events
 
 ```
 event: snapshot
-data: {"active_alerts":[],"device":{"status":"ready",…},"readings":[…]}
+data: {"active_alerts":[],"device":{"status":"ready",…},"gps":null,"nfc":null,"readings":[…],"relay":null,"temperature_unit":"celsius"}
 
 event: reading
 data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 ```
+
+## Dashboard for phones
+
+`/d` is a live, read-only dashboard for the web browser of a phone on the same
+network: `http://192.168.1.20:8180/d#t=<read-only token>`. The page and its
+files (`/d`, `/d/dashboard.js`, `/d/dashboard.css`) need no token. The page
+removes the token after `#` from the address once it opens, keeps it until the
+tab is closed and sends it only as `Authorization: Bearer` with its requests to
+`/api/v1/alerts`, `/api/v1/readings` and `/api/v1/events`. It shows the device
+state, the latest values, a chart of each quantity over a chosen span and the
+active alerts, in the phone's language and light or dark mode. With `?ch=0` or
+`?ch=1` after `/d` it shows only the modules on that I²C channel. Each open
+page holds one of the 6 event streams of the read-only token. The traffic is
+plain HTTP: use it on a network you trust.
 
 ## MCP server
 

@@ -279,6 +279,19 @@ impl Client {
         self.call("PUT", "/api/v1/nfc", Some(json!({ "url": url })))
     }
 
+    /// Write a link to the phone dashboard of the bridge that answers here.
+    pub fn write_dashboard_link(
+        &self,
+        host: Option<&str>,
+        channel: Option<u8>,
+    ) -> Result<NfcInfo, RemoteError> {
+        self.call(
+            "POST",
+            "/api/v1/nfc/dashboard",
+            Some(json!({ "host": host, "channel": channel })),
+        )
+    }
+
     pub fn alert_rules(&self) -> Result<AlertRules, RemoteError> {
         Ok(self.call::<Alerts>("GET", "/api/v1/alerts", None)?.rules)
     }
