@@ -17,7 +17,6 @@
   import { theme } from "../lib/theme.svelte";
   import { channelLabel, moduleLines, sourcesOf } from "../lib/source";
   import { METRICS, OPTIONAL_METRICS, type History, type Metric } from "../lib/types";
-  import { altitude } from "../lib/units";
   import { SPANS, type Span } from "../lib/time";
   import DeviceBanners from "./DeviceBanners.svelte";
 
@@ -90,12 +89,12 @@
   const altitudes = $derived(
     live.settings
       ? latest.flatMap((r) =>
-          r.pressure === null || r.sensor_id
+          r.altitude === null || r.sensor_id
             ? []
             : [
                 {
                   channel: r.channel,
-                  m: altitude(r.pressure, live.settings!.sea_level_pressure_pa),
+                  m: r.altitude,
                   name: channelLabel(live.device, "pressure", r.channel),
                   color: lineColor(
                     channelColor(chartStyle(live.settings!.charts, "pressure"), "pressure", r.channel),
@@ -184,6 +183,12 @@
       </p>
     {/if}
     <dl>
+      {#if live.remote}
+        <div>
+          <dt>{t().overview.remote}</dt>
+          <dd>{live.remote.name} ({live.remote.address})</dd>
+        </div>
+      {/if}
       <div class="modules">
         <dt>{t().overview.modules}</dt>
         <!-- One module per line, after its channel: "I²C channel 0: TOWER Climate Module R1". -->
@@ -217,6 +222,7 @@
           <select
             class="select"
             value={current}
+            disabled={live.remote !== undefined}
             onchange={(e) => live.save((x) => (x.sample_interval_ms = Number(e.currentTarget.value)))}
           >
             {#each INTERVALS.includes(current) ? INTERVALS : [...INTERVALS, current].sort((a, b) => a - b) as ms (ms)}

@@ -113,7 +113,7 @@ Zeigt die auf jedem I²C-Kanal erkannten Module (auch das Relay Module). **Ident
 
 ## Daten {#data}
 
-Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. Exporte enthalten eine Zeile pro Messung und I²C-Kanal und eine pro Messung jedes weiteren Sensors an einem Kanal (ein Humidity Tag neben dem Climate Module), den die letzte Spalte nennt. Die Diagramme sind im Dashboard.
+Zeigt die gespeicherten Messwerte für dieselben Zeitspannen wie das Dashboard, 1 Stunde bis 365 Tage, oder für einen eigenen Zeitraum als Tabelle, die neuesten oben. Jede Zeile mittelt einen Abschnitt, der mit dem Zeitraum wächst; wie lang er ist, steht unter der Tabelle. **CSV exportieren** und **XLSX exportieren** speichern jeden einzelnen Messwert des gewählten Zeitraums; XLSX-Dateien verwenden Ihr Datums- und Zeitformat. XLSX-Dateien nennen jede Zeit zweimal, als Ortszeit und in UTC (Spalte **Zeit (UTC)**), sodass sich die Stunde, die sich am Ende der Sommerzeit wiederholt, unterscheiden lässt; in CSV enthält `timestamp` den UTC-Versatz. Exporte enthalten eine Zeile pro Messung und I²C-Kanal und eine pro Messung jedes weiteren Sensors an einem Kanal (ein Humidity Tag neben dem Climate Module), den die letzte Spalte nennt. Die Diagramme sind im Dashboard. Folgt die App einer [entfernten Bridge](#remote-bridge), kommen die Tabelle, die Diagramme, die letzten Alarme und beide Exporte vom anderen Computer; CSV-Dateien werden so gespeichert, wie er sie schreibt, mit der Temperatur in der dort eingestellten Einheit.
 
 ![Daten](images/de/data.webp)
 
@@ -137,9 +137,22 @@ Im Diagramm steigt der Wert über die Grenze: Der Alarm beginnt und Sie erhalten
 ## Einstellungen {#settings}
 
 - **Allgemein:** Erscheinungsbild (System, hell, dunkel), Sprache, Datumsformat, Zeitformat, Dezimaltrennzeichen (Punkt oder Komma; „Automatisch“ richtet sich nach der Sprache), Temperatureinheit, der Wert neben dem Symbol in der Menüleiste oder im Infobereich und das Öffnen bei Anmeldung.
+- **Bridge:** Bridges an anderen Computern, denen die App folgen kann, jede mit eigenem Namen ([Entfernte Bridge](#remote-bridge)). Das Bridge Module an diesem Computer braucht keine Einstellung.
 - **Messung:** der Luftdruck auf Meereshöhe für die Höhenschätzung und die I²C-Kanäle, auf denen nach Sensoren gesucht wird („Automatisch“ nutzt beide).
 - **Daten:** wie lange Messwerte aufbewahrt werden und wo der Datenordner liegt.
 - **Info:** die Version und ob eine neuere erschienen ist ([Updates](#updates)).
+
+### Entfernte Bridge {#remote-bridge}
+
+Das Bridge Module kann auch an einem anderen Computer stecken, etwa einem Raspberry Pi, auf dem `tower-bridge-cli run` läuft ([Kommandozeile](#cli)). Beenden Sie dort `run` und schalten Sie seinen API-Server mit Netzwerkzugriff und Änderungen ein: `tower-bridge-cli config set api.enabled true` und dasselbe mit `api.allow_lan` und `api.allow_control`. Mit Änderungen kann diese App das Relais schalten, den NFC Tag beschreiben und Alarmgrenzen ändern. `tower-bridge-cli config get api.token` gibt das Zugriffstoken aus. Starten Sie danach `run` wieder.
+
+Öffnen Sie in dieser App die Einstellungen, klicken Sie unter Bridge auf **Bridge hinzufügen** und füllen Sie die Felder **Name** (zum Beispiel Büro), **Adresse** (zum Beispiel `raspberrypi.local`, mit `:Port`, wenn nicht 8180) und **Zugriffstoken** aus. Das Hinzufügen wechselt nicht zu der Bridge: Wählen Sie sie im Menü oben in der Seitenleiste, wo **Dieser Computer** das hier angeschlossene Bridge Module ist. **Im Netzwerk gefunden** unter Bridge listet die Computer, deren API-Server sich im Netzwerk ankündigt (siehe [API und MCP](#api)); die Auswahl fügt ihn als neue Bridge mit IP-Adresse und Port hinzu, geben Sie dann sein Zugriffstoken ein. Die IP-Adresse kann sich ändern, wenn der Router eine neue vergibt; ein Name wie raspberrypi.local bleibt gültig. Dashboard, Relais, GPS, NFC und Alarme funktionieren dann wie mit einer Bridge an diesem Computer, und nach einem Verbindungsabbruch verbindet sich die App von selbst wieder. Den Verlauf speichert, die Alarmgrenzen überwacht und per MQTT veröffentlicht der andere Computer: Hier geänderte Alarmgrenzen werden dort gespeichert, das Messintervall wird dort eingestellt, und Messung, MQTT sowie API und MCP sind hier ausgeblendet.
+
+Fügen Sie für jeden Computer eine Bridge hinzu, etwa Büro und Lager. Die App folgt nur der gewählten Bridge; ihr Name steht am Anfang der Benachrichtigungen, im Menü der Menüleiste oder des Infobereichs und unter dem Titel der Seite Alarme. Ein Name darf weder leer noch gleich dem einer anderen Bridge sein. **Entfernen** löscht eine Bridge sofort und ohne Rückfrage aus der Liste; war sie gewählt, kehrt die App zu diesem Computer zurück. Die Wahl bleibt nach einem Neustart der App erhalten.
+
+Für eine verschlüsselte Verbindung führen Sie dort vor dem Start von `run` noch `tower-bridge-cli config set api.tls true` aus; ihr Protokoll und `tower-bridge-cli status` zeigen dann den SHA-256-Fingerabdruck des Zertifikats. Schalten Sie hier **Verschlüsselte Verbindung (HTTPS)** ein und fügen Sie diesen Fingerabdruck unter **Fingerabdruck des Zertifikats** ein. Die App verbindet sich nur mit einer entfernten Bridge, deren Zertifikat dazu passt, und sendet keiner anderen etwas, auch nicht das Token. Ändert sich das Zertifikat später (dort gelöscht und neu erstellt), meldet das Dashboard, dass es nicht übereinstimmt, bis Sie den neuen Fingerabdruck einfügen; hat es niemand ersetzt, könnte jemand mithören.
+
+Ohne HTTPS werden Token und Daten unverschlüsselt übertragen; verwenden Sie eine entfernte Bridge dann nur in einem Netzwerk, dem Sie vertrauen. Auch ein VPN wie Tailscale oder WireGuard verschlüsselt die Verbindung und erreicht die entfernte Bridge auch außerhalb des lokalen Netzwerks; die Adresse ist dann ihre Adresse im VPN. Solange die App einer entfernten Bridge folgt, läuft in ihr kein API-Server, sodass `tower-bridge-cli`-Befehle auf diesem Computer mit dem Exit-Code 3 enden.
 
 ### MQTT {#mqtt}
 
@@ -153,7 +166,7 @@ Mit eingeschaltetem **Relaissteuerung erlauben** nimmt das Relais `true` oder `f
 
 ### API und MCP {#api}
 
-Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden. Das **Nur-Lese-Token** darf nur die aktuellen Werte, den Verlauf und die Alarme lesen; **Neu** ersetzt es und beendet den Zugriff des alten.
+Der optionale lokale Server bietet eine REST-API, Prometheus-Metriken und einen MCP-Server für KI-Assistenten; standardmäßig ist er aus. Änderungen wie Alarmgrenzen, das Schalten des Relais oder das Beschreiben des NFC Tags erfordern **Änderungen erlauben**. Andere Computer müssen das in den Einstellungen angezeigte Zugriffstoken senden. Das **Nur-Lese-Token** darf nur die aktuellen Werte, den Verlauf und die Alarme lesen; **Neu** ersetzt es und beendet den Zugriff des alten. Mit eingeschaltetem **HTTPS** müssen sie sich außerdem über HTTPS verbinden; die Einstellungen zeigen den Fingerabdruck des Zertifikats (SHA-256), den Sie auf dem Computer, der sich hierher verbindet, unter Einstellungen, Bridge einfügen. Das Zertifikat liegt im Datenordner als `api-cert.pem` und `api-key.pem`; für ein neues löschen Sie beide und schalten den API-Server aus und wieder ein. Mit **Im Netzwerk ankündigen** (standardmäßig an) und **Netzwerkzugriff erlauben** finden andere Computer im Netzwerk diesen Server in ihren Bridge-Einstellungen unter Im Netzwerk gefunden.
 
 ### Dashboard auf dem Telefon {#phone}
 
@@ -187,6 +200,9 @@ Es läuft immer nur eines davon, denn nur ein Programm kann die Bridge benutzen.
 
 - **Gerät nicht verbunden:** Prüfen Sie das USB-Kabel. Nur ein Programm kann das Gerät gleichzeitig nutzen; beenden Sie daher andere Werkzeuge, die es belegen könnten.
 - **Es läuft bereits eine andere Instanz von TOWER Bridge:** `tower-bridge-cli run` oder sein Dashboard hält die Bridge und die Daten dieser App. Beenden Sie es und starten Sie die App erneut.
+- **Entfernte Bridge nicht erreichbar:** Prüfen Sie die **Adresse**, ob der andere Computer eingeschaltet ist und ob dort `tower-bridge-cli run` mit `api.enabled` und `api.allow_lan` läuft ([Entfernte Bridge](#remote-bridge)).
+- **Entfernte Bridge hat das Token abgelehnt:** Geben Sie es auf dem anderen Computer mit `tower-bridge-cli config get api.token` erneut aus und fügen Sie es unter **Zugriffstoken** ein.
+- **Die entfernte Bridge erlaubt keine Änderungen:** Beenden Sie dort `run`, führen Sie `tower-bridge-cli config set api.allow_control true` aus und starten Sie `run` wieder.
 - **Keine Berechtigung (Linux):** Installieren Sie die [udev-Regel](#install) und schließen Sie das Gerät neu an.
 - **Keine Sensoren gefunden:** Prüfen Sie, ob Module und Tags richtig sitzen, und drücken Sie **Neu suchen**. Lassen Sie die I²C-Kanäle auf „Automatisch“ oder stellen Sie den Kanal ein, an dem sie angeschlossen sind.
 - **Zwei Geräte an einer I²C-Adresse:** Ein Lux Meter Tag oder Barometer Tag am selben Kanal wie ein Climate Module nutzt die Adresse des Sensors im Modul, und beide liefern falsche Werte. Schließen Sie den Tag am anderen Kanal an. Ein Humidity Tag und ein Temperature Tag können neben einem Climate Module R2 bleiben.

@@ -13,10 +13,22 @@ import type {
   NfcInfo,
   Reading,
   RelayInfo,
+  RemoteBridge,
   SensorSource,
   Settings,
   UpdateState,
 } from "./types";
+
+function selectedRemote(s: Settings | null): RemoteBridge | undefined {
+  const b = s?.bridge;
+  return b?.selected ? b.remotes.find((r) => r.name === b.selected) : undefined;
+}
+
+// A rename changes nothing, as in the backend's `source_changed`.
+function sourceOf(s: Settings | null): string {
+  const r = selectedRemote(s);
+  return r ? `${r.address.trim()} ${r.token.trim()}` : "";
+}
 
 /** App state mirrored from the backend and kept current by events. */
 class Live {
@@ -39,11 +51,17 @@ class Live {
   /** Saves sent and not answered yet; their events and replies are older
       than what the page shows. */
   private pending = 0;
+  /** The last settings event received while a save was under way. */
+  private held: Settings | null = null;
   private saving: Promise<void> = Promise.resolve();
+  // Until the new bridge's device state, readings of the old one may still arrive.
+  private switching = false;
   /** Alert events received during this session, newest first. */
   alertEvents = $state<AlertEvent[]>([]);
   /** Incremented on every reading so views can refresh. */
   tick = $state(0);
+  /** The source the backend follows: the views ask it for history only once it has changed. */
+  source = $state("");
 
   async init(): Promise<void> {
     // State that changed by event while the snapshot was on its way is newer
@@ -71,6 +89,7 @@ class Live {
         fresh.add("settings");
         // An echo of a save still under way would undo later changes.
         if (this.pending === 0) this.setSettings(s);
+        else this.held = s;
       }),
       on("open-at-login-changed", (v) => {
         fresh.add("login");
@@ -111,8 +130,15 @@ class Live {
   }
 
   /** Store settings and apply theme and language right away. */
-  private setSettings(s: Settings) {
+  private setSettings(s: Settings, saved = true) {
+    // Another bridge: its readings may carry older times than the last one's.
+    if (this.settings && sourceOf(this.settings) !== sourceOf(s)) {
+      this.latest = [];
+      this.alertEvents = [];
+      this.switching = true;
+    }
     this.settings = s;
+    if (saved) this.source = sourceOf(s);
     theme.apply(s.theme);
     i18n.set(resolveLang(s.language, this.app?.system_language));
     i18n.dateFormat = s.date_format ?? "auto";
@@ -122,6 +148,7 @@ class Live {
 
   /** A channel without sensors has no current values any more (as in the backend). */
   private setDevice(d: DeviceState) {
+    this.switching = false;
     this.device = d;
     if (d.status === "ready") {
       this.latest = pruneLatest(this.latest, d.sources);
@@ -130,6 +157,7 @@ class Live {
   }
 
   private pushReading(r: Reading) {
+    if (this.switching) return;
     const merged = mergeReading(this.latest, r);
     if (merged === this.latest) return;
     this.latest = merged;
@@ -146,13 +174,15 @@ class Live {
     if (!this.settings) return;
     const next = structuredClone($state.snapshot(this.settings)) as Settings;
     mutate(next);
-    this.setSettings(next);
+    this.setSettings(next, false);
     this.pending++;
     const run = this.saving.then(async () => {
       try {
+        this.held = null;
         const saved = await api.saveSettings(structuredClone($state.snapshot(this.settings)) as Settings);
         this.saveError = null;
-        if (this.pending === 1) this.setSettings(saved);
+        // Following a remote bridge, its limits and interval come by event after the reply.
+        if (this.pending === 1) this.setSettings(this.held ?? saved);
       } catch (e) {
         this.saveError = errorMessage(e);
         try {
@@ -160,12 +190,18 @@ class Live {
         } catch {
           // The backend is gone; the page shows the error.
         }
+        this.switching = false;
       } finally {
         this.pending--;
       }
     });
     this.saving = run;
     return run;
+  }
+
+  /** The selected remote bridge, while following one. */
+  get remote(): RemoteBridge | undefined {
+    return selectedRemote(this.settings);
   }
 
   /** Time of the newest reading on any channel. */

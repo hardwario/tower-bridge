@@ -122,6 +122,12 @@ pub fn document(info: &ApiInfo) -> Value {
                 "responses": guarded(json!({ "200": { "description": "History" },
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
             } },
+            "/api/v1/readings/range": { "get": {
+                "summary": "Time of the first and the last stored reading (Unix ms)",
+                "responses": guarded(json!({ "200": { "description": "Range", "content": { "application/json": { "schema": {
+                        "type": "object", "properties": { "first": { "type": "integer" }, "last": { "type": "integer" } } } } } },
+                    "204": { "description": "No readings stored" } }))
+            } },
             "/api/v1/readings.csv": { "get": {
                 "summary": "Individual readings as CSV, one row per measurement and I2C channel, then the further sensors' rows \
     (column sensor_id)",
@@ -130,9 +136,10 @@ pub fn document(info: &ApiInfo) -> Value {
                     "400": { "description": "Invalid range or hours", "content": error["content"].clone() } }))
             } },
             "/api/v1/events": { "get": {
-                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts, temperature_unit), then reading (one Reading \
-    without time), device (as in status) and alerts (all active alerts) as they change. After a disconnect, connect again \
-    for a new snapshot; a client that falls behind gets one too. A comment after 15 s without events keeps the connection open.",
+                "summary": "Server-Sent Events: first a snapshot (device, readings, active_alerts, relay, nfc, gps, temperature_unit), then reading \
+    (one Reading without time), device (as in status), alerts (all active alerts), relay, nfc and gps (as their endpoints, null \
+    when gone) as they change, and alert (one alert triggered or recovered, as in the alert log). After a disconnect, connect \
+    again for a new snapshot; a client that falls behind gets one too. A comment after 15 s without events keeps the connection open.",
                 "responses": guarded(json!({ "200": { "description": "Event stream", "content": { "text/event-stream": {} } },
                     "503": { "description": "Too many streams open (code too_many_streams)", "content": error["content"].clone() } }))
             } },
@@ -164,7 +171,8 @@ pub fn document(info: &ApiInfo) -> Value {
             "/api/v1/device/identify": { "post": { "summary": "Blink the bridge LED", "description": control,
                 "responses": guarded(json!({ "200": { "description": "OK" }, "503": unavailable.clone() })) } },
             "/api/v1/device/rescan": { "post": { "summary": "Look for the sensors again", "description": control,
-                "responses": guarded(json!({ "200": { "description": "OK" }, "503": unavailable.clone() })) } },
+                "responses": guarded(json!({ "200": { "description": "ok, and status found (with the sources) or no_module" },
+                    "503": unavailable.clone() })) } },
             "/api/v1/gps": {
                 "get": { "summary": "GPS Module: fix, position (WGS 84 degrees), altitude (m above sea level), horizontal accuracy (m), satellites, UTC time (Unix ms)",
                     "responses": guarded(json!({ "200": { "description": "GPS" },

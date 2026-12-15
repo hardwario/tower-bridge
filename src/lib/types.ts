@@ -41,7 +41,18 @@ export interface DeviceInfo {
   bridges_connected: number;
 }
 
-export type DeviceErrorKind = "not_found" | "permission_denied" | "i2c_dev_not_loaded" | "busy" | "failed";
+export type DeviceErrorKind =
+  | "not_found"
+  | "permission_denied"
+  | "i2c_dev_not_loaded"
+  | "busy"
+  | "failed"
+  | "unreachable"
+  | "unauthorized"
+  | "remote_failed"
+  | "own_address"
+  | "untrusted_certificate"
+  | "https_mismatch";
 
 export type DeviceState =
   | { status: "searching" }
@@ -132,10 +143,36 @@ export interface ApiSettings {
   enabled: boolean;
   port: number;
   allow_lan: boolean;
+  /** With `allow_lan`, only HTTPS from the network. */
+  tls: boolean;
+  announce: boolean;
   mcp: boolean;
   allow_control: boolean;
   token: string;
   read_token: string;
+}
+
+/** Another instance's bridge, followed through its API. */
+export interface RemoteBridge {
+  name: string;
+  address: string;
+  token: string;
+  tls: boolean;
+  fingerprint: string;
+}
+
+/** Where the bridge is: here (`selected` empty), or the remote bridge named `selected`. */
+export interface BridgeSettings {
+  selected: string;
+  remotes: RemoteBridge[];
+}
+
+/** An API server announced on the network. */
+export interface FoundBridge {
+  name: string;
+  /** IPv4 address and port. */
+  address: string;
+  version: string;
 }
 
 export interface Settings {
@@ -160,6 +197,7 @@ export interface Settings {
   api: ApiSettings;
   relay: RelaySettings;
   charts: Record<Metric, ChartStyle>;
+  bridge: BridgeSettings;
 }
 
 export type MqttState =
@@ -171,7 +209,8 @@ export type MqttState =
 
 export type ApiState =
   | { status: "disabled" }
-  | { status: "running"; address: string; url: string }
+  /** `fingerprint`: SHA-256 of the HTTPS certificate, when the network gets HTTPS. */
+  | { status: "running"; address: string; url: string; fingerprint: string | null }
   | { status: "error"; port: number; message: string };
 
 export type Bound = "low" | "high";

@@ -80,6 +80,7 @@ pub fn run() {
             commands::open_link,
             commands::check_for_updates,
             commands::open_release,
+            commands::find_bridges,
         ])
         .setup(move |app| {
             if let Err(e) = setup(app, simulated, autostarted) {
@@ -152,6 +153,7 @@ fn setup(app: &mut App, simulated: bool, autostarted: bool) -> anyhow::Result<()
         program: "tower-bridge".into(),
         version: handle.package_info().version.to_string(),
         observer: observer.clone(),
+        remote_bridge: true,
     })
     .map_err(|e| match e {
         // The CLI's service, or another development instance, runs with

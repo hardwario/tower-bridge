@@ -113,7 +113,7 @@ Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module). **Identyfi
 
 ## Dane {#data}
 
-Pokazuje zapisane odczyty z tych samych okresów co Pulpit, od 1 godziny do 365 dni, lub z własnego zakresu jako tabelę, najnowsze na górze. Każdy wiersz to średnia z odcinka, który rośnie wraz z zakresem; jego długość podaje wiersz pod tabelą. **Eksportuj CSV** i **Eksportuj XLSX** zapisują każdy pojedynczy odczyt z wybranego zakresu; pliki XLSX używają Twojego formatu daty i czasu. Eksporty mają jeden wiersz na każdy pomiar i kanał I²C oraz jeden na każdy pomiar dodatkowego czujnika na kanale (Humidity Tag obok Climate Module), który nazywa ostatnia kolumna. Wykresy są na Pulpicie.
+Pokazuje zapisane odczyty z tych samych okresów co Pulpit, od 1 godziny do 365 dni, lub z własnego zakresu jako tabelę, najnowsze na górze. Każdy wiersz to średnia z odcinka, który rośnie wraz z zakresem; jego długość podaje wiersz pod tabelą. **Eksportuj CSV** i **Eksportuj XLSX** zapisują każdy pojedynczy odczyt z wybranego zakresu; pliki XLSX używają Twojego formatu daty i czasu. Pliki XLSX podają każdy czas dwukrotnie, lokalny i w UTC (kolumna **Czas (UTC)**), dzięki czemu godzinę powtarzającą się przy końcu czasu letniego można rozróżnić; w CSV kolumna `timestamp` zawiera przesunięcie względem UTC. Eksporty mają jeden wiersz na każdy pomiar i kanał I²C oraz jeden na każdy pomiar dodatkowego czujnika na kanale (Humidity Tag obok Climate Module), który nazywa ostatnia kolumna. Wykresy są na Pulpicie. Gdy aplikacja śledzi [zdalny bridge](#remote-bridge), tabela, wykresy, ostatnie alarmy i oba eksporty pochodzą z drugiego komputera; pliki CSV są zapisywane tak, jak on je zapisuje, z temperaturą w jednostce ustawionej tam.
 
 ![Dane](images/pl/data.webp)
 
@@ -137,9 +137,22 @@ Przycisk **Wyślij** przy pozycji Powiadomienie testowe sprawdza, czy powiadomie
 ## Ustawienia {#settings}
 
 - **Ogólne:** wygląd (systemowy, jasny, ciemny), język, format daty, format czasu, separator dziesiętny (kropka lub przecinek; opcja „Automatycznie” zależy od języka), jednostka temperatury, wartość obok ikony na pasku menu lub w zasobniku oraz uruchamianie przy logowaniu.
+- **Bridge:** bridge na innych komputerach, które aplikacja może śledzić, każdy z własną nazwą ([Zdalny bridge](#remote-bridge)). Bridge Module podłączony do tego komputera nie wymaga ustawień.
 - **Pomiar:** ciśnienie na poziomie morza do szacowania wysokości oraz kanały I²C, na których szukane są czujniki (opcja „Automatycznie” używa obu).
 - **Dane:** jak długo przechowywane są odczyty i gdzie jest folder danych.
 - **O aplikacji:** wersja i informacja, czy ukazała się nowsza ([Aktualizacje](#updates)).
+
+### Zdalny bridge {#remote-bridge}
+
+Bridge Module może być też podłączony do innego komputera, na przykład Raspberry Pi, na którym działa `tower-bridge-cli run` ([Wiersz poleceń](#cli)). Zatrzymaj tam `run` i włącz jego serwer API z dostępem z sieci i ze zmianami: `tower-bridge-cli config set api.enabled true` i to samo z `api.allow_lan` oraz `api.allow_control`. Zmiany pozwalają tej aplikacji przełączać przekaźnik, zapisywać NFC Tag i zmieniać limity alarmów. Token dostępu wypisze `tower-bridge-cli config get api.token`. Potem uruchom `run` ponownie.
+
+W tej aplikacji otwórz Ustawienia, w części Bridge kliknij **Dodaj bridge** i wypełnij pola **Nazwa** (na przykład Biuro), **Adres** (na przykład `raspberrypi.local`, z `:port`, jeśli to nie 8180) oraz **Token dostępu**. Dodanie nie przełącza na nowy bridge: wybierz go w menu u góry panelu bocznego, gdzie **Ten komputer** oznacza Bridge Module podłączony tutaj. **Znalezione w sieci** w części Bridge pokazuje komputery, których serwer API ogłasza się w sieci (zob. [API i MCP](#api)); wybór jednego dodaje go jako nowy bridge z jego adresem IP i portem, więc wpisz jego token dostępu. Adres IP może się zmienić, gdy router przydzieli nowy; nazwa taka jak raspberrypi.local pozostaje ważna. Pulpit, przekaźnik, GPS, NFC i alarmy działają wtedy tak samo jak z Bridge Module przy tym komputerze, a po zerwaniu połączenia aplikacja sama połączy się ponownie. Historię zapisuje, limitów alarmów pilnuje i do MQTT publikuje ten drugi komputer: limity zmienione tutaj zapisują się tam, interwał pomiaru ustawia się tam, a części Pomiar, MQTT oraz API i MCP są tutaj ukryte.
+
+Dodaj jeden bridge dla każdego komputera, na przykład Biuro i Magazyn. Aplikacja śledzi tylko wybrany bridge; jego nazwa jest na początku powiadomień, w menu na pasku menu lub w zasobniku oraz pod tytułem strony Alarmy. Nazwa nie może być pusta ani taka sama jak nazwa innego bridge'a. **Usuń** od razu i bez pytania usuwa bridge z listy; jeśli był wybrany, aplikacja wraca do tego komputera. Wybór zostaje zachowany po ponownym uruchomieniu aplikacji.
+
+Aby połączenie było szyfrowane, przed uruchomieniem `run` wpisz tam jeszcze `tower-bridge-cli config set api.tls true`; jego log i `tower-bridge-cli status` pokażą wtedy odcisk certyfikatu (SHA-256). Tutaj włącz **Szyfrowane połączenie (HTTPS)** i wklej ten odcisk w polu **Odcisk certyfikatu**. Aplikacja połączy się tylko ze zdalnym bridge'em, którego certyfikat do niego pasuje, a innemu nie wyśle nic, nawet tokenu. Jeśli certyfikat później się zmieni (tam usunięty i utworzony ponownie), Pulpit zgłasza, że się nie zgadza, dopóki nie wkleisz nowego odcisku; jeśli nikt go nie wymienił, ktoś może podsłuchiwać połączenie.
+
+Bez HTTPS token i dane są przesyłane bez szyfrowania, więc wtedy używaj zdalnego bridge'a tylko w sieci, której ufasz. Połączenie zaszyfruje też VPN, taki jak Tailscale lub WireGuard, i dosięgnie zdalnego bridge'a również spoza sieci lokalnej; adresem jest wtedy jego adres w VPN. Dopóki aplikacja śledzi zdalny bridge, nie działa w niej serwer API, więc polecenia `tower-bridge-cli` na tym komputerze kończą się kodem wyjścia 3.
 
 ### MQTT {#mqtt}
 
@@ -153,7 +166,7 @@ Po włączeniu **Zezwalaj na sterowanie przekaźnikiem** przekaźnik przyjmuje `
 
 ### API i MCP {#api}
 
-Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. **Token tylko do odczytu** może tylko odczytywać bieżące wartości, historię i alarmy; **Nowy** go zastępuje i kończy dostęp starego.
+Opcjonalny lokalny serwer udostępnia REST API, metryki Prometheus i serwer MCP dla asystentów AI; domyślnie jest wyłączony. Zmiany, takie jak limity alarmów, przełączanie przekaźnika lub zapis NFC Tagu, wymagają **Zezwalaj na zmiany**. Inne komputery muszą wysyłać token dostępu pokazany w ustawieniach. **Token tylko do odczytu** może tylko odczytywać bieżące wartości, historię i alarmy; **Nowy** go zastępuje i kończy dostęp starego. Przy włączonym **HTTPS** muszą też łączyć się przez HTTPS; ustawienia pokazują odcisk certyfikatu (SHA-256), który wklej w Ustawieniach, Bridge na komputerze, który łączy się tutaj. Certyfikat leży w folderze danych jako `api-cert.pem` i `api-key.pem`; aby uzyskać nowy, usuń oba pliki i wyłącz oraz włącz serwer API. Z opcją **Ogłaszaj w sieci** (domyślnie włączona) i **Zezwalaj na dostęp z sieci** inne komputery w sieci znajdą ten serwer w ustawieniach Bridge pod Znalezione w sieci.
 
 ### Pulpit w telefonie {#phone}
 
@@ -187,6 +200,9 @@ Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jed
 
 - **Urządzenie niepodłączone:** sprawdź kabel USB. Z urządzenia może jednocześnie korzystać tylko jeden program, więc zamknij inne narzędzia, które mogą go używać.
 - **Działa już inny TOWER Bridge:** Bridge Module i dane tej aplikacji zajmuje `tower-bridge-cli run` albo jego pulpit. Zakończ go i uruchom aplikację ponownie.
+- **Zdalny bridge niedostępny:** sprawdź **Adres**, czy drugi komputer jest włączony i czy działa na nim `tower-bridge-cli run` z włączonymi `api.enabled` i `api.allow_lan` ([Zdalny bridge](#remote-bridge)).
+- **Zdalny bridge odrzucił token:** wypisz go ponownie na drugim komputerze poleceniem `tower-bridge-cli config get api.token` i wklej w pole **Token dostępu**.
+- **Zdalny bridge nie pozwala na zmiany:** zatrzymaj tam `run`, wykonaj `tower-bridge-cli config set api.allow_control true` i uruchom `run` ponownie.
 - **Brak uprawnień (Linux):** zainstaluj [regułę udev](#install) i podłącz urządzenie ponownie.
 - **Nie znaleziono czujników:** sprawdź, czy moduły i tagi są dobrze osadzone, i naciśnij **Wyszukaj ponownie**. Pozostaw kanały I²C na „Automatycznie” lub ustaw kanał, do którego są podłączone.
 - **Dwa urządzenia pod jednym adresem I²C:** Lux Meter Tag lub Barometer Tag na tym samym kanale co Climate Module używa adresu czujnika modułu i oba podają błędne wartości. Podłącz tag do drugiego kanału. Humidity Tag i Temperature Tag mogą zostać obok Climate Module R2.

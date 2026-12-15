@@ -22,8 +22,9 @@ mod rest;
 mod security;
 mod server;
 pub mod stdio;
+pub mod tls;
 
-pub use http_client::{HttpResponse, request};
+pub use http_client::{Body, HttpResponse, read_body, read_line, request, send};
 pub use server::ApiServer;
 pub use tokio::sync::broadcast;
 
@@ -31,7 +32,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
+use crate::acquisition::RescanOutcome;
+use crate::alerts::{ActiveAlert, AlertEvent, AlertRule, AlertRules};
 use crate::model::{DeviceState, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
@@ -55,6 +57,17 @@ pub enum ApiEvent {
     Reading(Reading),
     Device(DeviceState),
     Alerts(Vec<ActiveAlert>),
+    Relay(Option<RelayInfo>),
+    Nfc(Option<crate::nfc::NfcInfo>),
+    Gps(Option<crate::gps::GpsInfo>),
+    Alert(AlertEvent),
+}
+
+impl ApiEvent {
+    /// Whether the read-only token may see this event.
+    pub fn read_only(&self) -> bool {
+        matches!(self, Self::Reading(_) | Self::Device(_) | Self::Alerts(_))
+    }
 }
 
 /// Identity reported by the API and the MCP server.
@@ -94,6 +107,8 @@ pub trait ApiBackend: Send + Sync + 'static {
         false
     }
     fn history(&self, from: i64, to: i64, max_points: usize) -> Result<History, ApiError>;
+    /// Time of the first and the last stored reading; `None` when there are none.
+    fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError>;
     /// CSV export of individual readings in `[from, to)`.
     /// Write the readings of the range as CSV into `out`, row by row.
     fn csv(&self, from: i64, to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError>;
@@ -105,7 +120,7 @@ pub trait ApiBackend: Send + Sync + 'static {
     /// Blink the bridge LED.
     fn identify(&self) -> Result<(), ApiError>;
     /// Look for the sensors again.
-    fn rescan(&self) -> Result<(), ApiError>;
+    fn rescan(&self) -> Result<RescanOutcome, ApiError>;
     /// The Relay Module, when one is connected.
     fn relay(&self) -> Option<RelayInfo>;
     /// What the GPS Module knows, when one is connected.
@@ -323,6 +338,9 @@ pub(crate) mod testing {
                 eco2: Vec::new(),
             })
         }
+        fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError> {
+            Ok(Some((NOW - 86_400_000, NOW)))
+        }
         fn csv(&self, _from: i64, _to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {
             out.write_all(b"timestamp,unix_ms\n")
                 .map_err(|e| ApiError::Internal(e.to_string()))
@@ -367,10 +385,10 @@ pub(crate) mod testing {
             }
             Ok(())
         }
-        fn rescan(&self) -> Result<(), ApiError> {
+        fn rescan(&self) -> Result<RescanOutcome, ApiError> {
             let wait = self.rescan_time.lock().map(|d| *d).unwrap_or_default();
             std::thread::sleep(wait);
-            Ok(())
+            Ok(RescanOutcome::NoModule)
         }
         fn relay(&self) -> Option<RelayInfo> {
             self.relay.lock().ok().and_then(|r| *r)

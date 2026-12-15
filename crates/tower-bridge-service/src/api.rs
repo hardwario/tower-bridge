@@ -6,10 +6,10 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
-use tower_bridge_core::acquisition::AcqError;
+use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{
-    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio,
+    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio, tls,
 };
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
 use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
@@ -18,15 +18,16 @@ use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, History
 use tracing::warn;
 
 use crate::lock::InstanceLock;
+use crate::mdns::Announcer;
 use crate::paths::Paths;
 use crate::service::Mode;
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, ServiceState};
 
-/// Running server, if any, keyed by its bind address.
 #[derive(Default)]
 pub(crate) struct ApiController {
-    server: Mutex<Option<(SocketAddr, ApiServer)>>,
+    server: Mutex<Option<((SocketAddr, bool), ApiServer)>>,
+    announcer: Mutex<Option<(u16, Announcer)>>,
 }
 
 /// Where the server listens with these settings.
@@ -52,14 +53,23 @@ pub fn lan_address() -> Option<Ipv4Addr> {
 
 impl ServiceState {
     /// Start, stop or re-bind the server to match the settings. Token, MCP
-    /// and control switches are read live and need no restart.
+    /// and control switches are read live and need no restart. HTTPS uses the
+    /// certificate in the data folder, created on its first use.
     pub(crate) fn apply_api(&self) {
         let settings = self.settings();
-        let serve = settings.api.enabled && self.mode == Mode::Full;
-        let desired = serve.then(|| bind_addr(&settings));
+        let serve = settings.api.enabled && self.mode == Mode::Full && !self.is_remote(&settings);
+        let desired = serve.then(|| {
+            (
+                bind_addr(&settings),
+                settings.api.allow_lan && settings.api.tls,
+            )
+        });
         let mut guard = self.api_server.server.lock();
-        let current = guard.as_ref().map(|(addr, _)| *addr);
+        let current = guard.as_ref().map(|(key, _)| *key);
         if current == desired && !matches!(*self.api.read(), ApiState::Error { .. }) {
+            let port = guard.as_ref().map(|(_, server)| server.local_addr().port());
+            drop(guard);
+            self.announce(&settings, port);
             return;
         }
         if let Some((_, mut server)) = guard.take() {
@@ -69,37 +79,65 @@ impl ServiceState {
         let mut listening = None;
         let state = match desired {
             None => ApiState::Disabled,
-            Some(addr) => match ApiServer::start(
-                addr,
-                Arc::new(Backend {
+            Some((addr, https)) => {
+                let backend = Arc::new(Backend {
                     state: self.me.clone(),
-                }),
-            ) {
-                Ok(server) => {
-                    let port = server.local_addr().port();
-                    listening = Some(port);
-                    *guard = Some((addr, server));
-                    ApiState::Running {
-                        address: addr.to_string(),
-                        url: format!("http://127.0.0.1:{port}"),
+                });
+                let started = https
+                    .then(|| {
+                        tls::load_or_create(&self.paths.api_cert_file(), &self.paths.api_key_file())
+                    })
+                    .transpose()
+                    .and_then(|identity| {
+                        let fingerprint = identity.as_ref().map(|i| i.fingerprint.clone());
+                        Ok((ApiServer::start(addr, backend, identity)?, fingerprint))
+                    });
+                match started {
+                    Ok((server, fingerprint)) => {
+                        let port = server.local_addr().port();
+                        listening = Some(port);
+                        *guard = Some(((addr, https), server));
+                        ApiState::Running {
+                            address: addr.to_string(),
+                            url: format!("http://127.0.0.1:{port}"),
+                            fingerprint,
+                        }
+                    }
+                    Err(e) => {
+                        warn!("API server on {addr} did not start: {e}");
+                        ApiState::Error {
+                            port: addr.port(),
+                            message: e.to_string(),
+                        }
                     }
                 }
-                Err(e) => {
-                    warn!("API server: cannot listen on {addr}: {e}");
-                    ApiState::Error {
-                        port: addr.port(),
-                        message: e.to_string(),
-                    }
-                }
-            },
+            }
         };
+        let port = guard.as_ref().map(|(_, server)| server.local_addr().port());
         drop(guard);
         self.write_api_port(listening);
+        self.announce(&settings, port);
         *self.api.write() = state.clone();
         self.observer().api(self, &state);
     }
 
+    fn announce(&self, settings: &Settings, port: Option<u16>) {
+        let port = port.filter(|_| settings.api.allow_lan && settings.api.announce);
+        let mut announcer = self.api_server.announcer.lock();
+        if announcer.as_ref().map(|(p, _)| *p) == port {
+            return;
+        }
+        *announcer = None;
+        if let Some(port) = port {
+            match Announcer::new(port, &self.version) {
+                Ok(a) => *announcer = Some((port, a)),
+                Err(e) => warn!("mDNS: cannot announce the API server: {e}"),
+            }
+        }
+    }
+
     pub(crate) fn stop_api(&self) {
+        self.api_server.announcer.lock().take();
         self.write_api_port(None);
         if let Some((_, mut server)) = self.api_server.server.lock().take() {
             server.stop();
@@ -217,6 +255,10 @@ impl ApiBackend for Backend {
         store::history(&conn, &query).map_err(|e| ApiError::Internal(e.to_string()))
     }
 
+    fn data_range(&self) -> Result<Option<(i64, i64)>, ApiError> {
+        store::data_range(&self.reader()?).map_err(|e| ApiError::Internal(e.to_string()))
+    }
+
     fn csv(&self, from: i64, to: i64, out: &mut dyn std::io::Write) -> Result<(), ApiError> {
         let conn = self.reader()?;
         let settings = self.state()?.settings();
@@ -260,8 +302,8 @@ impl ApiBackend for Backend {
         self.state()?.identify().map_err(api_error)
     }
 
-    fn rescan(&self) -> Result<(), ApiError> {
-        self.state()?.rescan().map(|_| ()).map_err(api_error)
+    fn rescan(&self) -> Result<RescanOutcome, ApiError> {
+        self.state()?.rescan().map_err(api_error)
     }
 
     fn relay(&self) -> Option<RelayInfo> {
@@ -327,6 +369,7 @@ fn api_error(e: AcqError) -> ApiError {
             ApiError::Unavailable(e.to_string())
         }
         AcqError::Nfc(m) | AcqError::Bus(m) => ApiError::Internal(m),
+        AcqError::ControlDisabled => ApiError::Forbidden(e.to_string()),
     }
 }
 
@@ -346,4 +389,94 @@ pub fn mcp_stdio(paths: &Paths, info: ApiInfo) -> Result<(), String> {
         }
     };
     stdio::run(info, target).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{SocketAddr, TcpListener};
+    use std::time::{Duration, Instant};
+
+    use tower_bridge_core::api::request;
+    use tower_bridge_core::model::Values;
+    use tower_bridge_core::store::Store;
+
+    use super::*;
+    use crate::observer::Silent;
+    use crate::service::{Service, ServiceConfig};
+
+    #[test]
+    fn a_week_of_history_loads_quickly() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths {
+            data_dir: dir.path().to_path_buf(),
+            portable: false,
+            custom: true,
+        };
+        let to = tower_bridge_core::acquisition::unix_ms();
+        let from = to - 7 * 86_400_000;
+        let readings: Vec<Reading> = (from..to)
+            .step_by(20_000)
+            .flat_map(|ts| {
+                [0u8, 1].map(|channel| Reading {
+                    ts,
+                    device: "SN1".into(),
+                    channel,
+                    values: Values {
+                        temperature: Some(20.0 + (ts % 1000) as f64 / 100.0),
+                        humidity: Some(40.0),
+                        illuminance: Some(300.0),
+                        pressure: Some(100_000.0),
+                        co2: None,
+                        voc: None,
+                        eco2: None,
+                    },
+                    altitude: None,
+                    sensor_id: None,
+                })
+            })
+            .collect();
+        Store::open(&paths.db_file())?.insert_many(&readings)?;
+        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let mut settings = Settings::default();
+        settings.api.enabled = true;
+        settings.api.port = port;
+        settings.save(&paths.settings_file())?;
+        let service = Service::start(ServiceConfig {
+            paths,
+            mode: Mode::Full,
+            simulated: true,
+            program: "test".into(),
+            version: "0".into(),
+            observer: Arc::new(Silent),
+            remote_bridge: false,
+        })?;
+        let started = Instant::now();
+        while !matches!(*service.api.read(), ApiState::Running { .. }) {
+            assert!(started.elapsed() < Duration::from_secs(10), "no API server");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let get = |path: &str| request(addr, "GET", path, &[], b"", Duration::from_secs(30));
+
+        let t = Instant::now();
+        let r = get(&format!(
+            "/api/v1/readings?from={from}&to={to}&max_points=900"
+        ))?;
+        let history_time = t.elapsed();
+        assert_eq!(r.status, 200);
+        let h: History = serde_json::from_slice(&r.body)?;
+        assert!((300..=900).contains(&h.t.len()), "{} points", h.t.len());
+
+        let t = Instant::now();
+        let r = get(&format!("/api/v1/readings.csv?from={from}&to={to}"))?;
+        let csv_time = t.elapsed();
+        assert_eq!(r.status, 200);
+        let lines = r.body.iter().filter(|&&b| b == b'\n').count();
+        assert_eq!(lines, readings.len() + 1);
+
+        service.shutdown(Duration::from_secs(2));
+        assert!(history_time < Duration::from_secs(2), "{history_time:?}");
+        assert!(csv_time < Duration::from_secs(5), "{csv_time:?}");
+        Ok(())
+    }
 }

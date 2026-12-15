@@ -49,6 +49,8 @@ export const pl: Messages = {
     academy: "Otwórz HARDWARIO Academy",
     collapse: "Zwiń",
     expand: "Rozwiń panel boczny",
+    bridge: "Bridge",
+    thisComputer: "Ten komputer",
     activeAlerts: p({
       one: "{n} aktywny alarm",
       few: "{n} aktywne alarmy",
@@ -79,6 +81,27 @@ export const pl: Messages = {
       "Inny program (na przykład enmon lub HARDWARIO Playground) ma otwarte urządzenie. Zamknij go, a TOWER Bridge połączy się automatycznie.",
     errorTitle: "Błąd Bridge Module",
     errorBody: "{message}. Ponawianie.",
+    remoteUnreachableTitle: "Zdalny bridge niedostępny",
+    remoteUnreachableBody:
+      "Sprawdź adres w Ustawieniach, Bridge i czy na tamtym komputerze działa TOWER Bridge lub tower-bridge-cli run z włączonym serwerem API i dostępem z sieci. Ponawianie. ({message})",
+    remoteUnauthorizedTitle: "Zdalny bridge odrzucił token",
+    remoteUnauthorizedBody:
+      "Wpisz jego token dostępu w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
+    remoteFailedTitle: "Błąd zdalnego bridge'a",
+    remoteFailedBody:
+      "Zdalny bridge odpowiedział błędem ({message}). Jeśli działa na nim inna wersja TOWER Bridge niż tutaj, zaktualizuj starszą. Ponawianie.",
+    remoteOwnAddressTitle: "Adres zdalnego bridge'a to ten komputer",
+    remoteOwnAddressBody:
+      "Adres w Ustawieniach, Bridge wskazuje na ten komputer i nic pod nim nie odpowiada. Wpisz adres komputera, do którego podłączony jest TOWER Bridge Module.",
+    remoteUntrustedTitle: "Brak odcisku certyfikatu zdalnego bridge'a",
+    remoteUntrustedBody:
+      "Wklej odcisk certyfikatu zdalnego bridge'a w Ustawieniach, Bridge. Na tamtym komputerze wypisze go {command}.",
+    remoteMismatchTitle: "Certyfikat zdalnego bridge'a się nie zgadza",
+    remoteMismatchBody:
+      "Jego odcisk różni się od odcisku w Ustawieniach, Bridge. Skopiuj odcisk ponownie z tamtego komputera, gdzie wypisuje go {command}. Jeśli nikt tam nie wymienił certyfikatu, ktoś może podsłuchiwać połączenie.",
+    remoteHttpsTitle: "Zdalny bridge i ta aplikacja nie zgadzają się co do HTTPS",
+    remoteHttpsBody:
+      "Po jednej stronie HTTPS jest włączone, a po drugiej wyłączone. W Ustawieniach, Bridge ustaw Szyfrowane połączenie (HTTPS) tak samo jak w zdalnym bridge'u: na tamtym komputerze pokazują to Ustawienia, API i MCP albo polecenie {command}.",
     noModuleTitle: "Nie znaleziono czujników",
     noModuleBody:
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",
@@ -109,6 +132,8 @@ export const pl: Messages = {
     rescanNone: "Nie znaleziono czujników.",
     notConnectedError: "TOWER Bridge Module nie jest podłączony.",
     actionFailed: "Niepowodzenie: {error}",
+    remote: "Zdalny bridge",
+    controlDisabled: "Zdalny bridge nie pozwala na zmiany: włącz na nim Zezwalaj na zmiany (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -263,6 +288,35 @@ export const pl: Messages = {
     iconOnly: "Tylko ikona",
     openAtLogin: "Uruchamiaj przy logowaniu",
     openAtLoginHint: "Automatycznie uruchamiaj TOWER Bridge po zalogowaniu.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Bridge'e na innych komputerach (np. Raspberry Pi), na których działa TOWER Bridge lub tower-bridge-cli run z dostępem z sieci. Który z nich śledzi aplikacja, wybierasz w menu u góry panelu bocznego. Bez HTTPS token jest przesyłany bez szyfrowania: używaj go wtedy tylko w zaufanej sieci.",
+      name: "Nazwa",
+      add: "Dodaj bridge",
+      remove: "Usuń",
+      newName: "Bridge {n}",
+      nameTaken: "Tę nazwę ma już inny bridge.",
+      nameEmpty: "Bridge musi mieć nazwę.",
+      address: "Adres",
+      addressHint: "Nazwa hosta lub adres IP, z :port, jeśli nie 8180, na przykład raspberrypi.local.",
+      token: "Token dostępu",
+      tokenHint: "Token dostępu zdalnego bridge'a; na tamtym komputerze wypisze go tower-bridge-cli config get api.token.",
+      https: "Szyfrowane połączenie (HTTPS)",
+      httpsHint: "Włącz, gdy zdalny bridge ma włączone HTTPS. Bez niego token jest przesyłany bez szyfrowania.",
+      fingerprint: "Odcisk certyfikatu",
+      fingerprintHint:
+        "Skopiuj go ze zdalnego bridge'a: wypisuje go tam tower-bridge-cli status, gdy działa run, aplikacja pokazuje go w Ustawieniach, API i MCP.",
+      found: "Znalezione w sieci",
+      searching: "Wyszukiwanie…",
+      noneFound:
+        "Nic nie znaleziono. Drugi komputer musi mieć włączony serwer API, Zezwalaj na dostęp z sieci i Ogłaszaj w sieci, a sieć nie może blokować mDNS. Adres możesz też wpisać ręcznie.",
+      searchFailed: "Wyszukiwanie nie powiodło się. Sprawdź, czy ten komputer jest podłączony do sieci.",
+      searchAgain: "Szukaj ponownie",
+      choose: "Wybierz…",
+      pickHint: "Wybór dodaje go jako nowy bridge: następnie wpisz token dostępu wybranego bridge'a.",
+      allAdded: "Znalezione są już na liście powyżej.",
+    },
     measurement: "Pomiar",
     seaLevel: "Ciśnienie na poziomie morza",
     seaLevelHint: "Wartość odniesienia do szacowania wysokości (standardowo 1013,25 hPa).",
@@ -305,6 +359,11 @@ export const pl: Messages = {
       port: "Port serwera API",
       allowLan: "Zezwalaj na dostęp z sieci",
       allowLanHint: "Nasłuchuj na wszystkich interfejsach. Inne komputery muszą wysyłać token dostępu.",
+      https: "HTTPS",
+      httpsHint: "Inne komputery muszą łączyć się przez HTTPS. Bez niego token i dane idą przez sieć bez szyfrowania. Certyfikat powstaje w folderze danych; programy na tym komputerze mogą nadal używać HTTP na 127.0.0.1.",
+      fingerprint: "Odcisk certyfikatu (SHA-256): wklej go w Ustawieniach, Bridge na komputerze, który łączy się tutaj",
+      announce: "Ogłaszaj w sieci",
+      announceHint: "Inne komputery w sieci znajdą ten komputer w części Znalezione w sieci. Tylko z Zezwalaj na dostęp z sieci.",
       mcp: "Serwer MCP",
       mcpHint: "Narzędzia dla asystentów AI (Claude, Cursor, VS Code…) pod adresem /mcp.",
       allowControl: "Zezwalaj na zmiany",

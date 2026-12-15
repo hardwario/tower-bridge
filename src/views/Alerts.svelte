@@ -43,6 +43,7 @@
   <header class="page-head">
     <h1>{t().alerts.title}</h1>
   </header>
+  {#if live.remote}<p class="bridge-name muted">{live.remote.name}</p>{/if}
 
   {#if live.settings}
     {@const s = live.settings}
@@ -108,6 +109,9 @@
 </div>
 
 <style>
+  .bridge-name {
+    margin: -12px 0 0;
+  }
   .empty {
     padding: 16px 14px;
   }

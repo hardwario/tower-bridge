@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api, errorMessage } from "../lib/api";
   import CopyBlock from "../lib/components/CopyBlock.svelte";
   import Field from "../lib/components/Field.svelte";
@@ -21,6 +22,7 @@
     type ChannelMode,
     type DateFormat,
     type DecimalSeparator,
+    type FoundBridge,
     type Metric,
     type SensorSource,
     type TemperatureUnit,
@@ -29,8 +31,78 @@
 
   const RETENTION = [7, 30, 90, 180, 365, 730, 1825];
   let loginError = $state<string | null>(null);
+  let nameProblem = $state<{ i: number; text: string } | null>(null);
 
   const st = $derived(t().settings);
+
+  function renameBridge(i: number, input: HTMLInputElement) {
+    const remotes = live.settings?.bridge.remotes ?? [];
+    const old = remotes[i].name;
+    const name = input.value.trim();
+    const problem = !name
+      ? st.bridge.nameEmpty
+      : remotes.some((r, j) => j !== i && r.name === name)
+        ? st.bridge.nameTaken
+        : null;
+    nameProblem = problem ? { i, text: problem } : null;
+    if (problem) {
+      input.value = old;
+      return;
+    }
+    live.save((x) => {
+      x.bridge.remotes[i].name = name;
+      if (x.bridge.selected === old) x.bridge.selected = name;
+    });
+  }
+
+  function addBridge() {
+    live.save((x) => {
+      const name = (n: number) => fill(st.bridge.newName, { n });
+      let n = 1;
+      while (x.bridge.remotes.some((r) => r.name === name(n))) n++;
+      x.bridge.remotes.push({ name: name(n), address: "", token: "", tls: false, fingerprint: "" });
+    });
+  }
+
+  let found = $state<FoundBridge[] | null>(null);
+  let searchFailed = $state(false);
+
+  async function search() {
+    found = null;
+    searchFailed = false;
+    try {
+      found = await api.findBridges();
+    } catch (e) {
+      console.error("find_bridges:", e);
+      searchFailed = true;
+      found = [];
+    }
+  }
+
+  $effect(() => {
+    untrack(search);
+  });
+
+  /** Adds a bridge found on the network, unless one with its address is there. */
+  function addFound(b: FoundBridge) {
+    live.save((x) => {
+      if (x.bridge.remotes.some((r) => r.address === b.address)) return;
+      let name = b.name;
+      for (let n = 2; x.bridge.remotes.some((r) => r.name === name); n++) name = `${b.name} (${n})`;
+      x.bridge.remotes.push({ name, address: b.address, token: "", tls: false, fingerprint: "" });
+    });
+  }
+
+  const notAdded = $derived(
+    found?.filter((f) => !live.settings?.bridge.remotes.some((r) => r.address === f.address)) ?? [],
+  );
+
+  function foundHint(): string {
+    if (found === null) return st.bridge.searching;
+    if (searchFailed) return st.bridge.searchFailed;
+    if (!found.length) return st.bridge.noneFound;
+    return notAdded.length ? st.bridge.pickHint : st.bridge.allAdded;
+  }
 
   /** Today at 14:05, so the examples show the 12/24-hour difference. */
   const sample = new Date().setHours(14, 5, 0, 0);
@@ -152,6 +224,7 @@
 
   {#if live.settings}
     {@const s = live.settings}
+    {@const remote = live.remote !== undefined}
     <Section title={st.general}>
       <Field label={st.appearance}>
         <SegmentedControl
@@ -259,6 +332,98 @@
       </Field>
     </Section>
 
+    <Section title={st.bridge.title} description={st.bridge.description}>
+      {#each s.bridge.remotes as r, i (i)}
+        <Field label={st.bridge.name} hint={nameProblem?.i === i ? nameProblem.text : undefined}>
+          <input
+            class="input"
+            value={r.name}
+            spellcheck="false"
+            autocomplete="off"
+            onchange={(e) => renameBridge(i, e.currentTarget)}
+          />
+          <button
+            class="btn"
+            onclick={() => {
+              nameProblem = null;
+              live.save((x) => x.bridge.remotes.splice(i, 1));
+            }}
+          >
+            {st.bridge.remove}
+          </button>
+        </Field>
+        <Field label={st.bridge.address} hint={st.bridge.addressHint}>
+          <input
+            class="input"
+            value={r.address}
+            placeholder="raspberrypi.local"
+            spellcheck="false"
+            autocomplete="off"
+            onchange={(e) => live.save((x) => (x.bridge.remotes[i].address = e.currentTarget.value))}
+          />
+        </Field>
+        <Field label={st.bridge.token} hint={st.bridge.tokenHint}>
+          <input
+            class="input"
+            type="password"
+            value={r.token}
+            autocomplete="off"
+            onchange={(e) => live.save((x) => (x.bridge.remotes[i].token = e.currentTarget.value))}
+          />
+        </Field>
+        <Field label={st.bridge.https} hint={st.bridge.httpsHint}>
+          <Toggle
+            checked={r.tls}
+            label={st.bridge.https}
+            onchange={(v) => live.save((x) => (x.bridge.remotes[i].tls = v))}
+          />
+        </Field>
+        {#if r.tls}
+          <Field label={st.bridge.fingerprint} hint={st.bridge.fingerprintHint}>
+            <input
+              class="input"
+              value={r.fingerprint}
+              spellcheck="false"
+              autocomplete="off"
+              onchange={(e) => {
+                const hex = (e.currentTarget.value.split("=").pop() ?? "").toUpperCase().replace(/[^0-9A-F]/g, "");
+                const fingerprint = hex.replace(/(..)(?=.)/g, "$1:");
+                e.currentTarget.value = fingerprint;
+                live.save((x) => (x.bridge.remotes[i].fingerprint = fingerprint));
+              }}
+            />
+          </Field>
+        {/if}
+      {/each}
+      <Field label={st.bridge.found} hint={foundHint()}>
+        {#if notAdded.length}
+          <select
+            class="select"
+            aria-label={st.bridge.found}
+            value=""
+            onchange={(e) => {
+              const b = notAdded.find((f) => f.address === e.currentTarget.value);
+              e.currentTarget.value = "";
+              if (b) addFound(b);
+            }}
+          >
+            <option value="" disabled>{st.bridge.choose}</option>
+            {#each notAdded as b (b.name)}
+              <option value={b.address}>{b.name} ({b.address.split(":")[0]}{b.version ? `, v${b.version}` : ""})</option>
+            {/each}
+          </select>
+        {/if}
+        <button class="btn" disabled={found === null} onclick={search}>
+          <Icon name="refresh" size={14} />
+          {st.bridge.searchAgain}
+        </button>
+      </Field>
+      <div class="add-bridge">
+        <button class="btn" onclick={addBridge}><Icon name="plus" size={14} /> {st.bridge.add}</button>
+      </div>
+    </Section>
+
+    {#if !remote}
     <Section title={st.measurement}>
       <Field label={st.seaLevel} hint={st.seaLevelHint}>
         <input
@@ -401,6 +566,19 @@
       <Field label={st.api.allowLan} hint={st.api.allowLanHint}>
         <Toggle checked={s.api.allow_lan} label={st.api.allowLan} onchange={(v) => live.save((x) => (x.api.allow_lan = v))} />
       </Field>
+      <Field label={st.api.announce} hint={st.api.announceHint}>
+        <Toggle checked={s.api.announce} label={st.api.announce} onchange={(v) => live.save((x) => (x.api.announce = v))} />
+      </Field>
+      {#if s.api.allow_lan}
+        <Field label={st.api.https} hint={st.api.httpsHint}>
+          <Toggle checked={s.api.tls} label={st.api.https} onchange={(v) => live.save((x) => (x.api.tls = v))} />
+        </Field>
+        {#if s.api.tls && live.api.status === "running" && live.api.fingerprint}
+          <div class="topics">
+            <CopyBlock label={st.api.fingerprint} text={live.api.fingerprint} />
+          </div>
+        {/if}
+      {/if}
       <Field label={st.api.mcp} hint={st.api.mcpHint}>
         <Toggle checked={s.api.mcp} label={st.api.mcp} onchange={(v) => live.save((x) => (x.api.mcp = v))} />
       </Field>
@@ -433,8 +611,10 @@
         </div>
       {/if}
     </Section>
+    {/if}
 
     <Section title={st.data}>
+      {#if !remote}
       <Field label={st.keepHistory}>
         <select
           class="select"
@@ -448,6 +628,7 @@
             >{/if}
         </select>
       </Field>
+      {/if}
       <Field label={st.dataFolder} hint={live.app?.data_dir}>
         {#if live.app?.portable}<span class="badge">{st.portable}</span>{/if}
         <button class="btn" onclick={() => api.openDataFolder()}><Icon name="folder" size={14} /> {t().common.open}</button>
@@ -488,6 +669,9 @@
 </div>
 
 <style>
+  .add-bridge {
+    padding: 10px 14px;
+  }
   .topics {
     padding: 12px 14px 14px;
     display: flex;

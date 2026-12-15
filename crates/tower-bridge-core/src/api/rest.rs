@@ -137,6 +137,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .route("/api/v1/status", get(status))
         .route("/api/v1/readings/latest", get(latest))
         .route("/api/v1/readings", get(readings))
+        .route("/api/v1/readings/range", get(readings_range))
         .route("/api/v1/readings.csv", get(readings_csv))
         .route("/api/v1/events", get(events))
         .route("/api/v1/alerts", get(alerts))
@@ -226,6 +227,7 @@ async fn index(State(ctx): State<Ctx>) -> Json<Value> {
             "status": "/api/v1/status",
             "latest": "/api/v1/readings/latest",
             "history": "/api/v1/readings?hours=24",
+            "range": "/api/v1/readings/range",
             "csv": "/api/v1/readings.csv?hours=24",
             "events": "/api/v1/events",
             "alerts": "/api/v1/alerts",
@@ -304,6 +306,8 @@ async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Respon
         .clone()
         .try_acquire_owned()
         .map_err(|_| too_many(MAX_STREAMS))?;
+    // The read-only token sees readings, the device state and the active alerts only.
+    let full = read_permit.is_none();
     let permit = (permit, read_permit);
     let rx = ctx
         .backend
@@ -311,17 +315,20 @@ async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Respon
         .ok_or_else(|| ApiError::Unavailable("no live events".into()))?;
     let policy = ctx.backend.policy();
     let token = (policy.token, policy.read_token);
-    let first = snapshot(ctx.backend.as_ref());
+    let first = snapshot(ctx.backend.as_ref(), full);
     let state = (rx, permit, ctx.backend.clone(), token);
     let changes =
-        futures_util::stream::unfold(state, |(mut rx, permit, backend, token)| async move {
-            let event = match rx.recv().await {
-                Ok(e) => sse_event(e),
-                Err(RecvError::Lagged(_)) => {
-                    rx = rx.resubscribe();
-                    snapshot(backend.as_ref())
+        futures_util::stream::unfold(state, move |(mut rx, permit, backend, token)| async move {
+            let event = loop {
+                match rx.recv().await {
+                    Ok(e) if full || e.read_only() => break sse_event(e),
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(_)) => {
+                        rx = rx.resubscribe();
+                        break snapshot(backend.as_ref(), full);
+                    }
+                    Err(RecvError::Closed) => return None,
                 }
-                Err(RecvError::Closed) => return None,
             };
             let policy = backend.policy();
             ((policy.token, policy.read_token) == token)
@@ -339,13 +346,19 @@ async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Respon
         .into_response())
 }
 
-fn snapshot(backend: &dyn ApiBackend) -> Result<Event, axum::Error> {
-    Event::default().event("snapshot").json_data(json!({
+fn snapshot(backend: &dyn ApiBackend, full: bool) -> Result<Event, axum::Error> {
+    let mut data = json!({
         "device": backend.device(),
         "readings": backend.latest(),
         "active_alerts": backend.active_alerts(),
         "temperature_unit": if backend.fahrenheit() { "fahrenheit" } else { "celsius" },
-    }))
+    });
+    if full {
+        data["relay"] = json!(backend.relay());
+        data["nfc"] = json!(backend.nfc());
+        data["gps"] = json!(backend.gps());
+    }
+    Event::default().event("snapshot").json_data(data)
 }
 
 fn sse_event(e: ApiEvent) -> Result<Event, axum::Error> {
@@ -353,6 +366,10 @@ fn sse_event(e: ApiEvent) -> Result<Event, axum::Error> {
         ApiEvent::Reading(r) => Event::default().event("reading").json_data(r),
         ApiEvent::Device(d) => Event::default().event("device").json_data(d),
         ApiEvent::Alerts(a) => Event::default().event("alerts").json_data(a),
+        ApiEvent::Relay(r) => Event::default().event("relay").json_data(r),
+        ApiEvent::Nfc(n) => Event::default().event("nfc").json_data(n),
+        ApiEvent::Gps(g) => Event::default().event("gps").json_data(g),
+        ApiEvent::Alert(a) => Event::default().event("alert").json_data(a),
     }
 }
 
@@ -397,6 +414,14 @@ async fn readings(
     let backend = ctx.backend.clone();
     let h = blocking(move || backend.history(from, to, max_points)).await?;
     Ok(Json(serde_json::to_value(h).unwrap_or_default()))
+}
+
+async fn readings_range(State(ctx): State<Ctx>) -> HttpResult<Response> {
+    let backend = ctx.backend.clone();
+    Ok(match blocking(move || backend.data_range()).await? {
+        Some((first, last)) => Json(json!({ "first": first, "last": last })).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 async fn readings_csv(
@@ -587,8 +612,10 @@ async fn identify(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
 async fn rescan(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     require_control(&ctx)?;
     let backend = ctx.backend.clone();
-    blocking(move || backend.rescan()).await?;
-    Ok(Json(json!({ "ok": true })))
+    let outcome = blocking(move || backend.rescan()).await?;
+    let mut body = serde_json::to_value(outcome).unwrap_or_default();
+    body["ok"] = json!(true);
+    Ok(Json(body))
 }
 
 fn no_relay() -> HttpError {

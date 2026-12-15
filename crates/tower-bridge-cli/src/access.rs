@@ -29,6 +29,7 @@ use tower_bridge_service::{
 
 use crate::exit;
 use crate::remote::Remote;
+use tower_bridge_service::remote::Client;
 
 /// The global options every command needs.
 #[derive(Clone, Debug)]
@@ -124,6 +125,18 @@ impl Access {
         let paths = ctx.paths()?;
         if let Some(holder) = InstanceLock::holder(&paths.lock_file()) {
             let settings = Settings::read(&paths.settings_file());
+            if let Some(remote) = settings.bridge.selected()
+                && holder.program.as_deref() != Some("tower-bridge-cli")
+            {
+                return Err(crate::failure(
+                    exit::BUSY,
+                    format!(
+                        "{holder} is running and follows the remote bridge at {}",
+                        remote.address
+                    ),
+                    Some("run the command on that computer, or stop it"),
+                ));
+            }
             let Some(port) = api_port(&paths) else {
                 return Err(crate::failure(
                     exit::BUSY,
@@ -149,6 +162,7 @@ impl Access {
             program: "tower-bridge-cli".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             observer,
+            remote_bridge: false,
         }) {
             Ok(service) => Ok(Access::Local(service)),
             // Started in the meantime.
@@ -186,15 +200,15 @@ impl Access {
                 })
             }
             Access::Remote(r) => {
-                let status = r.status()?;
+                let status = r.run(Client::status)?;
                 // The unit is a display setting: ours, read again each time.
                 let settings = Settings::read(&r.settings_file);
                 Ok(Snapshot {
                     device: status.device,
-                    latest: r.latest()?,
+                    latest: r.run(Client::latest)?,
                     relay: status.relay,
                     nfc: status.nfc,
-                    gps: r.gps()?,
+                    gps: r.run(Client::gps)?,
                     active_alerts: status.active_alerts,
                     mqtt: status.mqtt,
                     sample_interval_ms: status.sample_interval_ms,
@@ -256,7 +270,7 @@ impl Access {
 
     pub fn history(&self, ctx: &Ctx, from: i64, to: i64, max_points: usize) -> Result<History> {
         match self {
-            Access::Remote(r) => r.history(from, to, max_points),
+            Access::Remote(r) => r.run(|c| c.history(from, to, max_points)),
             Access::Local(s) => {
                 local_history(ctx, from, to, max_points, s.settings().sample_interval_ms)
             }
@@ -266,21 +280,21 @@ impl Access {
     pub fn identify(&self) -> Result<()> {
         match self {
             Access::Local(s) => s.identify().map_err(acq),
-            Access::Remote(r) => r.identify(),
+            Access::Remote(r) => r.run(Client::identify),
         }
     }
 
     pub fn rescan(&self) -> Result<()> {
         match self {
             Access::Local(s) => s.rescan().map(|_| ()).map_err(acq),
-            Access::Remote(r) => r.rescan(),
+            Access::Remote(r) => r.run(Client::rescan).map(|_| ()),
         }
     }
 
     pub fn set_relay(&self, state: bool) -> Result<RelayInfo> {
         match self {
             Access::Local(s) => s.set_relay(state).map_err(acq),
-            Access::Remote(r) => r.set_relay(state),
+            Access::Remote(r) => r.run(|c| c.set_relay(state)),
         }
     }
 
@@ -289,14 +303,14 @@ impl Access {
             Access::Local(s) => s
                 .pulse_relay(state, ms.map(Duration::from_millis))
                 .map_err(acq),
-            Access::Remote(r) => r.pulse_relay(state, ms),
+            Access::Remote(r) => r.run(|c| c.pulse_relay(state, ms)),
         }
     }
 
     pub fn write_nfc(&self, url: &str) -> Result<NfcInfo> {
         match self {
             Access::Local(s) => s.write_nfc_url(url.to_string()).map_err(acq),
-            Access::Remote(r) => r.write_nfc(url),
+            Access::Remote(r) => r.run(|c| c.write_nfc(url)),
         }
     }
 
@@ -339,6 +353,7 @@ fn acq(e: AcqError) -> anyhow::Error {
         }
         AcqError::NoNfc => crate::failure(exit::NOT_FOUND, "no TOWER NFC Tag is connected", None),
         AcqError::Nfc(m) | AcqError::Bus(m) => anyhow::anyhow!(m),
+        AcqError::ControlDisabled => anyhow::anyhow!(e),
     }
 }
 
@@ -368,7 +383,13 @@ pub fn device_failure(d: &DeviceState) -> Option<anyhow::Error> {
                 "the i2c-dev kernel module is not loaded",
                 Some("sudo modprobe i2c-dev"),
             ),
-            DeviceErrorKind::Failed => crate::failure(exit::ERROR, message.clone(), None),
+            DeviceErrorKind::Failed
+            | DeviceErrorKind::Unreachable
+            | DeviceErrorKind::Unauthorized
+            | DeviceErrorKind::RemoteFailed
+            | DeviceErrorKind::OwnAddress
+            | DeviceErrorKind::UntrustedCertificate
+            | DeviceErrorKind::HttpsMismatch => crate::failure(exit::ERROR, message.clone(), None),
         }),
         DeviceState::Searching => Some(crate::failure(
             exit::NOT_FOUND,

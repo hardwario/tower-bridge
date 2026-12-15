@@ -289,6 +289,38 @@ impl ChartStyles {
     }
 }
 
+/// Another instance's bridge, followed through its API.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct RemoteBridge {
+    pub name: String,
+    /// The remote instance's API server, `host` or `host:port`.
+    pub address: String,
+    pub token: String,
+    /// Connect over HTTPS.
+    pub tls: bool,
+    /// SHA-256 fingerprint of the trusted certificate; empty until the user pastes one.
+    pub fingerprint: String,
+}
+
+/// Where the desktop app's bridge is: plugged in here (`selected` empty), or
+/// the remote bridge named `selected`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "snake_case")]
+pub struct BridgeSettings {
+    pub selected: String,
+    pub remotes: Vec<RemoteBridge>,
+}
+
+impl BridgeSettings {
+    pub fn selected(&self) -> Option<&RemoteBridge> {
+        if self.selected.is_empty() {
+            return None;
+        }
+        self.remotes.iter().find(|r| r.name == self.selected)
+    }
+}
+
 /// Relay Module options.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "snake_case")]
@@ -313,6 +345,10 @@ pub struct ApiSettings {
     pub port: u16,
     /// Listen on all interfaces; the access token is then required.
     pub allow_lan: bool,
+    /// With `allow_lan`, take only HTTPS from the network.
+    pub tls: bool,
+    /// Announce the server on the network over mDNS (only with `allow_lan`).
+    pub announce: bool,
     /// Serve the MCP endpoint at /mcp.
     pub mcp: bool,
     /// Let API and MCP clients change alert limits and blink the LED.
@@ -327,6 +363,8 @@ impl Default for ApiSettings {
             enabled: false,
             port: 8180,
             allow_lan: false,
+            tls: false,
+            announce: true,
             mcp: false,
             allow_control: false,
             token: String::new(),
@@ -376,6 +414,7 @@ pub struct Settings {
     pub api: ApiSettings,
     pub relay: RelaySettings,
     pub charts: ChartStyles,
+    pub bridge: BridgeSettings,
 }
 
 impl Default for Settings {
@@ -401,6 +440,7 @@ impl Default for Settings {
             api: ApiSettings::default(),
             relay: RelaySettings::default(),
             charts: ChartStyles::default(),
+            bridge: BridgeSettings::default(),
         }
     }
 }
@@ -435,6 +475,26 @@ impl Settings {
                 .relay
                 .pulse_duration_ms
                 .clamp(MIN_PULSE.as_millis() as u64, MAX_PULSE.as_millis() as u64);
+        }
+        for r in &mut self.bridge.remotes {
+            for field in [&mut r.name, &mut r.address, &mut r.token] {
+                *field = field.trim().to_string();
+            }
+            let hex: Vec<char> = r
+                .fingerprint
+                .chars()
+                .filter(char::is_ascii_hexdigit)
+                .collect();
+            r.fingerprint = hex
+                .chunks(2)
+                .map(String::from_iter)
+                .collect::<Vec<_>>()
+                .join(":")
+                .to_uppercase();
+        }
+        self.bridge.selected = self.bridge.selected.trim().to_string();
+        if self.bridge.selected().is_none() {
+            self.bridge.selected.clear();
         }
         for token in [&mut self.api.token, &mut self.api.read_token] {
             *token = token.trim().to_string();
@@ -1153,6 +1213,32 @@ mod tests {
         let s = s.validated();
         assert_eq!(s.sample_interval_ms, 2_000);
         assert_eq!(s.alerts.temperature.min, Some(10.0));
+    }
+
+    #[test]
+    fn validation_trims_bridges_and_forgets_an_unknown_selection() {
+        let mut s = Settings::default();
+        s.bridge.remotes.push(RemoteBridge {
+            name: " Sklad ".into(),
+            address: " pi.local ".into(),
+            token: " t ".into(),
+            ..Default::default()
+        });
+        s.bridge.selected = "Sklad".into();
+        let s = s.validated();
+        assert_eq!(
+            s.bridge.selected().map(|r| r.address.as_str()),
+            Some("pi.local")
+        );
+        assert_eq!(s.bridge.remotes[0].token, "t");
+
+        let mut gone = s.clone();
+        gone.bridge.selected = "Kancelář".into();
+        assert_eq!(gone.validated().bridge.selected, "");
+
+        let mut unnamed = Settings::default();
+        unnamed.bridge.remotes.push(RemoteBridge::default());
+        assert!(unnamed.validated().bridge.selected().is_none());
     }
 
     #[test]

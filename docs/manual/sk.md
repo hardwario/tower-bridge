@@ -113,7 +113,7 @@ Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module)
 
 ## Dáta {#data}
 
-Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Exporty majú jeden riadok pre každé meranie a kanál I²C a jeden pre každé meranie ďalšieho senzora na kanáli (Humidity Tag vedľa Climate Module), ktorý pomenúva posledný stĺpec. Grafy sú na Nástenke.
+Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Súbory XLSX uvádzajú každý čas dvakrát, miestny a v UTC (stĺpec **Čas (UTC)**), takže hodinu, ktorá sa na konci letného času opakuje, možno rozlíšiť; v CSV nesie stĺpec `timestamp` posun od UTC. Exporty majú jeden riadok pre každé meranie a kanál I²C a jeden pre každé meranie ďalšieho senzora na kanáli (Humidity Tag vedľa Climate Module), ktorý pomenúva posledný stĺpec. Grafy sú na Nástenke. Keď aplikácia sleduje [vzdialený bridge](#remote-bridge), tabuľka, grafy, posledné upozornenia aj oba exporty pochádzajú z druhého počítača; súbory CSV sa uložia tak, ako ich zapíše on, s teplotou v jednotke nastavenej tam.
 
 ![Dáta](images/sk/data.webp)
 
@@ -137,9 +137,22 @@ Tlačidlo **Odoslať** pri položke Skúšobné oznámenie overí, že oznámeni
 ## Nastavenia {#settings}
 
 - **Všeobecné:** vzhľad (podľa systému, svetlý, tmavý), jazyk, formát dátumu, formát času, desatinný oddeľovač (bodka alebo čiarka; voľba „Automaticky“ sa riadi jazykom), jednotka teploty, hodnota vedľa ikony v lište ponúk alebo oblasti oznámení a spúšťanie po prihlásení.
+- **Bridge:** bridge na iných počítačoch, ktoré aplikácia môže sledovať, každý s vlastným názvom ([Vzdialený bridge](#remote-bridge)). Bridge Module pripojený k tomuto počítaču žiadne nastavenie nepotrebuje.
 - **Meranie:** tlak na hladine mora pre odhad nadmorskej výšky a kanály I²C, na ktorých sa hľadajú senzory (voľba „Automaticky“ používa oba).
 - **Dáta:** ako dlho sa hodnoty uchovávajú a kde je priečinok s dátami.
 - **O aplikácii:** verzia a či vyšla novšia ([Aktualizácie](#updates)).
+
+### Vzdialený bridge {#remote-bridge}
+
+Bridge Module môže byť pripojený aj k inému počítaču, napríklad k Raspberry Pi, na ktorom beží `tower-bridge-cli run` ([Príkazový riadok](#cli)). Tam zastavte `run` a zapnite jeho API server s prístupom zo siete a so zmenami: `tower-bridge-cli config set api.enabled true` a to isté s `api.allow_lan` a `api.allow_control`. Zmeny dovolia tejto aplikácii prepínať relé, zapisovať NFC Tag a meniť limity upozornení. Prístupový token vypíše `tower-bridge-cli config get api.token`. Potom `run` znova spustite.
+
+V tejto aplikácii otvorte Nastavenia, v časti Bridge kliknite na **Pridať bridge** a vyplňte polia **Názov** (napríklad Kancelária), **Adresa** (napríklad `raspberrypi.local`, s `:port`, ak to nie je 8180) a **Prístupový token**. Pridaný bridge sa sám nevyberie: vyberte ho v ponuke hore v bočnom paneli, kde **Tento počítač** znamená Bridge Module pripojený k tomuto počítaču. **Nájdené v sieti** v časti Bridge ukazuje počítače, ktorých API server sa v sieti ohlasuje (pozri [API a MCP](#api)); výber jedného ho pridá ako nový bridge s jeho IP adresou a portom, zadajte preto jeho prístupový token. Jeho IP adresa sa môže zmeniť, keď router pridelí novú; názov ako raspberrypi.local platí ďalej. Nástenka, relé, GPS, NFC a upozornenia potom fungujú rovnako ako s Bridge Module pri tomto počítači a aplikácia sa po výpadku spojenia sama znova pripojí. Históriu ukladá, limity upozornení stráži a do MQTT publikuje ten druhý počítač: limity zmenené tu sa uložia tam, interval merania sa nastavuje tam a časti Meranie, MQTT a API a MCP sú tu skryté.
+
+Pre každý počítač pridajte jeden bridge, napríklad Kancelária a Sklad. Aplikácia sleduje len vybraný bridge; jeho názov je na začiatku oznámení, v ponuke v lište ponúk alebo v oblasti oznámení a pod nadpisom stránky Upozornenia. Názov nesmie byť prázdny ani rovnaký ako pri inom bridge. **Odobrať** bridge hneď a bez otázky zmaže zo zoznamu; ak bol vybraný, aplikácia sa vráti k tomuto počítaču. Výber zostane aj po reštarte aplikácie.
+
+Pre šifrované spojenie tam pred spustením `run` zadajte ešte `tower-bridge-cli config set api.tls true`; jeho log a `tower-bridge-cli status` potom ukážu odtlačok certifikátu (SHA-256). Tu zapnite **Šifrované spojenie (HTTPS)** a ten odtlačok vložte do poľa **Odtlačok certifikátu**. Aplikácia sa pripojí len k vzdialenému bridge, ktorého certifikát mu zodpovedá, a inému nepošle nič, ani token. Keď sa certifikát neskôr zmení (lebo ho tam niekto zmazal a vytvoril znova), Nástenka hlási, že sa nezhoduje, kým nevložíte nový odtlačok; ak ho nikto nevymenil, môže spojenie niekto odpočúvať.
+
+Bez HTTPS idú token aj dáta po sieti nešifrovane, preto vzdialený bridge používajte len v sieti, ktorej dôverujete. Spojenie zašifruje aj VPN ako Tailscale alebo WireGuard a dosiahne na vzdialený bridge aj mimo miestnej siete; adresou je potom jeho adresa vo VPN. Kým aplikácia sleduje vzdialený bridge, nebeží v nej API server, takže príkazy `tower-bridge-cli` na tomto počítači skončia s návratovým kódom 3.
 
 ### MQTT {#mqtt}
 
@@ -153,7 +166,7 @@ So zapnutým **Povoliť ovládanie relé** prijíma relé `true` alebo `false` n
 
 ### API a MCP {#api}
 
-Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach. **Token len na čítanie** smie len čítať živé hodnoty, históriu a upozornenia; **Nový** ho nahradí a starému ukončí prístup.
+Voliteľný miestny server ponúka REST API, metriky pre Prometheus a server MCP pre AI asistentov; predvolene je vypnutý. Zmeny, ako sú limity upozornení, prepínanie relé alebo zápis do NFC Tagu, vyžadujú **Povoliť zmeny**. Iné počítače musia posielať prístupový token uvedený v nastaveniach. **Token len na čítanie** smie len čítať živé hodnoty, históriu a upozornenia; **Nový** ho nahradí a starému ukončí prístup. So zapnutým **HTTPS** sa navyše musia pripojiť cez HTTPS; nastavenia ukazujú odtlačok certifikátu (SHA-256), ktorý vložte v Nastaveniach, Bridge na počítači, ktorý sa sem pripája. Certifikát je v priečinku s dátami ako `api-cert.pem` a `api-key.pem`; pre nový oba zmažte a API server vypnite a znova zapnite. Keď je zapnuté **Povoliť prístup zo siete** a **Ohlasovať v sieti** (predvolene zapnuté), nájdu ostatné počítače tento server v nastaveniach Bridge pod **Nájdené v sieti**.
 
 ### Nástenka v telefóne {#phone}
 
@@ -187,6 +200,9 @@ Beží vždy len jedno z nich, pretože Bridge Module môže používať len jed
 
 - **Zariadenie nie je pripojené:** skontrolujte kábel USB. Zariadenie môže súčasne používať len jeden program, preto ukončite iné nástroje, ktoré ho môžu držať.
 - **Už beží iný TOWER Bridge:** Bridge Module a údaje tejto aplikácie drží `tower-bridge-cli run` alebo jeho nástenka. Ukončite ho a spustite aplikáciu znova.
+- **Vzdialený bridge nie je dostupný:** skontrolujte pole **Adresa**, či je druhý počítač zapnutý a či na ňom beží `tower-bridge-cli run` so zapnutými `api.enabled` a `api.allow_lan` ([Vzdialený bridge](#remote-bridge)).
+- **Vzdialený bridge odmietol token:** na druhom počítači ho znova vypíšte príkazom `tower-bridge-cli config get api.token` a vložte do poľa **Prístupový token**.
+- **Vzdialený bridge nepovoľuje zmeny:** zastavte tam `run`, spustite `tower-bridge-cli config set api.allow_control true` a `run` znova spustite.
 - **Chýba oprávnenie (Linux):** nainštalujte [pravidlo udev](#install) a zariadenie znova pripojte.
 - **Senzory sa nenašli:** skontrolujte, že sú moduly a tagy dobre zasunuté, a stlačte **Hľadať znova**. Kanály I²C nechajte na „Automaticky“, alebo nastavte kanál, ku ktorému sú pripojené.
 - **Dve zariadenia na jednej adrese I²C:** Lux Meter Tag alebo Barometer Tag na rovnakom kanáli ako Climate Module používa adresu senzora modulu a oba dávajú zlé hodnoty. Pripojte tag na druhý kanál. Humidity Tag a Temperature Tag môžu zostať vedľa Climate Module R2.

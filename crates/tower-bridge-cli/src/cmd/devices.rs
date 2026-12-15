@@ -191,7 +191,7 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
             };
             return print_nfc(
                 out,
-                &remote.write_dashboard_link(host.as_deref(), *channel)?,
+                &remote.run(|c| c.write_dashboard_link(host.as_deref(), *channel))?,
             );
         }
         if let Some(f) = device_failure(&snap.device) {

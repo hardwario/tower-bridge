@@ -217,6 +217,19 @@ export const device: DeviceState = (() => {
       return { status: "no_module", device: info };
     case "permission":
       return { status: "error", kind: "permission_denied", message: "/dev/hidraw3: Permission denied" };
+    case "unreachable":
+      return { status: "error", kind: "unreachable", message: "raspberrypi.local: Connection refused (os error 111)" };
+    case "own_address":
+      return { status: "error", kind: "own_address", message: "localhost: Connection refused (os error 111)" };
+    case "unauthorized":
+      return { status: "error", kind: "unauthorized", message: "invalid access token" };
+    case "remote_failed":
+      return { status: "error", kind: "remote_failed", message: "at most 8 event streams can be open at once" };
+    case "untrusted":
+    case "mismatch":
+      return { status: "error", kind: "untrusted_certificate", message: "the certificate is not trusted" };
+    case "https":
+      return { status: "error", kind: "https_mismatch", message: "this server takes only HTTPS from the network" };
     default:
       return { status: "ready", device: info, sources: SOURCES };
   }

@@ -2,6 +2,46 @@
 
 ## 1.2.0 (unreleased)
 
+- Local API: `/api/v1/events` streams new readings, module changes and active
+  alerts as Server-Sent Events, so a dashboard needs no polling (see
+  [docs/api.md](docs/api.md#live-events)).
+- Local API: the event stream also carries the Relay Module, the NFC Tag, the
+  GPS Module and each alert as it triggers or recovers, and
+  `POST /api/v1/device/rescan` answers with what it found.
+- Remote bridge: in Settings, Bridge, the desktop app can follow a TOWER Bridge
+  Module on another computer, such as a Raspberry Pi running
+  `tower-bridge-cli run`, through its API: the Dashboard, relay, GPS, NFC and
+  alerts work as with a local bridge, and the app reconnects by itself (see
+  the manual's Remote bridge section). An address that leads back to this
+  computer gets a message of its own.
+- Remote bridges: Settings keeps several remote bridges, each with a name,
+  and a menu at the top of the sidebar switches between them and this
+  computer. The app follows the selected one, and notifications, the tray and
+  the Alerts page name it.
+- Local API: with network access on, **HTTPS** (`api.tls`) makes other
+  computers connect over HTTPS, with a self-signed certificate created in the
+  data folder (`api-cert.pem`, `api-key.pem`); its SHA-256 fingerprint shows
+  in Settings, in the log and in `tower-bridge-cli status`. Plain HTTP still
+  works over loopback and gets `400 https_required` from the network
+  (see [docs/api.md](docs/api.md#https)).
+- Remote bridge: **Encrypted connection (HTTPS)** in Settings, Bridge connects
+  to a remote bridge with HTTPS on. Its certificate's fingerprint is pasted
+  there like the token; nothing, not even the token, is sent to a certificate
+  with another one, and the Dashboard says when it does not match (see the
+  manual's Remote bridge section).
+- Remote bridge: an instance whose API server allows network access announces
+  itself over mDNS as `_tower-bridge._tcp`, and the desktop app offers the
+  ones it finds under **Found on the network**; choosing one adds it as a new remote bridge. Instances that already allow
+  network access start announcing after the update; **Announce on the
+  network** in API & MCP (`api.announce`) turns it off.
+- Remote bridge: the charts, the Data page, the recent alerts and the CSV and
+  XLSX exports read the history of the other computer. A CSV is saved as the
+  bridge writes it; an XLSX uses this app's labels, time zone and temperature
+  unit. `GET /api/v1/readings/range` gives the time of the first and the last
+  stored reading.
+- XLSX exports have a **Time (UTC)** column right after the time, so the
+  hour repeated at the end of daylight saving time can be told apart. The
+  columns after it move one to the right; CSV exports are unchanged.
 - A TOWER Humidity Tag with an HTS221, an HDC2080 or an SHT30 (at `0x44`)
   measures temperature and humidity, like one with an SHT20 before. The TOWER
   Bridge Module card, the sidebar and `tower-bridge-cli status` name the
@@ -57,6 +97,9 @@
 - NFC: a TOWER NFC Tag without NDEF format is formatted when a URL is first
   written to it, in the app, the CLI and the API. Before, it had to be formatted with a
   phone app first, and the API answered 409 `not_formatted`.
+- Dependencies: Tauri 2.13.1 (fixes a crash when the tray icon is dropped
+  off the main thread and a deadlock in looking up the focused window),
+  Svelte 5.61, Vite 8.4.3, rust_xlsxwriter 0.106, and other updates.
 
 - `tower-bridge-cli` for 32-bit Raspberry Pi OS
   (`armv7-unknown-linux-gnueabihf`, a Raspberry Pi 2 or newer).

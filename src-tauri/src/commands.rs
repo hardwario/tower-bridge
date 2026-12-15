@@ -1,17 +1,24 @@
 //! Tauri commands used by the dashboard.
 
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::ActiveAlert;
+use tower_bridge_core::api::{Body, read_line};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Reading};
+use tower_bridge_core::model::{
+    DeviceState, Reading, celsius_to_fahrenheit, fahrenheit_to_celsius,
+};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
+use tower_bridge_service::mdns::{self, FoundBridge};
+use tower_bridge_service::remote::{Client, RemoteError};
 
 use crate::settings::{Settings, TemperatureUnit};
 use crate::state::{ApiState, AppState, MqttState};
@@ -42,7 +49,20 @@ fn acq_error(e: AcqError) -> CmdError {
             AcqError::NoNfc => "no_nfc",
             AcqError::Nfc(_) => "nfc",
             AcqError::Bus(_) => "bus",
+            AcqError::ControlDisabled => "control_disabled",
         }),
+        message: e.to_string(),
+    }
+}
+
+fn remote_error(e: RemoteError) -> CmdError {
+    let code = match e {
+        RemoteError::Status { status: 401, .. } => "unauthorized",
+        RemoteError::Io(_) => "unreachable",
+        e => return acq_error(e.into()),
+    };
+    CmdError {
+        code: Some(code),
         message: e.to_string(),
     }
 }
@@ -89,7 +109,7 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         nfc: state.nfc.read().clone(),
         gps: state.gps.read().clone(),
         latest: state.latest.read().clone(),
-        settings: (*state.settings()).clone(),
+        settings: (*state.shown_settings()).clone(),
         open_at_login: crate::autostart::is_enabled(&app),
         mqtt: state.mqtt.read().clone(),
         api: state.api.read().clone(),
@@ -123,7 +143,14 @@ pub struct DataRange {
 
 #[tauri::command]
 pub async fn get_data_range(app: AppHandle) -> CmdResult<Option<DataRange>> {
-    let db = app.state::<AppState>().paths.db_file();
+    let state = app.state::<AppState>();
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.data_range())
+            .await?
+            .map(|r| r.map(|(first, last)| DataRange { first, last }))
+            .map_err(remote_error);
+    }
+    let db = state.paths.db_file();
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
         store::data_range(&conn)
@@ -141,12 +168,18 @@ pub async fn get_history(
     max_points: Option<usize>,
 ) -> CmdResult<History> {
     let state = app.state::<AppState>();
+    let max_points = max_points.unwrap_or(1000).clamp(10, 5000);
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.history(from, to, max_points))
+            .await?
+            .map_err(remote_error);
+    }
     let db = state.paths.db_file();
     let interval_ms = i64::try_from(state.settings().sample_interval_ms).unwrap_or(i64::MAX);
     let query = HistoryQuery {
         from,
         to,
-        max_points: max_points.unwrap_or(1000).clamp(10, 5000),
+        max_points,
         sample_interval_ms: interval_ms,
     };
     tauri::async_runtime::spawn_blocking(move || {
@@ -159,8 +192,14 @@ pub async fn get_history(
 
 #[tauri::command]
 pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Vec<AlertLogEntry>> {
-    let db = app.state::<AppState>().paths.db_file();
+    let state = app.state::<AppState>();
     let limit = limit.unwrap_or(50).min(1000);
+    if let Some(client) = state.remote() {
+        return tauri::async_runtime::spawn_blocking(move || client.alert_log(limit))
+            .await?
+            .map_err(remote_error);
+    }
+    let db = state.paths.db_file();
     tauri::async_runtime::spawn_blocking(move || {
         let conn = store::open_reader(&db)?;
         store::alert_log(&conn, limit)
@@ -173,9 +212,10 @@ pub async fn get_alert_log(app: AppHandle, limit: Option<usize>) -> CmdResult<Ve
 pub async fn save_settings(app: AppHandle, settings: Settings) -> CmdResult<Settings> {
     // Off the main thread: re-binding the API server waits for its requests.
     let saved = tauri::async_runtime::spawn_blocking(move || {
-        app.state::<AppState>().apply_settings(settings)
+        app.state::<AppState>().apply_shown_settings(settings)
     })
-    .await??;
+    .await?
+    .map_err(acq_error)?;
     Ok((*saved).clone())
 }
 
@@ -202,9 +242,47 @@ struct ExportProgress {
     total: u64,
 }
 
+fn remote_csv(client: &Client, from: i64, to: i64) -> CmdResult<BufReader<Body>> {
+    let mut csv = BufReader::new(client.readings_csv(from, to).map_err(remote_error)?);
+    if csv.fill_buf()?.is_empty() {
+        return Err(CmdError {
+            code: Some("no_data"),
+            message: "no readings in this range".into(),
+        });
+    }
+    Ok(csv)
+}
+
+fn download_csv(
+    client: &Client,
+    path: &Path,
+    from: i64,
+    to: i64,
+    handle: &AppHandle,
+) -> CmdResult<u64> {
+    let mut csv = remote_csv(client, from, to)?;
+    store::write_atomically(path, |f| -> CmdResult<u64> {
+        let mut out = BufWriter::new(f);
+        let mut line = String::new();
+        let mut lines = 0u64;
+        while read_line(&mut csv, &mut line).map_err(|e| remote_error(e.into()))? > 0 {
+            out.write_all(line.as_bytes())?;
+            line.clear();
+            lines += 1;
+            if lines.is_multiple_of(10_000) {
+                let done = lines - 1;
+                let _ = handle.emit("export-progress", ExportProgress { done, total: 0 });
+            }
+        }
+        out.flush()?;
+        Ok(lines - 1)
+    })
+}
+
 #[tauri::command]
 pub async fn export_csv(app: AppHandle, from: i64, to: i64) -> CmdResult<Option<ExportResult>> {
     let state = app.state::<AppState>();
+    let remote = state.remote();
     let db = state.paths.db_file();
     let settings = state.settings();
     let name = format!(
@@ -224,6 +302,10 @@ pub async fn export_csv(app: AppHandle, from: i64, to: i64) -> CmdResult<Option<
             return Ok(None);
         };
         let path = path.into_path()?;
+        if let Some(client) = remote {
+            let rows = download_csv(&client, &path, from, to, &handle)?;
+            return Ok(Some(ExportResult { path, rows }));
+        }
         let conn = store::open_reader(&db)?;
         let opts = CsvOptions {
             fahrenheit: settings.temperature_unit == TemperatureUnit::Fahrenheit,
@@ -259,6 +341,7 @@ pub async fn export_xlsx(
     datetime_format: Option<String>,
 ) -> CmdResult<Option<ExportResult>> {
     let state = app.state::<AppState>();
+    let remote = state.remote();
     let db = state.paths.db_file();
     let settings = state.settings();
     let name = format!(
@@ -279,7 +362,6 @@ pub async fn export_xlsx(
             return Ok(None);
         };
         let path = path.into_path()?;
-        let conn = store::open_reader(&db)?;
         let fahrenheit = settings.temperature_unit == TemperatureUnit::Fahrenheit;
         let opts = CsvOptions {
             fahrenheit,
@@ -290,6 +372,7 @@ pub async fn export_xlsx(
             datetime_format: xlsx_datetime_format(datetime_format),
             sheet: tr.xlsx_sheet.into(),
             time: tr.xlsx_time.into(),
+            time_utc: tr.xlsx_time_utc.into(),
             device: tr.xlsx_device.into(),
             channel: tr.xlsx_channel.into(),
             temperature: format!(
@@ -306,11 +389,36 @@ pub async fn export_xlsx(
             eco2: format!("{} (ppm)", tr.metric(Metric::Eco2)),
             sensor: tr.xlsx_sensor.into(),
         };
-        let rows =
-            store::export_xlsx_to_file(&conn, &path, from, to, opts, &labels, |done, total| {
-                let _ = handle.emit("export-progress", ExportProgress { done, total });
-                true
-            })?;
+        let progress = |done, total| {
+            let _ = handle.emit("export-progress", ExportProgress { done, total });
+            true
+        };
+        if let Some(client) = remote {
+            let (csv_fahrenheit, rows) = store::csv_rows(remote_csv(&client, from, to)?)?;
+            let read_failed = std::cell::Cell::new(false);
+            let rows = rows.map(|r| {
+                read_failed.set(matches!(r, Err(store::StoreError::Io(_))));
+                r.map(|mut r| {
+                    // The bridge writes the temperature in its own unit.
+                    if csv_fahrenheit != fahrenheit {
+                        r.values[0] = r.values[0].map(if fahrenheit {
+                            celsius_to_fahrenheit
+                        } else {
+                            fahrenheit_to_celsius
+                        });
+                    }
+                    r
+                })
+            });
+            let rows =
+                store::write_xlsx(&path, rows, 0, &labels, progress).map_err(|e| match e {
+                    store::StoreError::Io(e) if read_failed.get() => remote_error(e.into()),
+                    e => e.into(),
+                })?;
+            return Ok(Some(ExportResult { path, rows }));
+        }
+        let conn = store::open_reader(&db)?;
+        let rows = store::export_xlsx_to_file(&conn, &path, from, to, opts, &labels, progress)?;
         Ok(Some(ExportResult { path, rows }))
     })
     .await?
@@ -325,6 +433,14 @@ pub async fn send_test_notification(app: AppHandle) -> &'static str {
     let tr = crate::i18n::current(&app).tr();
     crate::notify::send(&app, "TOWER Bridge", tr.test_body);
     "sent"
+}
+
+/// API servers announced on the network, for the remote bridge setting.
+#[tauri::command]
+pub async fn find_bridges() -> CmdResult<Vec<FoundBridge>> {
+    tauri::async_runtime::spawn_blocking(|| mdns::browse(Duration::from_secs(3)))
+        .await?
+        .map_err(Into::into)
 }
 
 /// Blink the bridge LED; resolves when the blinking has finished.

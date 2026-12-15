@@ -7,10 +7,13 @@ pub mod api;
 pub mod control;
 mod hub;
 pub mod lock;
+pub mod mdns;
 pub mod observer;
 pub mod paths;
+pub mod remote;
 pub mod service;
 pub mod settings;
+mod source;
 pub mod state;
 
 pub use observer::{Observer, Silent};
