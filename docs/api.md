@@ -37,6 +37,10 @@ Requests without a token are accepted only if they come over loopback and their
 present, is an `http` or `https` page on one of those. That blocks web pages
 from reaching the API through DNS rebinding or cross-site requests.
 
+Every response carries `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and a `Content-Security-Policy` that lets a
+page load only the server's own files and not be shown in a frame.
+
 With network access on and HTTPS off, the traffic is plain HTTP: anyone who
 can watch the network sees the token and the readings, and with *Allow
 changes* on can switch the relay or rewrite the NFC Tag with that token. Turn

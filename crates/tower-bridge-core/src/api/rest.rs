@@ -178,7 +178,28 @@ pub(crate) fn router(ctx: Ctx) -> Router {
             "/d/dashboard.css",
             dashboard_file!("dashboard.css", "text/css; charset=utf-8"),
         )
+        .layer(middleware::map_response(security_headers))
         .with_state(ctx)
+}
+
+async fn security_headers(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self'; \
+             frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        ),
+    );
+    res
 }
 
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
