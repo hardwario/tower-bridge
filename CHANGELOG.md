@@ -57,6 +57,9 @@
 - NFC: a TOWER NFC Tag without NDEF format is formatted when a URL is first
   written to it, in the app, the CLI and the API. Before, it had to be formatted with a
   phone app first, and the API answered 409 `not_formatted`.
+- Dependencies: Tauri 2.13.1 (fixes a crash when the tray icon is dropped
+  off the main thread and a deadlock in looking up the focused window),
+  Svelte 5.61, Vite 8.4.3, rust_xlsxwriter 0.106, and other updates.
 
 ## 1.1.2 (2026-12-14)
 
