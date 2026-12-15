@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.2 (unreleased)
+## 1.2.2 (2026-12-15)
 
 - A reading taken while the TOWER Bridge Module recovered from an I²C timeout
   could be wrong and raise a false alert: on 2026-12-15 a Humidity Tag's
