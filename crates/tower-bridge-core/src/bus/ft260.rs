@@ -391,7 +391,21 @@ impl<T: HidTransport> I2cBus for Ft260<T> {
     }
 
     fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
-        self.with_retry(|s| s.raw_read(addr, buf, FLAG_START_STOP))
+        // Not retried: the parts read without a register address (SHT20,
+        // SHT30, SGP30, SGPC3, NFC Tag) send their data once, so a second read
+        // after a timeout starts in the middle of it. On 2026-12-15 such a
+        // retry read an SHT20 frame one byte late (`AC B4 30`), whose last
+        // byte passed the CRC: 71.69 °C between readings of 26.71 °C, and an
+        // alert. The caller misses one measurement instead, or repeats the
+        // whole transaction (`nfc::read_block`).
+        let r = self.raw_read(addr, buf, FLAG_START_STOP);
+        if let Err(e) = &r
+            && e.is_transient()
+        {
+            warn!(target: "ft260", "I2C read failed ({e}), resetting controller");
+            self.i2c_reset()?;
+        }
+        r
     }
 
     fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
@@ -436,6 +450,8 @@ mod tests {
         /// Status returned once `statuses` is exhausted (idle by default).
         stuck_status: Option<u8>,
         inputs: VecDeque<Vec<u8>>,
+        /// Reads that time out before `inputs` are served.
+        lost_reports: usize,
     }
 
     impl HidTransport for FakeHid {
@@ -446,6 +462,10 @@ mod tests {
 
         fn read_timeout(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, BusError> {
             if timeout_ms == 0 {
+                return Ok(0);
+            }
+            if self.lost_reports > 0 {
+                self.lost_reports -= 1;
                 return Ok(0);
             }
             match self.inputs.pop_front() {
@@ -601,5 +621,30 @@ mod tests {
         let mut ft = Ft260::new(hid, info()).with_timing(zero_timing());
         assert_eq!(ft.write(0x45, &[0x30, 0xA2]), Err(BusError::Timeout));
         assert_eq!(ft.dev.writes.len(), 2);
+    }
+
+    #[test]
+    fn a_plain_read_is_not_retried() {
+        // What a retry read from the SHT20 on 2026-12-15: its frame one byte
+        // late, which passes the CRC and reads 71.69 °C.
+        let late = [0xAC, 0xB4, 0x30];
+        assert!(crate::sensors::sht20::decode(&late, false).is_ok());
+        let mut hid = FakeHid {
+            lost_reports: 1,
+            ..FakeHid::default()
+        };
+        hid.inputs
+            .push_back(vec![0xD0, 3, late[0], late[1], late[2]]);
+        let mut ft = Ft260::new(hid, info()).with_timing(zero_timing());
+        let t = crate::sensors::sht20::fetch_temperature(&mut ft);
+        assert!(t.is_err(), "{t:?}");
+        assert_eq!(ft.dev.writes.len(), 1, "one read request, no second one");
+        let resets = ft.dev.features_sent.iter();
+        assert!(
+            resets
+                .filter(|r| r[..2] == [RID_SYSTEM, SYS_I2C_RESET])
+                .count()
+                >= 1
+        );
     }
 }

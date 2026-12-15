@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.2 (unreleased)
+
+- A reading taken while the TOWER Bridge Module recovered from an I²C timeout
+  could be wrong and raise a false alert: on 2026-12-15 a Humidity Tag's
+  SHT20 read 71.7 °C once between readings of 26.7 °C. The bridge no longer
+  repeats a failed read of a sensor that sends its value only once (SHT20,
+  SHT30, VOC-LP Tag, VOC Tag); that one value is missing instead. The NFC Tag
+  repeats such a read together with its block address.
+
 ## 1.2.1 (2026-12-15)
 
 - Menu bar and tray: each sensor of a quantity has a line of its own, such as

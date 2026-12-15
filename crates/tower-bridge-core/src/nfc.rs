@@ -120,12 +120,19 @@ fn absent_on_nack<T>(r: Result<T, BusError>) -> Result<Option<T>, BusError> {
 }
 
 /// One block. The memory address goes in its own write: the chip wants a STOP
-/// before the read (no repeated start).
+/// before the read (no repeated start). The bus does not repeat a failed plain
+/// read, so a transient failure repeats both, the address first.
 fn read_block(bus: &mut dyn I2cBus, addr: u8, block: u8) -> Result<[u8; BLOCK], BusError> {
-    let mut b = [0u8; BLOCK];
-    bus.write(addr, &[block])?;
-    bus.read(addr, &mut b)?;
-    Ok(b)
+    fn once(bus: &mut dyn I2cBus, addr: u8, block: u8) -> Result<[u8; BLOCK], BusError> {
+        let mut b = [0u8; BLOCK];
+        bus.write(addr, &[block])?;
+        bus.read(addr, &mut b)?;
+        Ok(b)
+    }
+    match once(bus, addr, block) {
+        Err(e) if e.is_transient() => once(bus, addr, block),
+        r => r,
+    }
 }
 
 /// Which NTAG I2C plus answers at `addr`, if any: block 0 starts with the NXP
@@ -666,6 +673,52 @@ mod tests {
             panic!("no tag");
         };
         assert_eq!(tag.info().url, None, "an empty tag, not a mix of both URLs");
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_block_read_is_repeated_with_its_address() -> Result<(), NfcError> {
+        /// Fails the first plain read as the FT260 does after a timeout.
+        struct OneTimeout {
+            bus: MockBus,
+            failed: bool,
+            writes: Vec<Vec<u8>>,
+        }
+        impl I2cBus for OneTimeout {
+            fn write(&mut self, addr: u8, data: &[u8]) -> Result<(), BusError> {
+                self.writes.push(data.to_vec());
+                self.bus.write(addr, data)
+            }
+            fn read(&mut self, addr: u8, buf: &mut [u8]) -> Result<(), BusError> {
+                if !self.failed {
+                    self.failed = true;
+                    return Err(BusError::Timeout);
+                }
+                self.bus.read(addr, buf)
+            }
+            fn write_read(&mut self, addr: u8, wr: &[u8], rd: &mut [u8]) -> Result<(), BusError> {
+                self.bus.write_read(addr, wr, rd)
+            }
+            fn recover(&mut self) -> Result<(), BusError> {
+                Ok(())
+            }
+            fn info(&self) -> &crate::model::DeviceInfo {
+                self.bus.info()
+            }
+        }
+        let mut bus = OneTimeout {
+            bus: bus_with_tag(0, SimNtag::new()),
+            failed: false,
+            writes: Vec::new(),
+        };
+        select_channel(&mut bus, 0)?;
+        bus.writes.clear();
+        assert_eq!(identify(&mut bus, ADDRESSES[0])?, Some("NT3H2111"));
+        assert_eq!(
+            bus.writes,
+            [vec![0u8], vec![0u8]],
+            "block 0's address, twice"
+        );
         Ok(())
     }
 }
