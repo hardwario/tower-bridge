@@ -45,6 +45,7 @@ impl ApiServer {
             lan: !local.ip().is_loopback(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
             read_streams: Arc::new(Semaphore::new(MAX_READ_STREAMS)),
+            read_peers: Arc::default(),
             stopping: rx.clone(),
         };
         let app = router(ctx);
@@ -90,9 +91,12 @@ impl ApiServer {
                     let shutdown = async move {
                         let _ = rx.wait_for(|s| *s).await;
                     };
-                    if let Err(e) = axum::serve(listener, app)
-                        .with_graceful_shutdown(shutdown)
-                        .await
+                    if let Err(e) = axum::serve(
+                        listener,
+                        app.into_make_service_with_connect_info::<PeerAddr>(),
+                    )
+                    .with_graceful_shutdown(shutdown)
+                    .await
                     {
                         warn!("API server stopped: {e}");
                     }
@@ -180,7 +184,8 @@ impl Tcp {
             loop {
                 match self.listener.accept().await {
                     Ok((stream, addr)) => {
-                        let Some(peer) = PeerSlot::take(&self.peers, addr.ip()) else {
+                        let Some(peer) = PeerSlot::take(&self.peers, addr.ip(), MAX_PER_PEER)
+                        else {
                             // Over its share: closed at once, the slot stays free.
                             debug!("API server: too many connections from {}", addr.ip());
                             continue;
@@ -274,16 +279,30 @@ fn https_required() -> Vec<u8> {
     .into_bytes()
 }
 
-/// One connection counted against its address while it lasts.
-struct PeerSlot {
+// The client's address for `ConnectInfo`, which axum offers only for its own listeners.
+#[derive(Clone)]
+pub(crate) struct PeerAddr(pub SocketAddr);
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, Guarded>> for PeerAddr {
+    fn connect_info(stream: axum::serve::IncomingStream<'_, Guarded>) -> Self {
+        Self(*stream.remote_addr())
+    }
+}
+
+/// One connection or stream counted against its address while it lasts.
+pub(crate) struct PeerSlot {
     peers: Arc<Mutex<HashMap<IpAddr, usize>>>,
     ip: Option<IpAddr>,
 }
 
 impl PeerSlot {
-    /// Count a connection from `ip`, or `None` when that address already has
-    /// its share.
-    fn take(peers: &Arc<Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr) -> Option<Self> {
+    /// Count a connection or stream from `ip`, or `None` when that address
+    /// already has `max`.
+    pub(crate) fn take(
+        peers: &Arc<Mutex<HashMap<IpAddr, usize>>>,
+        ip: IpAddr,
+        max: usize,
+    ) -> Option<Self> {
         // A dual-stack socket reports IPv4 peers as ::ffff:a.b.c.d.
         let ip = ip.to_canonical();
         if ip.is_loopback() {
@@ -296,7 +315,7 @@ impl PeerSlot {
             return None;
         };
         let count = map.entry(ip).or_insert(0);
-        if *count >= MAX_PER_PEER {
+        if *count >= max {
             return None;
         }
         *count += 1;
@@ -1269,17 +1288,17 @@ mod tests {
         let peers = Arc::default();
         let lan: IpAddr = [192, 168, 1, 20].into();
         let slots: Vec<PeerSlot> = (0..MAX_PER_PEER)
-            .filter_map(|_| PeerSlot::take(&peers, lan))
+            .filter_map(|_| PeerSlot::take(&peers, lan, MAX_PER_PEER))
             .collect();
         assert_eq!(slots.len(), MAX_PER_PEER);
-        assert!(PeerSlot::take(&peers, lan).is_none());
+        assert!(PeerSlot::take(&peers, lan, MAX_PER_PEER).is_none());
         // The same address seen through a dual-stack socket.
         let mapped = IpAddr::V6(std::net::Ipv4Addr::new(192, 168, 1, 20).to_ipv6_mapped());
-        assert!(PeerSlot::take(&peers, mapped).is_none());
-        assert!(PeerSlot::take(&peers, [192, 168, 1, 21].into()).is_some());
-        assert!(PeerSlot::take(&peers, [127, 0, 0, 1].into()).is_some());
+        assert!(PeerSlot::take(&peers, mapped, MAX_PER_PEER).is_none());
+        assert!(PeerSlot::take(&peers, [192, 168, 1, 21].into(), MAX_PER_PEER).is_some());
+        assert!(PeerSlot::take(&peers, [127, 0, 0, 1].into(), MAX_PER_PEER).is_some());
         drop(slots);
-        assert!(PeerSlot::take(&peers, lan).is_some());
+        assert!(PeerSlot::take(&peers, lan, MAX_PER_PEER).is_some());
         assert!(peers.lock().map(|m| m.is_empty()).unwrap_or(false));
     }
 }

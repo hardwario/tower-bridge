@@ -47,7 +47,6 @@ Open:
 
 Open:
 
-- The six event streams of the read-only token are shared by all addresses: one phone can take them all.
 - With HTTPS on, the dashboard link starts with `https://` (done when merged with `main`); the manual must still explain the browser's certificate warning; needs a test on phones.
 - With the remote bridge: while the app follows a remote bridge it runs no API server, so Write dashboard link must be hidden, or build the link from the remote's address and read-only token.
 - `?ch=` only chooses what the page shows; the token reads every channel.

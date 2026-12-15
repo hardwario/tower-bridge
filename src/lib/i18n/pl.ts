@@ -407,7 +407,7 @@ export const pl: Messages = {
     noToken: "Otwórz tę stronę linkiem z NFC Tagu.",
     invalidLink: "Ten link już nie działa, jego token został zastąpiony. Poproś osobę, która zarządza TOWER Bridge, o zapisanie nowego linku na tagu.",
     reconnecting: "Połączenie przerwane. Łączę ponownie…",
-    tooMany: "Zbyt wiele telefonów ma otwartą tę stronę (najwyżej 6). Zamknij ją na innym telefonie; ta strona spróbuje ponownie.",
+    tooMany: "Ten pulpit jest otwarty na zbyt wielu stronach (najwyżej 6, z jednego telefonu 2). Zamknij go w innej karcie lub na innym telefonie; ta strona spróbuje ponownie.",
     badChannel: "Ten link wskazuje kanał I²C {value}, który nie istnieje. Użyj ch=0 lub ch=1.",
     emptyChannel: "Do kanału I²C {n} nic nie jest podłączone.",
   },

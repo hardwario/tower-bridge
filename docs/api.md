@@ -212,7 +212,8 @@ cannot keep up gets a new `snapshot` too, and the stream goes on. A comment
 line (`:`) every 15 seconds keeps a quiet connection open.
 
 At most 8 streams can be open at once, and at most 6 of them with the
-read-only token, so the full token always gets one; another one gets 503
+read-only token, so the full token always gets one. Of those 6, at most 2 can
+come from one address on the network. Another one gets 503
 `too_many_streams`. The token is checked as for any other request; after
 either token is changed, a stream ends at its next event. It also ends when the
 server stops (the API turned off, or its port or network access changed).
