@@ -152,6 +152,7 @@ CASES.push([
 ]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
+CASES.push(["lang=cs&bridge=remote&nfc=url", [["click", ".card.nfc form:nth-of-type(2) button"]]]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.
 CASES.push([

@@ -170,6 +170,8 @@ export const pl: Messages = {
     dashboardNeedsApi: "Najpierw w Ustawieniach, API i MCP włącz serwer API i opcję Zezwalaj na dostęp z sieci.",
     dashboardAll: "Wszystkie kanały",
     dashboardHostHint: "Adres, pod którym telefony znajdą ten komputer; puste: {address}.",
+    dashboardRemoteHint: "Puste pole użyje adresu, który komputer zdalnego bridge'a ma w swojej sieci.",
+    dashboardRemoteHost: "Adres komputera zdalnego bridge'a",
     dashboardBadHost: "Wpisz tylko nazwę hosta lub adres IPv4, bez http://, portu i ścieżki.",
     dashboardNoAddress: "Ten komputer nie ma adresu sieciowego. Wpisz jego adres w polu.",
   },

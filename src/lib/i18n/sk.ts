@@ -170,6 +170,8 @@ export const sk: Messages = {
     dashboardNeedsApi: "Najprv v Nastaveniach, API a MCP zapnite API server a voľbu Povoliť prístup zo siete.",
     dashboardAll: "Všetky kanály",
     dashboardHostHint: "Adresa, na ktorej telefóny tento počítač nájdu; prázdne: {address}.",
+    dashboardRemoteHint: "Prázdne pole použije adresu, ktorú má počítač vzdialeného bridge vo svojej sieti.",
+    dashboardRemoteHost: "Adresa počítača vzdialeného bridge",
     dashboardBadHost: "Zadajte len názov počítača alebo IPv4 adresu, bez http://, portu a cesty.",
     dashboardNoAddress: "Tento počítač nemá sieťovú adresu. Zadajte jeho adresu do poľa.",
   },
