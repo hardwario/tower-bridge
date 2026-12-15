@@ -161,7 +161,7 @@ All optional and off by default:
   claude mcp add --transport http tower-bridge http://127.0.0.1:8180/mcp
   ```
 
-- A **dashboard for phones** at `/d`: live values and charts, read-only, in
+- A **dashboard for phones** at `/`: live values and charts, read-only, in
   the phone's browser ([docs/api.md](docs/api.md#dashboard-for-phones))
 
 ### Command line

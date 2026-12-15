@@ -323,7 +323,7 @@ mockIPC(
         return new Promise((resolve, reject) =>
           setTimeout(() => {
             if (!nfc) return reject({ code: "no_nfc", message: "TOWER NFC Tag not found" });
-            const url = (a.url as string | undefined) ?? `http://${(a.host as string) || "192.168.1.50"}:${settings.api.port}/d${a.channel == null ? "" : `?ch=${a.channel}`}#t=${settings.api.read_token}`;
+            const url = (a.url as string | undefined) ?? `http://${(a.host as string) || "192.168.1.50"}:${settings.api.port}/${a.channel == null ? "" : `?ch=${a.channel}`}#t=${settings.api.read_token}`;
             nfc = { ...nfc, url, formatted: true };
             void emit("nfc-state", nfc);
             resolve(nfc);

@@ -125,7 +125,7 @@ own series has none.
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; a tag without NDEF format is formatted by the write *(changes)* |
-| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "channel": 1}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/d?ch=<channel>#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `channel` the link shows both I²C channels. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, when `channel` is not 0 or 1, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
+| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "channel": 1}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/?ch=<channel>#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `channel` the link shows both I²C channels. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, when `channel` is not 0 or 1, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -233,15 +233,16 @@ data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 
 ## Dashboard for phones
 
-`/d` is a live, read-only dashboard for the web browser of a phone on the same
-network: `http://192.168.1.20:8180/d#t=<read-only token>`. The page and its
-files (`/d`, `/d/dashboard.js`, `/d/dashboard.css`) need no token. The page
-removes the token after `#` from the address once it opens, keeps it until the
-tab is closed and sends it only as `Authorization: Bearer` with its requests to
+`/` is a live, read-only dashboard for the web browser of a phone on the same
+network: `http://192.168.1.20:8180/#t=<read-only token>`. Older links to `/d`
+open the same page. The page and its files (`/`, `/d`, `/d/dashboard.js`,
+`/d/dashboard.css`) need no token. The page removes the token after `#` from
+the address once it opens, keeps it until the tab is closed and sends it only
+as `Authorization: Bearer` with its requests to
 `/api/v1/alerts`, `/api/v1/readings` and `/api/v1/events`. It shows the device
 state, the latest values, a chart of each quantity over a chosen span and the
 active alerts, in the phone's language and light or dark mode. With `?ch=0` or
-`?ch=1` after `/d` it shows only the modules on that I²C channel. Each open
+`?ch=1` after `/` it shows only the modules on that I²C channel. Each open
 page holds one of the 6 event streams of the read-only token. The traffic is
 plain HTTP: use it on a network you trust.
 

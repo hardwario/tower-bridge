@@ -97,7 +97,6 @@ pub fn document(info: &ApiInfo) -> Value {
         },
         "security": [{}, { "bearer": [] }],
         "paths": {
-            "/": { "get": { "summary": "Index of the API", "responses": guarded(json!({ "200": { "description": "Links" } })) } },
             "/api/v1": { "get": { "summary": "Index of the API", "responses": guarded(json!({ "200": { "description": "Links" } })) } },
             "/api/v1/openapi.json": { "get": { "summary": "This document", "responses": guarded(json!({ "200": { "description": "OpenAPI 3.1" } })) } },
             "/api/v1/status": { "get": {
@@ -195,7 +194,7 @@ pub fn document(info: &ApiInfo) -> Value {
                         "503": unavailable.clone() })) }
             },
             "/api/v1/nfc/dashboard": { "post": {
-                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/d?ch={channel}#t={read-only token}",
+                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/?ch={channel}#t={read-only token}",
                 "description": format!("{control} The API server must allow network access. Without a host, the address \
     of the interface this computer reaches the network through is used."),
                 "requestBody": { "content": { "application/json": { "schema": {

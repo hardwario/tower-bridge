@@ -707,7 +707,7 @@ mod tests {
         assert!(
             json_body(&r)["url"]
                 .as_str()
-                .is_some_and(|u| u.contains("/d?ch=1#t="))
+                .is_some_and(|u| u.contains("/?ch=1#t="))
         );
 
         if let Ok(mut n) = backend.nfc.lock() {
@@ -948,6 +948,9 @@ mod tests {
             b"",
             Duration::from_secs(5),
         )?;
+        assert_eq!(r.status, 200);
+        assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
+        let r = request(addr, "GET", "/", &[], b"", Duration::from_secs(5))?;
         assert_eq!(r.status, 200);
         assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
         let r = request(addr, "GET", "/d", &[], b"", Duration::from_secs(5))?;

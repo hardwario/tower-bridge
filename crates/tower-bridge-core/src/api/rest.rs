@@ -137,7 +137,6 @@ macro_rules! dashboard_file {
 
 pub(crate) fn router(ctx: Ctx) -> Router {
     Router::new()
-        .route("/", get(index))
         .route("/api/v1", get(index))
         .route("/api/v1/status", get(status))
         .route("/api/v1/readings/latest", get(latest))
@@ -171,6 +170,10 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
         // No guard: the page's token is in the address fragment, which browsers never send.
+        .route(
+            "/",
+            dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
+        )
         .route(
             "/d",
             dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
