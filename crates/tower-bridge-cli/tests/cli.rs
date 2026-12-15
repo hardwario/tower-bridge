@@ -93,6 +93,7 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         .assert()
         .success()
         .stdout(predicate::str::contains("TOWER Climate Module R2"))
+        .stdout(predicate::str::contains("TOWER LCD Module (not supported)"))
         .stdout(predicate::str::contains("Temperature"));
     let json = cli(&d)
         .args(["--simulate", "--json", "status"])
@@ -101,6 +102,13 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
     let v: serde_json::Value =
         serde_json::from_slice(&json.get_output().stdout).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(v["status"]["device"]["status"], "ready");
+    assert!(
+        v["status"]["device"]["device"]["modules"]
+            .as_array()
+            .is_some_and(|m| m.contains(&serde_json::json!(
+                {"module": "lcd_module", "channel": 0, "supported": false}
+            )))
+    );
     assert_eq!(v["via"], "this process");
     assert!(
         v["status"]["latest"]
