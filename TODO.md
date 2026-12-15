@@ -4,7 +4,7 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
-**Tray menu: a line per sensor** (asked for on 2026-12-15, branch `tray-reading-lines`, version 1.2.1). The menu showed "Temperature: 25.2 °C / Humidity Tag 0x40 25.4 °C"; now every sensor of a metric has its own line, "Temperature (Humidity Tag): 25.4 °C" below "Temperature: 25.2 °C", with no I²C address. Done: the code and its tests, the manual in five languages, CHANGELOG. The user checked the menu with the simulated bridge (every module, twelve lines) on 2026-12-15.
+**Tray menu: a line per sensor, 1.2.1** (asked for on 2026-12-15; merged from pull request #52 with CI green on all platforms, tagged v1.2.1 on 2026-12-15). The menu showed "Temperature: 25.2 °C / Humidity Tag 0x40 25.4 °C"; now every sensor of a metric has its own line, "Temperature (Humidity Tag): 25.4 °C" below "Temperature: 25.2 °C", with no I²C address. The user checked the menu with the simulated bridge (every module, twelve lines). 1.2.0 was published by the user on 2026-12-15 with the tag `untagged-686232597f494e82064b` instead of `v1.2.0` (see AGENTS.md), so no app offered it; the 1.2.1 notes therefore list the changes of 1.2.0 too. Open: publish 1.2.1 and check its `tag_name`; submit its two Windows exes to AVG and Avast (docs/release.md step 5); with the user's consent, point the 1.2.0 release back at `v1.2.0` and delete the stray tag.
 
 **Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). The charts, the Data page, the alert log and the exports read the other computer's history over the API too; that part is not yet tried on hardware.
 

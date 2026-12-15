@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.1 (unreleased)
+## 1.2.1 (2026-12-15)
 
 - Menu bar and tray: each sensor of a quantity has a line of its own, such as
   *Temperature (Humidity Tag)* below *Temperature*, instead of all values on

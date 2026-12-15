@@ -22,6 +22,13 @@
    banner, one notification). Drafts and pre-releases are never offered, so
    keep a release that must not reach users a draft or mark it as a
    pre-release, and leave "Set as the latest release" checked otherwise.
+   Before and after publishing, check that the release still has its tag:
+   `gh api repos/hardwario/tower-bridge/releases/latest --jq .tag_name` must
+   say `v1.2.3`. An edit of the draft through the API that leaves out the tag
+   (`gh api -X PATCH .../releases/<id> -F body=@notes.md`) turns it into
+   `untagged-<hash>`, publishing then creates a tag of that name, and no app
+   can read a version from it, so none offers the release (1.2.0). Edit a
+   draft with `gh release edit v1.2.3 --tag v1.2.3 ...`, which sends the tag.
 5. Submit the two Windows exes (the portable app and `tower-bridge-cli.exe`
    from the zip) to AVG and Avast as false positives, at
    https://www.avg.com/en-ww/report-false-positive and
