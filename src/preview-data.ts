@@ -209,6 +209,13 @@ export const device: DeviceState = (() => {
     path: "IOService:/…/FT260",
     chip: "0260 rev 0100",
     bridges_connected: Number(params.get("bridges") ?? 1),
+    modules:
+      params.get("unsupported") === "1"
+        ? [
+            { module: "lcd_module" as const, channel: 0, supported: false },
+            { module: "sensor_module" as const, channel: 1, supported: false },
+          ]
+        : [],
   };
   switch (params.get("state")) {
     case "not_found":

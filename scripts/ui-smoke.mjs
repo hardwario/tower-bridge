@@ -73,6 +73,7 @@ CASES.push([
   [["click", ".fold"], ["tab", "data"], ["tab", "alerts"], ["tab", "settings"], ["tab", "manual"], ["click", ".fold"]],
 ]);
 CASES.push(["lang=cs&bridges=2", []]);
+CASES.push(["lang=cs&unsupported=1", []]);
 // Following a remote bridge, and one that does not answer.
 CASES.push([
   "lang=cs&bridge=remote",
