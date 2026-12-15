@@ -508,6 +508,7 @@ mod tests {
             path: "fake".into(),
             chip: None,
             bridges_connected: 1,
+            modules: Vec::new(),
         }
     }
 

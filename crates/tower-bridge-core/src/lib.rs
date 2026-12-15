@@ -14,6 +14,7 @@ pub mod model;
 pub mod nfc;
 pub mod relay;
 pub mod sensors;
+pub mod unsupported;
 
 #[cfg(feature = "mqtt")]
 pub mod mqtt;

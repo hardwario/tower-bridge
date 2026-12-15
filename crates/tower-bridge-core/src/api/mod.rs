@@ -272,6 +272,7 @@ pub(crate) mod testing {
                     path: "fake".into(),
                     chip: None,
                     bridges_connected: 1,
+                    modules: vec![crate::model::ModuleInfo::new(ModuleKind::LcdModule, 1)],
                 },
                 sources: [
                     (Metric::Temperature, "SHT30", 0x45),

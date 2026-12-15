@@ -16,7 +16,7 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
-use crate::model::{DeviceInfo, DeviceState, Reading, SensorSource};
+use crate::model::{self, DeviceInfo, DeviceState, ModuleInfo, ModuleKind, Reading, SensorSource};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
 
@@ -270,6 +270,7 @@ fn supervise(
         last_gps: None,
         gps_rejected_until: [None; 2],
         extras_now: false,
+        unsupported: Vec::new(),
         pulse: None,
         deferred: VecDeque::new(),
         pending_rescan: Vec::new(),
@@ -377,6 +378,7 @@ struct Worker {
     /// Set by Rescan: the NFC Tag and the GPS Module are looked for with the
     /// sensors, not at the next once-a-minute probe.
     extras_now: bool,
+    unsupported: Vec<(u8, ModuleKind)>,
     pulse: Option<PendingPulse>,
     /// Commands received during a measurement that wait for its end.
     deferred: VecDeque<AcqCommand>,
@@ -390,7 +392,16 @@ impl Worker {
         }
     }
 
-    fn emit_state(&mut self, state: DeviceState) {
+    fn emit_state(&mut self, mut state: DeviceState) {
+        let mut found = model::modules(state.sources());
+        found.extend(&self.unsupported);
+        found.sort();
+        if let DeviceState::Ready { device, .. } | DeviceState::NoModule { device } = &mut state {
+            device.modules = found
+                .into_iter()
+                .map(|(c, m)| ModuleInfo::new(m, c))
+                .collect();
+        }
         if self.last_state.as_ref() != Some(&state) {
             self.last_state = Some(state.clone());
             let _ = self.events.send(AcqEvent::Device(state));
@@ -550,6 +561,26 @@ impl Worker {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         }
+    }
+
+    fn probe_unsupported(&mut self, bus: &mut dyn I2cBus) -> Result<(), BusError> {
+        let found = crate::unsupported::detect(bus, &RELAY_CHANNELS)?;
+        if found == self.unsupported {
+            return Ok(());
+        }
+        for (c, m) in &found {
+            if !self.unsupported.contains(&(*c, *m)) {
+                info!(
+                    "TOWER {} found on I2C channel {c} (not supported)",
+                    m.name()
+                );
+            }
+        }
+        self.unsupported = found;
+        if let Some(state) = self.last_state.clone() {
+            self.emit_state(state);
+        }
+        Ok(())
     }
 
     /// Look for the NFC Tag again; it also catches a URL a phone wrote.
@@ -867,6 +898,9 @@ impl Worker {
                 if std::mem::take(&mut self.extras_now)
                     || extras.is_none_or(|t| now - t >= PROBE_INTERVAL)
                 {
+                    if let Err(e) = self.probe_unsupported(bus) {
+                        return Exit::Lost(e);
+                    }
                     if let Err(e) = self.probe_nfc(bus, &mut nfc) {
                         return Exit::Lost(e);
                     }
@@ -958,6 +992,9 @@ impl Worker {
                 if relay.is_none()
                     && let Err(e) = self.probe_relay(bus, &mut relay)
                 {
+                    return Exit::Lost(e);
+                }
+                if let Err(e) = self.probe_unsupported(bus) {
                     return Exit::Lost(e);
                 }
                 if let Err(e) = self.probe_nfc(bus, &mut nfc) {

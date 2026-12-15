@@ -37,6 +37,7 @@ fn snapshot() -> Snapshot {
                 path: "sim".into(),
                 chip: None,
                 bridges_connected: 1,
+                modules: Vec::new(),
             },
             sources: vec![
                 source(Metric::Temperature, 0, ModuleKind::ClimateModuleR2),

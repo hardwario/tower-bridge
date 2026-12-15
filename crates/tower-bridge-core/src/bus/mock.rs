@@ -12,6 +12,7 @@ use super::{BusError, Clock, I2cBus};
 use crate::model::{Backend, ClimateRevision, DeviceInfo, Values};
 use crate::sensors::crc::crc8;
 use crate::sensors::sgp::Chip;
+use crate::unsupported;
 
 /// One simulated I2C target.
 pub trait SimDevice: Send {
@@ -54,6 +55,7 @@ impl MockBus {
                 path: "simulated".into(),
                 chip: Some("simulated".into()),
                 bridges_connected: 1,
+                modules: Vec::new(),
             },
             log: Vec::new(),
             inject: Vec::new(),
@@ -220,6 +222,29 @@ impl SimDevice for SimTca9534a {
             config,
         ];
         buf.fill(regs[self.pointer]);
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct SimApds9960 {
+    pointer: u8,
+}
+
+impl SimDevice for SimApds9960 {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        if let Some(&reg) = data.first() {
+            self.pointer = reg;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        buf.fill(if self.pointer == unsupported::APDS_ID_REG {
+            unsupported::APDS_ID
+        } else {
+            0
+        });
         Ok(())
     }
 }
@@ -955,9 +980,9 @@ impl SimDevice for SimMpl3115a2 {
 
 /// A simulated bridge whose environment drifts slowly, for running the app
 /// without hardware: a Climate Module R2, a Relay Module, a CO2 Module, a
-/// VOC-LP Tag and an NFC Tag on channel 0, and the Humidity, Lux Meter,
-/// Barometer and VOC Tags (somewhere a bit cooler and brighter) and a GPS
-/// Module with a fix on channel 1.
+/// VOC-LP Tag, an NFC Tag and an LCD Module on channel 0, and the Humidity,
+/// Lux Meter, Barometer and VOC Tags (somewhere a bit cooler and brighter), a
+/// GPS Module with a fix and a Sensor Module on channel 1.
 pub struct SimulatedBridge {
     bus: MockBus,
     env: SharedEnv,
@@ -979,6 +1004,13 @@ impl SimulatedBridge {
         bus.attach(1, 0x44, Box::new(SimOpt3001::new(tags.clone())));
         bus.attach(1, 0x60, Box::new(SimMpl3115a2::new(tags.clone())));
         bus.attach(0, crate::nfc::ADDRESSES[0], Box::new(SimNtag::new()));
+        bus.attach(0, unsupported::LCD_EXPANDER, Box::new(SimTca9534a::new()));
+        bus.attach(0, unsupported::LCD_APDS, Box::new(SimApds9960::default()));
+        bus.attach(
+            1,
+            unsupported::SENSOR_EXPANDER,
+            Box::new(SimTca9534a::new()),
+        );
         let lp8 = attach_co2_module(&mut bus, 0);
         let sgp = attach_sgp(&mut bus, 0, Chip::Sgpc3);
         let voc_tag = attach_sgp(&mut bus, 1, Chip::Sgp30);
