@@ -1,13 +1,15 @@
 //! REST endpoints, Prometheus metrics and the MCP HTTP endpoint.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -20,6 +22,7 @@ use tokio::sync::{Semaphore, watch};
 
 use super::mcp::{self, McpServer, RpcError};
 use super::security::{self, Access};
+use super::server::{PeerAddr, PeerSlot};
 use super::{ApiBackend, ApiError, ApiEvent, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{Metric, Reading};
@@ -32,12 +35,21 @@ pub(crate) struct Ctx {
     pub lan: bool,
     pub streams: Arc<Semaphore>,
     pub read_streams: Arc<Semaphore>,
+    /// Read-only event streams per network address.
+    pub read_peers: Arc<Mutex<HashMap<IpAddr, usize>>>,
     pub stopping: watch::Receiver<bool>,
 }
 
 pub(crate) const MAX_STREAMS: usize = 8;
 // Leaves streams for the full token however many phones are open.
 pub(crate) const MAX_READ_STREAMS: usize = 6;
+// So that one phone cannot take all of them; a second tab still fits.
+pub(crate) const MAX_READ_STREAMS_PER_PEER: usize = 2;
+// The dashboard's own files and the API only; Svelte sets inline styles and
+// the fonts come inlined as data: URLs.
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; \
+    frame-ancestors 'none'";
 const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
 // Shorter than the server's idle timeout, which would close a quiet stream.
 const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
@@ -178,7 +190,27 @@ pub(crate) fn router(ctx: Ctx) -> Router {
             "/d/dashboard.css",
             dashboard_file!("dashboard.css", "text/css; charset=utf-8"),
         )
+        .layer(middleware::from_fn(security_headers))
         .with_state(ctx)
+}
+
+/// Hardening headers on every answer, the dashboard's and the API's.
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP),
+    );
+    res
 }
 
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
@@ -284,7 +316,11 @@ async fn latest(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     })))
 }
 
-async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Response> {
+async fn events(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+    extensions: Extensions,
+) -> HttpResult<Response> {
     let too_many = |max| {
         HttpError::new(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -293,12 +329,31 @@ async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Respon
         )
     };
     let read_permit = match security::check(&headers, &ctx.backend.policy(), ctx.lan) {
-        Access::ReadOnly => Some(
-            ctx.read_streams
+        Access::ReadOnly => {
+            // Per address first, so a phone over its share takes no shared slot.
+            let peer = match extensions.get::<ConnectInfo<PeerAddr>>() {
+                Some(ConnectInfo(PeerAddr(addr))) => Some(
+                    PeerSlot::take(&ctx.read_peers, addr.ip(), MAX_READ_STREAMS_PER_PEER)
+                        .ok_or_else(|| {
+                            HttpError::new(
+                                StatusCode::SERVICE_UNAVAILABLE,
+                                "too_many_streams",
+                                format!(
+                                    "at most {MAX_READ_STREAMS_PER_PEER} event streams of the \
+                                     read-only token per address"
+                                ),
+                            )
+                        })?,
+                ),
+                None => None,
+            };
+            let shared = ctx
+                .read_streams
                 .clone()
                 .try_acquire_owned()
-                .map_err(|_| too_many(MAX_READ_STREAMS))?,
-        ),
+                .map_err(|_| too_many(MAX_READ_STREAMS))?;
+            Some((shared, peer))
+        }
         _ => None,
     };
     let permit = ctx

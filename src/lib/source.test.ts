@@ -12,6 +12,7 @@ import {
   relaySource,
   rememberSources,
   sourceText,
+  statusModules,
 } from "./source";
 import type { DeviceState, History } from "./types";
 
@@ -174,6 +175,12 @@ describe("data source", () => {
       { channel: 0, names: ["Climate Module R1"] },
       { channel: 1, names: ["Humidity Tag", "Lux Meter Tag"] },
     ]);
+  });
+
+  it("puts every channel in the status line only when asked (#48)", () => {
+    const sources = ready.status === "ready" ? ready.sources : [];
+    expect(statusModules(sources, false)).toBe("Climate Module R1");
+    expect(statusModules(sources, true)).toBe("Climate Module R1, Humidity Tag, Lux Meter Tag");
   });
 
   it("tells the same tag on both channels apart by its channel", () => {

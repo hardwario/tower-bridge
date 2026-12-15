@@ -490,15 +490,25 @@ pub fn lan_address() -> Option<std::net::Ipv4Addr> {
     tower_bridge_service::api::lan_address()
 }
 
-/// Write the phone dashboard's link at `host` (default: `lan_address`), for
-/// one I²C channel or all, to the NFC Tag; resolves with what the tag holds
-/// afterwards.
+/// Write the phone dashboard's link at `host` (default: `lan_address`, or the
+/// remote bridge's own address while following one), for one I²C channel or
+/// all, to the NFC Tag; resolves with what the tag holds afterwards.
 #[tauri::command]
 pub async fn write_dashboard_link(
     app: AppHandle,
     host: Option<String>,
     channel: Option<u8>,
 ) -> CmdResult<NfcInfo> {
+    // Following a remote bridge, the TOWER and its NFC Tag are over there:
+    // the remote writes a link to its own dashboard, with its own address
+    // and read-only token, so phones at the tag reach it directly.
+    if let Some(client) = app.state::<AppState>().remote() {
+        return tauri::async_runtime::spawn_blocking(move || {
+            client.write_dashboard_link(host.as_deref(), channel)
+        })
+        .await?
+        .map_err(remote_error);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let url = state.dashboard_link(host.as_deref(), channel)?;

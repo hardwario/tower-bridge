@@ -55,6 +55,11 @@ connection that waited 30 seconds for an answer: idle after its last
 response, or with a request still not complete 30 seconds after its first
 byte.
 
+Every answer carries `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+no-referrer` and a `Content-Security-Policy` that allows only the server's
+own scripts, styles, inlined fonts and API. The read-only token has at most 6 event streams
+at once, at most 2 of them from one address on the network.
+
 ### HTTPS
 
 With *HTTPS* on (`api.tls`, together with `api.allow_lan`), the server takes

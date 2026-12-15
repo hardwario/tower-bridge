@@ -170,6 +170,8 @@ export const de: Messages = {
     dashboardHostHint: "Adresse, unter der Telefone diesen Computer erreichen; leer: {address}.",
     dashboardBadHost: "Geben Sie nur einen Hostnamen oder eine IPv4-Adresse ein, ohne http://, Port und Pfad.",
     dashboardNoAddress: "Dieser Computer hat keine Netzwerkadresse. Geben Sie seine Adresse in das Feld ein.",
+    dashboardRemoteHost: "Adresse, unter der Telefone die entfernte Bridge erreichen",
+    dashboardRemoteHint: "Die entfernte Bridge {name} schreibt einen Link zu ihrem eigenen Dashboard; leer: ihre Netzwerkadresse.",
   },
   relay: {
     title: "Relais",

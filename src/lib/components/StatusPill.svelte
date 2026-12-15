@@ -1,15 +1,16 @@
 <script lang="ts">
   import { t } from "../i18n/index.svelte";
-  import { modulesByChannel } from "../source";
+  import { statusModules } from "../source";
   import type { DeviceState } from "../types";
-  let { device }: { device: DeviceState } = $props();
+  // allChannels: list the modules of every channel (the phone dashboard has no sidebar).
+  let { device, allChannels = false }: { device: DeviceState; allChannels?: boolean } = $props();
 
   const info = $derived.by(() => {
     const s = t().status;
     switch (device.status) {
       case "ready":
         // The modules on the first channel; the sidebar lists the others.
-        return { tone: "good", text: modulesByChannel(device.sources)[0]?.names.join(", ") ?? "" };
+        return { tone: "good", text: statusModules(device.sources, allChannels) };
       case "no_module":
         return { tone: "warn", text: s.noModule };
       case "searching":

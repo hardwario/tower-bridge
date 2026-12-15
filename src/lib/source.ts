@@ -91,6 +91,13 @@ export function modulesByChannel(sources: SensorSource[]): { channel: number; na
   return out;
 }
 
+/** Module names for the status line: the first channel's, or every channel's once. */
+export function statusModules(sources: SensorSource[], allChannels: boolean): string {
+  const groups = modulesByChannel(sources);
+  const names = allChannels ? [...new Set(groups.flatMap((g) => g.names))] : (groups[0]?.names ?? []);
+  return names.join(", ");
+}
+
 /** A module by its full product name; the revision (a Humidity Tag's chip) apart, to be set smaller. */
 export interface ModuleLine {
   channel: number;

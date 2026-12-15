@@ -169,7 +169,7 @@
   <header>
     <h1>TOWER Bridge</h1>
     {#if problem !== "noToken" && problem !== "invalidLink" && !badChannel}
-      <StatusPill device={shown} />
+      <StatusPill device={shown} allChannels />
     {/if}
     {#if newest !== null}
       <span class="updated"

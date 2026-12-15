@@ -165,6 +165,8 @@ export const en = {
     dashboardHostHint: "Address phones use to reach this computer; empty: {address}.",
     dashboardBadHost: "Enter a host name or an IPv4 address only, without http://, port or path.",
     dashboardNoAddress: "This computer has no network address. Enter its address in the field.",
+    dashboardRemoteHost: "Address phones use to reach the remote bridge",
+    dashboardRemoteHint: "The remote bridge {name} writes a link to its own dashboard; empty: its network address.",
   },
   relay: {
     title: "Relay",

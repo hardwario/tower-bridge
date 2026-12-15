@@ -172,6 +172,8 @@ export const pl: Messages = {
     dashboardHostHint: "Adres, pod którym telefony znajdą ten komputer; puste: {address}.",
     dashboardBadHost: "Wpisz tylko nazwę hosta lub adres IPv4, bez http://, portu i ścieżki.",
     dashboardNoAddress: "Ten komputer nie ma adresu sieciowego. Wpisz jego adres w polu.",
+    dashboardRemoteHost: "Adres, pod którym telefony łączą się ze zdalnym bridge",
+    dashboardRemoteHint: "Zdalny bridge {name} zapisuje link do własnego pulpitu; puste: jego adres sieciowy.",
   },
   relay: {
     title: "Przekaźnik",

@@ -172,6 +172,8 @@ export const sk: Messages = {
     dashboardHostHint: "Adresa, na ktorej telefóny tento počítač nájdu; prázdne: {address}.",
     dashboardBadHost: "Zadajte len názov počítača alebo IPv4 adresu, bez http://, portu a cesty.",
     dashboardNoAddress: "Tento počítač nemá sieťovú adresu. Zadajte jeho adresu do poľa.",
+    dashboardRemoteHost: "Adresa, na ktorej telefóny dosiahnu vzdialený bridge",
+    dashboardRemoteHint: "Vzdialený bridge {name} zapíše odkaz na svoju nástenku; prázdne: jeho sieťová adresa.",
   },
   relay: {
     title: "Relé",

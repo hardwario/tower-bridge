@@ -45,6 +45,7 @@ impl ApiServer {
             lan: !local.ip().is_loopback(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
             read_streams: Arc::new(Semaphore::new(MAX_READ_STREAMS)),
+            read_peers: Arc::default(),
             stopping: rx.clone(),
         };
         let app = router(ctx);
@@ -90,9 +91,12 @@ impl ApiServer {
                     let shutdown = async move {
                         let _ = rx.wait_for(|s| *s).await;
                     };
-                    if let Err(e) = axum::serve(listener, app)
-                        .with_graceful_shutdown(shutdown)
-                        .await
+                    if let Err(e) = axum::serve(
+                        listener,
+                        app.into_make_service_with_connect_info::<PeerAddr>(),
+                    )
+                    .with_graceful_shutdown(shutdown)
+                    .await
                     {
                         warn!("API server stopped: {e}");
                     }
@@ -180,7 +184,8 @@ impl Tcp {
             loop {
                 match self.listener.accept().await {
                     Ok((stream, addr)) => {
-                        let Some(peer) = PeerSlot::take(&self.peers, addr.ip()) else {
+                        let Some(peer) = PeerSlot::take(&self.peers, addr.ip(), MAX_PER_PEER)
+                        else {
                             // Over its share: closed at once, the slot stays free.
                             debug!("API server: too many connections from {}", addr.ip());
                             continue;
@@ -195,6 +200,16 @@ impl Tcp {
                 }
             }
         }
+    }
+}
+
+/// The client's address, for limits per address in the handlers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PeerAddr(pub SocketAddr);
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, Guarded>> for PeerAddr {
+    fn connect_info(stream: axum::serve::IncomingStream<'_, Guarded>) -> Self {
+        Self(*stream.remote_addr())
     }
 }
 
@@ -274,16 +289,19 @@ fn https_required() -> Vec<u8> {
     .into_bytes()
 }
 
-/// One connection counted against its address while it lasts.
-struct PeerSlot {
+/// One connection (or event stream) counted against its address while it lasts.
+pub(crate) struct PeerSlot {
     peers: Arc<Mutex<HashMap<IpAddr, usize>>>,
     ip: Option<IpAddr>,
 }
 
 impl PeerSlot {
-    /// Count a connection from `ip`, or `None` when that address already has
-    /// its share.
-    fn take(peers: &Arc<Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr) -> Option<Self> {
+    /// Count one from `ip`, or `None` when that address already has `max`.
+    pub(crate) fn take(
+        peers: &Arc<Mutex<HashMap<IpAddr, usize>>>,
+        ip: IpAddr,
+        max: usize,
+    ) -> Option<Self> {
         // A dual-stack socket reports IPv4 peers as ::ffff:a.b.c.d.
         let ip = ip.to_canonical();
         if ip.is_loopback() {
@@ -296,7 +314,7 @@ impl PeerSlot {
             return None;
         };
         let count = map.entry(ip).or_insert(0);
-        if *count >= MAX_PER_PEER {
+        if *count >= max {
             return None;
         }
         *count += 1;
@@ -1214,6 +1232,56 @@ mod tests {
     }
 
     #[test]
+    fn answers_carry_hardening_headers() -> std::io::Result<()> {
+        let (server, _) = start(open_policy())?;
+        for path in ["/d", "/d/dashboard.js", "/api/v1/status", "/nope"] {
+            let r = get(&server, path, &[])?;
+            let header = |name: &str| {
+                r.headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                    .map(|(_, v)| v.clone())
+            };
+            assert_eq!(
+                header("x-content-type-options").as_deref(),
+                Some("nosniff"),
+                "{path}"
+            );
+            assert_eq!(
+                header("referrer-policy").as_deref(),
+                Some("no-referrer"),
+                "{path}"
+            );
+            let csp = header("content-security-policy").unwrap_or_default();
+            assert!(csp.contains("default-src 'self'"), "{path}: {csp}");
+            assert!(csp.contains("frame-ancestors 'none'"), "{path}: {csp}");
+            // The dashboard's fonts are inlined as data: URLs.
+            assert!(csp.contains("font-src 'self' data:"), "{path}: {csp}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn one_address_holds_only_its_share_of_read_only_streams() {
+        let peers = Arc::default();
+        let phone: IpAddr = "10.0.0.7".parse().unwrap();
+        let other: IpAddr = "10.0.0.8".parse().unwrap();
+        let a = PeerSlot::take(&peers, phone, 2).expect("first");
+        let _b = PeerSlot::take(&peers, phone, 2).expect("second");
+        assert!(PeerSlot::take(&peers, phone, 2).is_none());
+        // The same address as an IPv4-mapped IPv6 one counts the same.
+        assert!(PeerSlot::take(&peers, "::ffff:10.0.0.7".parse().unwrap(), 2).is_none());
+        assert!(PeerSlot::take(&peers, other, 2).is_some());
+        drop(a);
+        assert!(PeerSlot::take(&peers, phone, 2).is_some());
+        // Loopback clients are not limited.
+        let local: Vec<_> = (0..5)
+            .map(|_| PeerSlot::take(&peers, "127.0.0.1".parse().unwrap(), 2))
+            .collect();
+        assert!(local.iter().all(Option::is_some));
+    }
+
+    #[test]
     fn events_are_limited() -> std::io::Result<()> {
         let (server, _) = start(open_policy())?;
         let mut open = Vec::new();
@@ -1263,17 +1331,17 @@ mod tests {
         let peers = Arc::default();
         let lan: IpAddr = [192, 168, 1, 20].into();
         let slots: Vec<PeerSlot> = (0..MAX_PER_PEER)
-            .filter_map(|_| PeerSlot::take(&peers, lan))
+            .filter_map(|_| PeerSlot::take(&peers, lan, MAX_PER_PEER))
             .collect();
         assert_eq!(slots.len(), MAX_PER_PEER);
-        assert!(PeerSlot::take(&peers, lan).is_none());
+        assert!(PeerSlot::take(&peers, lan, MAX_PER_PEER).is_none());
         // The same address seen through a dual-stack socket.
         let mapped = IpAddr::V6(std::net::Ipv4Addr::new(192, 168, 1, 20).to_ipv6_mapped());
-        assert!(PeerSlot::take(&peers, mapped).is_none());
-        assert!(PeerSlot::take(&peers, [192, 168, 1, 21].into()).is_some());
-        assert!(PeerSlot::take(&peers, [127, 0, 0, 1].into()).is_some());
+        assert!(PeerSlot::take(&peers, mapped, MAX_PER_PEER).is_none());
+        assert!(PeerSlot::take(&peers, [192, 168, 1, 21].into(), MAX_PER_PEER).is_some());
+        assert!(PeerSlot::take(&peers, [127, 0, 0, 1].into(), MAX_PER_PEER).is_some());
         drop(slots);
-        assert!(PeerSlot::take(&peers, lan).is_some());
+        assert!(PeerSlot::take(&peers, lan, MAX_PER_PEER).is_some());
         assert!(peers.lock().map(|m| m.is_empty()).unwrap_or(false));
     }
 }

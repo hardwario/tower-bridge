@@ -64,7 +64,9 @@
     }
   }
 
-  const apiReady = $derived(!!live.settings?.api.enabled && !!live.settings?.api.allow_lan);
+  /** Following a remote bridge, it writes a link to its own dashboard and checks its own API settings. */
+  const remote = $derived(live.remote);
+  const apiReady = $derived(!!remote || (!!live.settings?.api.enabled && !!live.settings?.api.allow_lan));
   let lan = $state<string | null>(null);
   void api.lanAddress().then((a) => (lan = a));
   let host = $state("");
@@ -82,7 +84,7 @@
       linkError = m.dashboardBadHost;
       return;
     }
-    if (!h && !lan) {
+    if (!h && !lan && !remote) {
       linkError = m.dashboardNoAddress;
       return;
     }
@@ -153,8 +155,8 @@
       type="text"
       spellcheck="false"
       autocomplete="off"
-      placeholder={lan ?? ""}
-      aria-label={m.dashboardHost}
+      placeholder={remote ? "" : (lan ?? "")}
+      aria-label={remote ? m.dashboardRemoteHost : m.dashboardHost}
       bind:value={host}
       oninput={() => {
         linkError = null;
@@ -173,7 +175,8 @@
       {linkBusy ? m.writing : m.writeDashboard}
     </button>
   </form>
-  {#if lan}<p class="detail">{fill(m.dashboardHostHint, { address: lan })}</p>{/if}
+  {#if remote}<p class="detail">{fill(m.dashboardRemoteHint, { name: remote.name })}</p>
+  {:else if lan}<p class="detail">{fill(m.dashboardHostHint, { address: lan })}</p>{/if}
   <p class="detail" class:error={!!linkError} class:ok={linkWritten && !linkError} role="status">
     {#if linkError}<Icon name="warning" size={14} /> {linkError}{:else if linkWritten}<Icon name="check" size={14} />
       {m.written}{:else}{apiReady ? m.dashboardHint : m.dashboardNeedsApi}{/if}
