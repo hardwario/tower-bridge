@@ -23,6 +23,8 @@ export const MODULE_NAMES: Record<ModuleKind, string> = {
   co2_module: "CO2 Module",
   voc_lp_tag: "VOC-LP Tag",
   voc_tag: "VOC Tag",
+  lcd_module: "LCD Module",
+  sensor_module: "Sensor Module",
 };
 
 /** Where a value comes from: module, bus, switch channel and sensor address. */
@@ -96,6 +98,7 @@ export interface ModuleLine {
   channel: number;
   product: string;
   revision: string | null;
+  unsupported?: boolean;
 }
 
 const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
@@ -108,6 +111,8 @@ const PRODUCTS: Record<ModuleKind, Omit<ModuleLine, "channel">> = {
   co2_module: { product: "TOWER CO2 Module", revision: null },
   voc_lp_tag: { product: "TOWER VOC-LP Tag", revision: null },
   voc_tag: { product: "TOWER VOC Tag", revision: null },
+  lcd_module: { product: "TOWER LCD Module", revision: null },
+  sensor_module: { product: "TOWER Sensor Module", revision: null },
 };
 
 /** The full product name with its revision, e.g. "TOWER Climate Module R1". */
@@ -124,13 +129,15 @@ export const GPS_PRODUCT = "TOWER GPS Module";
 /**
  * Every module once, by channel and A to Z within a channel (the user,
  * 2026-10-18). The Relay Module, NFC Tag and GPS Module measure nothing, so
- * they are not among the sources and come as arguments.
+ * they are not among the sources and come as arguments, as do the modules
+ * found but not supported (in `modules`).
  */
 export function moduleLines(
   sources: SensorSource[],
   relay: RelayInfo | null,
   nfc: NfcInfo | null = null,
   gps: GpsInfo | null = null,
+  modules: DeviceInfo["modules"] = [],
 ): ModuleLine[] {
   const out: ModuleLine[] = [];
   for (const s of sources) {
@@ -143,6 +150,8 @@ export function moduleLines(
   if (relay) out.push({ channel: relay.channel, product: RELAY_PRODUCT, revision: null });
   if (nfc) out.push({ channel: nfc.channel, product: NFC_PRODUCT, revision: null });
   if (gps) out.push({ channel: gps.channel, product: GPS_PRODUCT, revision: null });
+  for (const m of modules.filter((m) => !m.supported))
+    out.push({ channel: m.channel, product: PRODUCTS[m.module].product, revision: null, unsupported: true });
   return out.sort(
     (a, b) =>
       a.channel - b.channel || a.product.localeCompare(b.product) || (a.revision ?? "").localeCompare(b.revision ?? ""),

@@ -109,7 +109,7 @@ Der TOWER NFC Tag enthält eine Webadresse. Ein Telefon, das ihn berührt, öffn
 
 ### TOWER Bridge Module {#bridge}
 
-Zeigt die auf jedem I²C-Kanal erkannten Module (auch das Relay Module). **Identifizieren** lässt die LED am Bridge Module blinken. **Neu suchen** sucht erneut nach Modulen. Sind mehrere Bridge Module angeschlossen, warnt die Karte: Die App liest nur eines davon, das, dessen LED bei **Identifizieren** blinkt. Trennen Sie die anderen, sonst können sich Messwerte verschiedener Aufbauten vermischen. Die Karte steht auf dem Dashboard immer zuletzt.
+Zeigt die auf jedem I²C-Kanal erkannten Module (auch das Relay Module). Ein TOWER LCD Module oder TOWER Sensor Module steht mit dem Hinweis **nicht unterstützt** in der Liste: Die App erkennt es, verwendet es aber nicht. **Identifizieren** lässt die LED am Bridge Module blinken. **Neu suchen** sucht erneut nach Modulen. Sind mehrere Bridge Module angeschlossen, warnt die Karte: Die App liest nur eines davon, das, dessen LED bei **Identifizieren** blinkt. Trennen Sie die anderen, sonst können sich Messwerte verschiedener Aufbauten vermischen. Die Karte steht auf dem Dashboard immer zuletzt.
 
 ## Daten {#data}
 

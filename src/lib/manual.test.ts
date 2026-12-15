@@ -26,6 +26,7 @@ const LABELS = [
   "overview.lastUpdate",
   "overview.identify",
   "overview.rescan",
+  "overview.notSupported",
   "relay.activateTrue",
   "relay.activateFalse",
   "relay.pulseTrue",

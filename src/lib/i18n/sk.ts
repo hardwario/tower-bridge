@@ -121,6 +121,7 @@ export const sk: Messages = {
     severalBridges:
       "Je pripojený viac ako jeden TOWER Bridge Module. TOWER Bridge číta len jeden z nich; {identify} rozbliká jeho LED. Ostatné odpojte, inak sa môžu zmiešať hodnoty z rôznych zostáv.",
     identifyHint: "Rozblikať LED na Bridge Module",
+    notSupported: "nie je podporovaný",
     rescan: "Hľadať znova",
     modules: "Moduly",
     i2cChannel: "I²C kanál {n}",

@@ -57,10 +57,17 @@
 
   /** Every module, one per line, without the brand (too long here), A to Z (the user, 2026-10-18). */
   const devices = $derived(
-    moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps)
+    moduleLines(
+      sourcesOf(live.device),
+      live.relay,
+      live.nfc,
+      live.gps,
+      "device" in live.device ? live.device.device.modules : undefined,
+    )
       .map((m) => ({
         key: `${m.channel}:${m.product}:${m.revision}`,
         channel: m.channel,
+        unsupported: m.unsupported,
         name: m.product.replace(/^(TOWER|HARDWARIO) /, "") + (m.revision ? ` ${m.revision}` : ""),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, i18n.locale) || a.channel - b.channel),
@@ -131,7 +138,11 @@
         {#if live.device.status !== "ready"}<StatusPill device={live.device} />{/if}
         {#each devices as d (d.key)}
           <!-- Just the modules: the relay state is in its card (the user, 2026-10-18). -->
-          <span class="module" title={fill(t().common.channel, { n: d.channel })}>
+          <span
+            class="module"
+            class:unsupported={d.unsupported}
+            title={fill(t().common.channel, { n: d.channel }) + (d.unsupported ? `, ${t().overview.notSupported}` : "")}
+          >
             <span class="dot"></span>
             <span class="label">{d.name}</span>
           </span>
@@ -366,6 +377,10 @@
     border-radius: 50%;
     background: var(--good);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 20%, transparent);
+  }
+  .module.unsupported .dot {
+    background: var(--text-muted);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-muted) 20%, transparent);
   }
   .about {
     display: flex;

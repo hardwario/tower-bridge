@@ -121,6 +121,7 @@ export const pl: Messages = {
     identify: "Identyfikuj",
     severalBridges: "Podłączono więcej niż jeden TOWER Bridge Module. TOWER Bridge odczytuje tylko jeden z nich; {identify} miga jego diodą. Odłącz pozostałe, w przeciwnym razie odczyty z różnych zestawów mogą się wymieszać.",
     identifyHint: "Mignij diodą LED na Bridge Module",
+    notSupported: "nieobsługiwany",
     rescan: "Wyszukaj ponownie",
     modules: "Moduły",
     i2cChannel: "Kanał I²C {n}",

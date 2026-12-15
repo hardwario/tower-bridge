@@ -109,7 +109,7 @@ TOWER NFC Tag przechowuje adres internetowy. Telefon, który go dotknie, otwiera
 
 ### TOWER Bridge Module {#bridge}
 
-Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module). **Identyfikuj** miga diodą na Bridge Module. **Wyszukaj ponownie** ponownie szuka modułów. Gdy podłączono więcej niż jeden Bridge Module, karta ostrzega: aplikacja odczytuje tylko jeden z nich, ten, którego dioda miga po **Identyfikuj**. Odłącz pozostałe, w przeciwnym razie odczyty z różnych zestawów mogą się wymieszać. Ta karta jest zawsze ostatnia na pulpicie.
+Pokazuje moduły wykryte na każdym kanale I²C (w tym Relay Module). TOWER LCD Module i TOWER Sensor Module są na liście z dopiskiem **nieobsługiwany**: aplikacja je wykrywa, ale z nich nie korzysta. **Identyfikuj** miga diodą na Bridge Module. **Wyszukaj ponownie** ponownie szuka modułów. Gdy podłączono więcej niż jeden Bridge Module, karta ostrzega: aplikacja odczytuje tylko jeden z nich, ten, którego dioda miga po **Identyfikuj**. Odłącz pozostałe, w przeciwnym razie odczyty z różnych zestawów mogą się wymieszać. Ta karta jest zawsze ostatnia na pulpicie.
 
 ## Dane {#data}
 
