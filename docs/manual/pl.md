@@ -39,7 +39,7 @@ Bridge Module ma dwa kanały I²C, a czujniki mogą być na obu, na przykład Cl
 
 ### Pasek menu i zasobnik {#tray}
 
-Ikona pokazuje bieżącą wartość wielkości wybranej w ustawieniach. Jej menu otwiera pulpit, wyświetla wszystkie odczyty i stan połączenia, włącza i wyłącza **Uruchamiaj przy logowaniu** oraz MQTT i zamyka aplikację. Po zamknięciu okna pulpitu aplikacja działa dalej. Gdy wielkość jest mierzona na obu kanałach, menu pokazuje obie wartości, najpierw kanał 0. Gdy ukaże się nowsza wersja TOWER Bridge, menu zaczyna się od pozycji **Dostępna aktualizacja**, która otwiera jej stronę pobierania ([Aktualizacje](#updates)).
+Ikona pokazuje bieżącą wartość wielkości wybranej w ustawieniach. Jej menu otwiera pulpit, wyświetla wszystkie odczyty i stan połączenia, włącza i wyłącza **Uruchamiaj przy logowaniu** oraz MQTT i zamyka aplikację. Po zamknięciu okna pulpitu aplikacja działa dalej. Gdy wielkość mierzy kilka czujników, na obu kanałach albo obok siebie na jednym, na przykład Climate Module i Humidity Tag, każdy ma własny wiersz, najpierw kanał 0: wiersz pierwszego czujnika to po prostu *Temperatura*, pozostałe dodają swój moduł, na przykład *Temperatura (Humidity Tag)*. Gdy ukaże się nowsza wersja TOWER Bridge, menu zaczyna się od pozycji **Dostępna aktualizacja**, która otwiera jej stronę pobierania ([Aktualizacje](#updates)).
 
 ## Pulpit {#dashboard}
 

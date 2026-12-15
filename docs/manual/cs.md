@@ -39,7 +39,7 @@ Bridge Module má dva kanály I²C a senzory mohou být na obou, například Cli
 
 ### Řádek nabídek a oznamovací oblast {#tray}
 
-Ikona ukazuje aktuální hodnotu veličiny zvolené v nastavení. Její nabídka otevírá nástěnku, vypisuje všechny hodnoty a stav připojení, zapíná a vypíná **Spouštět po přihlášení** a MQTT a ukončuje aplikaci. Zavřením okna nástěnky aplikace běží dál. Když se veličina měří na obou kanálech, nabídka ukazuje obě hodnoty, kanál 0 jako první. Když vyjde novější verze TOWER Bridge, nabídka začíná položkou **Dostupná aktualizace**, která otevře její stránku ke stažení ([Aktualizace](#updates)).
+Ikona ukazuje aktuální hodnotu veličiny zvolené v nastavení. Její nabídka otevírá nástěnku, vypisuje všechny hodnoty a stav připojení, zapíná a vypíná **Spouštět po přihlášení** a MQTT a ukončuje aplikaci. Zavřením okna nástěnky aplikace běží dál. Když veličinu měří více senzorů, na obou kanálech nebo vedle sebe na jednom, například Climate Module a Humidity Tag, má každý vlastní řádek, kanál 0 jako první: řádek prvního senzoru říká jen *Teplota*, ostatní přidávají svůj modul, například *Teplota (Humidity Tag)*. Když vyjde novější verze TOWER Bridge, nabídka začíná položkou **Dostupná aktualizace**, která otevře její stránku ke stažení ([Aktualizace](#updates)).
 
 ## Nástěnka {#dashboard}
 

@@ -83,8 +83,8 @@ struct Shown {
     lang: Option<Lang>,
     /// Checked, label, enabled.
     mqtt: Option<(bool, String, bool)>,
-    /// The reading lines in the menu.
-    metrics: Vec<Metric>,
+    /// How many reading lines are in the menu: the first items of `Inner::lines`.
+    lines: usize,
     /// The status line is in the menu.
     status: bool,
     /// The newer version in the update item, while that is in the menu.
@@ -94,9 +94,10 @@ struct Shown {
 struct Inner {
     tray: TrayIcon,
     menu: Menu<tauri::Wry>,
-    /// A line per metric, in `Metric::ALL` order; only the measured ones
-    /// are in the menu.
-    metrics: Vec<(Metric, MenuItem<tauri::Wry>)>,
+    /// The items of the reading lines, made as more lines are needed and
+    /// kept; only the first `Shown::lines` are in the menu. Locked only
+    /// while `shown` is.
+    lines: Mutex<Vec<MenuItem<tauri::Wry>>>,
     status: MenuItem<tauri::Wry>,
     /// "Update Available: 1.0.2…", first in the menu while a newer version is known.
     update: MenuItem<tauri::Wry>,
@@ -121,10 +122,6 @@ fn image(bytes: &[u8]) -> Option<Image<'static>> {
 impl TrayController {
     pub fn build(app: &AppHandle) -> tauri::Result<Self> {
         let none = None::<&str>;
-        let metrics = Metric::ALL
-            .iter()
-            .map(|&m| Ok((m, MenuItem::with_id(app, m.as_str(), "", false, none)?)))
-            .collect::<tauri::Result<Vec<_>>>()?;
         let status = MenuItem::with_id(app, "status", "Searching for TOWER Bridge…", false, none)?;
         let update = MenuItem::with_id(app, "update", "", true, none)?;
         let open = MenuItem::with_id(app, "open", "Open Dashboard…", true, none)?;
@@ -175,7 +172,7 @@ impl TrayController {
             inner: Arc::new(Inner {
                 tray,
                 menu,
-                metrics,
+                lines: Mutex::new(Vec::new()),
                 status,
                 update,
                 open,
@@ -238,22 +235,8 @@ impl TrayController {
         // The first channel's value goes into the menu bar.
         let value = |m: Metric| readings.iter().find_map(|r| r.values.get(m));
 
-        // A line for each metric a sensor measures (a CO2 Module adds CO2),
-        // none while there is no bridge: the status line says why.
-        let shown_metrics = shown_metrics(device, readings);
-        for (metric, item) in &i.metrics {
-            if shown_metrics.contains(metric) {
-                let _ = item.set_text(metric_line(
-                    *metric,
-                    readings,
-                    device.sources(),
-                    alerts,
-                    unit,
-                    lang,
-                    dec,
-                ));
-            }
-        }
+        let lines = reading_lines(device, readings);
+        let texts = line_texts(&lines, readings, device.sources(), alerts, unit, lang, dec);
         let newest = readings.iter().max_by_key(|r| r.ts);
         let now = chrono::Utc::now().timestamp_millis();
         let status = status_text(device, newest, settings, lang, now);
@@ -267,7 +250,7 @@ impl TrayController {
 
         let summary: Vec<String> = Metric::ALL
             .iter()
-            .filter_map(|m| joined(*m, readings, device.sources(), unit, dec))
+            .filter_map(|m| joined(*m, readings, unit, dec))
             .collect();
         let app = match remote {
             Some(name) => format!("TOWER Bridge · {name}"),
@@ -298,17 +281,30 @@ impl TrayController {
             tooltip,
             lang: Some(lang),
             mqtt: Some(mqtt_item.clone()),
-            metrics: shown_metrics,
+            lines: 0,
             status: status.is_some(),
             update: None,
         };
         let mut shown = i.shown.lock();
         next.update = shown.update.clone();
-        if shown.metrics != next.metrics || shown.status != next.status {
-            for (metric, item) in &i.metrics {
-                if shown.metrics.contains(metric) {
-                    let _ = i.menu.remove(item);
+        let mut items = i.lines.lock();
+        while items.len() < texts.len() {
+            let id = format!("reading-{}", items.len());
+            match MenuItem::with_id(i.tray.app_handle(), id, "", false, None::<&str>) {
+                Ok(item) => items.push(item),
+                Err(e) => {
+                    warn!("tray menu update failed: {e}");
+                    break;
                 }
+            }
+        }
+        next.lines = texts.len().min(items.len());
+        for (item, text) in items.iter().zip(&texts) {
+            let _ = item.set_text(text);
+        }
+        if shown.lines != next.lines || shown.status != next.status {
+            for item in items.iter().take(shown.lines) {
+                let _ = i.menu.remove(item);
             }
             if shown.status {
                 let _ = i.menu.remove(&i.status);
@@ -316,7 +312,7 @@ impl TrayController {
             // After "Open Dashboard" and its separator (and the update item
             // before them): the readings, then the status.
             let mut at = 2 + usize::from(shown.update.is_some());
-            for (_, item) in i.metrics.iter().filter(|(m, _)| next.metrics.contains(m)) {
+            for item in items.iter().take(next.lines) {
                 if let Err(e) = i.menu.insert(item, at) {
                     warn!("tray menu update failed: {e}");
                 }
@@ -417,73 +413,139 @@ impl TrayController {
     }
 }
 
-/// The metrics with a line in the menu: those a sensor measures, in the
-/// order of `Metric::ALL`.
-fn shown_metrics(device: &DeviceState, readings: &[Reading]) -> Vec<Metric> {
+/// A reading line of the menu: one sensor measuring one metric.
+#[derive(Clone, Debug, PartialEq)]
+struct Line {
+    metric: Metric,
+    channel: u8,
+    sensor_id: Option<String>,
+}
+
+/// A line for each sensor of each metric (a CO2 Module adds CO2), in the
+/// order of `Metric::ALL`, then by channel, a channel's first sensor before
+/// its further ones. None while there is no bridge: the status line says why.
+fn reading_lines(device: &DeviceState, readings: &[Reading]) -> Vec<Line> {
     // The last readings outlive an unplugged bridge: no lines without one.
     if !device.is_ready() {
         return Vec::new();
     }
-    Metric::ALL
-        .into_iter()
-        .filter(|&m| {
-            device.sources().iter().any(|s| s.metric == m)
-                || readings.iter().any(|r| r.values.get(m).is_some())
-        })
-        .collect()
-}
-
-/// The values of `metric` on each channel, in channel order: "23.4 °C / Humidity Tag 0x40 22.9 °C".
-fn joined(
-    metric: Metric,
-    readings: &[Reading],
-    sources: &[SensorSource],
-    unit: TemperatureUnit,
-    dec: format::Decimal,
-) -> Option<String> {
-    let list: Vec<String> = readings
-        .iter()
-        .filter_map(|r| {
-            let text = format::full(metric, r.values.get(metric)?, unit, dec);
-            let source = r.sensor_id.as_ref().and_then(|id| {
-                sources.iter().find(|s| {
-                    s.channel == r.channel && s.metric == metric && s.sensor_id.as_ref() == Some(id)
-                })
-            });
-            Some(match source {
-                Some(s) => format!("{} 0x{:02X} {text}", s.module.name(), s.address),
-                None => text,
+    let mut out = Vec::new();
+    for metric in Metric::ALL {
+        let sources = device.sources().iter().filter(|s| s.metric == metric);
+        let measured = readings.iter().filter(|r| r.values.get(metric).is_some());
+        let mut lines: Vec<Line> = sources
+            .map(|s| (s.channel, &s.sensor_id))
+            .chain(measured.map(|r| (r.channel, &r.sensor_id)))
+            .map(|(channel, sensor_id)| Line {
+                metric,
+                channel,
+                sensor_id: sensor_id.clone(),
             })
-        })
-        .collect();
-    (!list.is_empty()).then(|| list.join(" / "))
+            .collect();
+        lines.sort_by(|a, b| (a.channel, &a.sensor_id).cmp(&(b.channel, &b.sensor_id)));
+        lines.dedup();
+        out.extend(lines);
+    }
+    out
 }
 
-/// A menu line: "Temperature: 23.4 °C / 19.5 °C", with ⚠ while a shown
-/// channel is beyond a limit.
-fn metric_line(
-    metric: Metric,
+/// The module behind a line, e.g. `Humidity Tag`.
+fn module_name(line: &Line, sources: &[SensorSource]) -> Option<&'static str> {
+    sources
+        .iter()
+        .find(|s| {
+            s.metric == line.metric && s.channel == line.channel && s.sensor_id == line.sensor_id
+        })
+        .map(|s| s.module.name())
+}
+
+/// What tells a line from its metric's others: nothing for the first, the
+/// module for the rest (`Humidity Tag`), numbered when another line of the
+/// channel has the same name (`Temperature Tag 2`) and with the channel when
+/// one of another channel has (`Climate Module R2, channel 1`). Never the I²C
+/// address: too technical for the menu (the user, 2026-12-15).
+fn line_name(lines: &[Line], line: &Line, sources: &[SensorSource], lang: Lang) -> Option<String> {
+    let of_metric: Vec<&Line> = lines.iter().filter(|l| l.metric == line.metric).collect();
+    if of_metric.first() == Some(&line) {
+        return None;
+    }
+    let channel = fill(lang.tr().channel_n, &[("n", &line.channel.to_string())]);
+    let Some(name) = module_name(line, sources) else {
+        return Some(channel);
+    };
+    let twins: Vec<&Line> = of_metric
+        .into_iter()
+        .filter(|l| module_name(l, sources) == Some(name))
+        .collect();
+    let mut text = name.to_string();
+    let on_channel: Vec<&Line> = twins
+        .iter()
+        .copied()
+        .filter(|l| l.channel == line.channel)
+        .collect();
+    if on_channel.len() > 1 {
+        let n = on_channel.iter().take_while(|l| **l != line).count() + 1;
+        text = format!("{text} {n}");
+    }
+    if twins.iter().any(|l| l.channel != line.channel) {
+        text = format!("{text}, {channel}");
+    }
+    Some(text)
+}
+
+/// The menu lines, one per sensor: "Temperature: 23.4 °C", then
+/// "Temperature (Humidity Tag): 22.9 °C", with ⚠ while the sensor is beyond
+/// a limit and "-" before its first value.
+fn line_texts(
+    lines: &[Line],
     readings: &[Reading],
     sources: &[SensorSource],
     alerts: &[ActiveAlert],
     unit: TemperatureUnit,
     lang: Lang,
     dec: format::Decimal,
-) -> String {
-    let label = lang.tr().metric(metric);
-    match joined(metric, readings, sources, unit, dec) {
-        Some(text) => {
+) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| {
+            let metric = lang.tr().metric(line.metric);
+            let label = match line_name(lines, line, sources, lang) {
+                Some(name) => format!("{metric} ({name})"),
+                None => metric.to_string(),
+            };
+            let value = readings
+                .iter()
+                .find(|r| r.channel == line.channel && r.sensor_id == line.sensor_id)
+                .and_then(|r| r.values.get(line.metric));
+            let Some(value) = value else {
+                return format!("{label}: -");
+            };
             let alerting = alerts.iter().any(|a| {
-                a.metric == metric
-                    && readings
-                        .iter()
-                        .any(|r| r.channel == a.channel && r.sensor_id == a.sensor_id)
+                a.metric == line.metric
+                    && a.channel == line.channel
+                    && a.sensor_id == line.sensor_id
             });
             let warn = if alerting { "  ⚠" } else { "" };
+            let text = format::full(line.metric, value, unit, dec);
             format!("{label}: {text}{warn}")
-        }
-        None => format!("{label}: -"),
-    }
+        })
+        .collect()
+}
+
+/// The values of `metric` from every sensor, in the order of the menu's
+/// lines, for the tooltip: "23.4 °C / 22.9 °C". Windows cuts a tooltip at
+/// 128 characters, so it names no sensors.
+fn joined(
+    metric: Metric,
+    readings: &[Reading],
+    unit: TemperatureUnit,
+    dec: format::Decimal,
+) -> Option<String> {
+    let list: Vec<String> = readings
+        .iter()
+        .filter_map(|r| Some(format::full(metric, r.values.get(metric)?, unit, dec)))
+        .collect();
+    (!list.is_empty()).then(|| list.join(" / "))
 }
 
 /// The status line, when there is something to say: what is wrong, or the
@@ -581,7 +643,7 @@ fn on_tray_icon_event(tray: &TrayIcon, event: TrayIconEvent) {
 #[cfg(test)]
 mod tests {
     use tower_bridge_core::alerts::Bound;
-    use tower_bridge_core::model::{Backend, DeviceInfo, Values};
+    use tower_bridge_core::model::{Backend, DeviceInfo, ModuleKind, Values};
 
     use super::*;
 
@@ -599,11 +661,43 @@ mod tests {
         }
     }
 
-    fn alert(channel: u8) -> ActiveAlert {
+    /// A further sensor's reading.
+    fn further(channel: u8, sensor_id: &str, temperature: f64) -> Reading {
+        Reading {
+            sensor_id: Some(sensor_id.into()),
+            ..reading(channel, Some(temperature))
+        }
+    }
+
+    fn source(channel: u8, module: ModuleKind, sensor_id: Option<&str>) -> SensorSource {
+        SensorSource {
+            metric: Metric::Temperature,
+            channel,
+            module,
+            sensor: "X".into(),
+            address: 0x40,
+            sensor_id: sensor_id.map(str::to_string),
+        }
+    }
+
+    fn ready(sources: Vec<SensorSource>) -> DeviceState {
+        DeviceState::Ready {
+            device: DeviceInfo {
+                backend: Backend::Hid,
+                serial: "SN".into(),
+                path: "p".into(),
+                chip: None,
+                bridges_connected: 1,
+            },
+            sources,
+        }
+    }
+
+    fn alert(channel: u8, sensor_id: Option<&str>) -> ActiveAlert {
         ActiveAlert {
             metric: Metric::Temperature,
             channel,
-            sensor_id: None,
+            sensor_id: sensor_id.map(str::to_string),
             bound: Bound::High,
             since: 0,
             threshold: 25.0,
@@ -611,89 +705,134 @@ mod tests {
         }
     }
 
-    #[test]
-    fn menu_lines_list_every_channel() {
+    /// The menu's reading lines.
+    fn menu(
+        sources: Vec<SensorSource>,
+        readings: &[Reading],
+        alerts: &[ActiveAlert],
+        lang: Lang,
+    ) -> Vec<String> {
+        let device = ready(sources);
+        let lines = reading_lines(&device, readings);
         let c = TemperatureUnit::Celsius;
-        let readings = [reading(0, Some(23.44)), reading(1, Some(19.5))];
+        line_texts(
+            &lines,
+            readings,
+            device.sources(),
+            alerts,
+            c,
+            lang,
+            lang.into(),
+        )
+    }
+
+    #[test]
+    fn a_further_sensor_has_a_line_of_its_own() {
+        let sources = vec![
+            source(0, ModuleKind::ClimateModuleR2, None),
+            source(0, ModuleKind::HumidityTag, Some("sht20-40")),
+        ];
+        let readings = [reading(0, Some(25.2)), further(0, "sht20-40", 25.4)];
         assert_eq!(
-            metric_line(
-                Metric::Temperature,
-                &readings,
-                &[],
-                &[],
-                c,
-                Lang::En,
-                Lang::En.into()
-            ),
-            "Temperature: 23.4 °C / 19.5 °C"
-        );
-        assert_eq!(
-            metric_line(
-                Metric::Temperature,
-                &readings,
-                &[],
-                &[],
-                c,
-                Lang::Cs,
-                Lang::Cs.into()
-            ),
-            "Teplota: 23,4 °C / 19,5 °C"
-        );
-        assert_eq!(
-            metric_line(
-                Metric::Humidity,
-                &readings,
-                &[],
-                &[],
-                c,
-                Lang::En,
-                Lang::En.into()
-            ),
-            "Humidity: -"
-        );
-        // A channel without the value is left out, not shown as a gap.
-        let partial = [reading(0, None), reading(1, Some(19.5))];
-        assert_eq!(
-            metric_line(
-                Metric::Temperature,
-                &partial,
-                &[],
-                &[],
-                c,
-                Lang::En,
-                Lang::En.into()
-            ),
-            "Temperature: 19.5 °C"
+            menu(sources, &readings, &[], Lang::En),
+            [
+                "Temperature: 25.2 °C",
+                "Temperature (Humidity Tag): 25.4 °C"
+            ],
+            "named by its module, never by its address"
         );
     }
 
     #[test]
-    fn the_warning_is_only_for_channels_shown() {
-        let c = TemperatureUnit::Celsius;
-        let readings = [reading(0, Some(23.0))];
-        assert!(
-            metric_line(
-                Metric::Temperature,
-                &readings,
-                &[],
-                &[alert(0)],
-                c,
-                Lang::En,
-                Lang::En.into()
-            )
-            .ends_with('⚠')
+    fn every_channel_has_a_line() {
+        let sources = vec![
+            source(0, ModuleKind::ClimateModuleR1, None),
+            source(1, ModuleKind::TemperatureTag, None),
+        ];
+        let readings = [reading(0, Some(23.44)), reading(1, Some(19.5))];
+        assert_eq!(
+            menu(sources.clone(), &readings, &[], Lang::En),
+            [
+                "Temperature: 23.4 °C",
+                "Temperature (Temperature Tag): 19.5 °C"
+            ]
         );
+        assert_eq!(
+            menu(sources.clone(), &readings, &[], Lang::Cs),
+            ["Teplota: 23,4 °C", "Teplota (Temperature Tag): 19,5 °C"]
+        );
+        // A sensor without a value yet keeps its line.
+        let partial = [reading(0, None), reading(1, Some(19.5))];
+        assert_eq!(
+            menu(sources, &partial, &[], Lang::En),
+            ["Temperature: -", "Temperature (Temperature Tag): 19.5 °C"]
+        );
+        // Values from a sensor the bridge does not list: its channel.
+        assert_eq!(
+            menu(Vec::new(), &readings, &[], Lang::En),
+            ["Temperature: 23.4 °C", "Temperature (channel 1): 19.5 °C"]
+        );
+    }
+
+    #[test]
+    fn lines_of_the_same_name_are_told_apart() {
+        let sources = vec![
+            source(0, ModuleKind::TemperatureTag, None),
+            source(0, ModuleKind::TemperatureTag, Some("tmp112-49")),
+            source(0, ModuleKind::HumidityTag, Some("sht20-40")),
+            source(1, ModuleKind::TemperatureTag, None),
+        ];
+        let readings = [
+            reading(0, Some(21.0)),
+            further(0, "sht20-40", 22.0),
+            further(0, "tmp112-49", 23.0),
+            reading(1, Some(24.0)),
+        ];
+        assert_eq!(
+            menu(sources, &readings, &[], Lang::En),
+            [
+                "Temperature: 21.0 °C",
+                "Temperature (Humidity Tag): 22.0 °C",
+                "Temperature (Temperature Tag 2, channel 0): 23.0 °C",
+                "Temperature (Temperature Tag, channel 1): 24.0 °C",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_warning_is_on_the_sensor_beyond_the_limit() {
+        let sources = vec![
+            source(0, ModuleKind::ClimateModuleR2, None),
+            source(0, ModuleKind::HumidityTag, Some("sht20-40")),
+        ];
+        let readings = [reading(0, Some(23.0)), further(0, "sht20-40", 30.0)];
+        let alerts = [alert(0, Some("sht20-40"))];
+        assert_eq!(
+            menu(sources.clone(), &readings, &alerts, Lang::En),
+            [
+                "Temperature: 23.0 °C",
+                "Temperature (Humidity Tag): 30.0 °C  ⚠"
+            ]
+        );
+        let elsewhere = [alert(1, None)];
         assert!(
-            !metric_line(
-                Metric::Temperature,
-                &readings,
-                &[],
-                &[alert(1)],
-                c,
-                Lang::En,
-                Lang::En.into()
-            )
-            .contains('⚠')
+            menu(sources, &readings, &elsewhere, Lang::En)
+                .iter()
+                .all(|l| !l.contains('⚠'))
+        );
+    }
+
+    #[test]
+    fn the_tooltip_lists_the_values_only() {
+        let readings = [reading(0, Some(25.2)), further(0, "sht20-40", 25.4)];
+        let c = TemperatureUnit::Celsius;
+        assert_eq!(
+            joined(Metric::Temperature, &readings, c, Lang::En.into()).as_deref(),
+            Some("25.2 °C / 25.4 °C")
+        );
+        assert_eq!(
+            joined(Metric::Humidity, &readings, c, Lang::En.into()),
+            None
         );
     }
 
@@ -763,30 +902,19 @@ mod tests {
 
     #[test]
     fn the_menu_lists_the_measured_metrics() {
-        use tower_bridge_core::model::ModuleKind;
-        let source = |metric| SensorSource {
-            metric,
-            channel: 0,
-            module: ModuleKind::Co2Module,
-            sensor: "LP8".into(),
-            address: 0x4D,
-            sensor_id: None,
+        let co2 = SensorSource {
+            metric: Metric::Co2,
+            ..source(0, ModuleKind::Co2Module, None)
         };
-        let device = DeviceState::Ready {
-            device: DeviceInfo {
-                backend: Backend::Hid,
-                serial: "SN".into(),
-                path: "p".into(),
-                chip: None,
-                bridges_connected: 1,
-            },
-            sources: vec![source(Metric::Co2), source(Metric::Temperature)],
+        let device = ready(vec![co2, source(0, ModuleKind::Co2Module, None)]);
+        let metrics = |device: &DeviceState| -> Vec<Metric> {
+            reading_lines(device, &[reading(0, Some(21.0))])
+                .into_iter()
+                .map(|l| l.metric)
+                .collect()
         };
         // CO2 before its first value still has its line, in the usual order.
-        assert_eq!(
-            shown_metrics(&device, &[reading(0, Some(21.0))]),
-            vec![Metric::Temperature, Metric::Co2]
-        );
-        assert!(shown_metrics(&DeviceState::Searching, &[reading(0, Some(21.0))]).is_empty());
+        assert_eq!(metrics(&device), vec![Metric::Temperature, Metric::Co2]);
+        assert!(metrics(&DeviceState::Searching).is_empty());
     }
 }
