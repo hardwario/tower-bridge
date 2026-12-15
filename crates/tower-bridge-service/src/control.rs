@@ -198,7 +198,7 @@ impl ServiceState {
         };
         let scheme = if settings.api.tls { "https" } else { "http" };
         Ok(format!(
-            "{scheme}://{host}:{}/d{query}#t={}",
+            "{scheme}://{host}:{}/{query}#t={}",
             settings.api.port, settings.api.read_token
         ))
     }
