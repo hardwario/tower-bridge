@@ -39,7 +39,7 @@ Das Bridge Module hat zwei I²C-Kanäle, und auf beiden können Sensoren sitzen,
 
 ### Menüleiste und Infobereich {#tray}
 
-Das Symbol zeigt den aktuellen Wert der in den Einstellungen gewählten Messgröße. Sein Menü öffnet das Dashboard, listet alle Messwerte und den Verbindungsstatus auf, schaltet **Bei Anmeldung öffnen** und MQTT ein oder aus und beendet die App. Wenn Sie das Dashboard-Fenster schließen, läuft die App weiter. Wird eine Messgröße auf beiden Kanälen gemessen, zeigt das Menü beide Werte, Kanal 0 zuerst. Ist eine neuere Version von TOWER Bridge erschienen, beginnt das Menü mit **Update verfügbar**, das ihre Download-Seite öffnet ([Updates](#updates)).
+Das Symbol zeigt den aktuellen Wert der in den Einstellungen gewählten Messgröße. Sein Menü öffnet das Dashboard, listet alle Messwerte und den Verbindungsstatus auf, schaltet **Bei Anmeldung öffnen** und MQTT ein oder aus und beendet die App. Wenn Sie das Dashboard-Fenster schließen, läuft die App weiter. Messen mehrere Sensoren eine Messgröße, auf beiden Kanälen oder nebeneinander auf einem, etwa das Climate Module und ein Humidity Tag, hat jeder eine eigene Zeile, Kanal 0 zuerst: Die Zeile des ersten Sensors heißt nur *Temperatur*, die anderen nennen ihr Modul dazu, zum Beispiel *Temperatur (Humidity Tag)*. Ist eine neuere Version von TOWER Bridge erschienen, beginnt das Menü mit **Update verfügbar**, das ihre Download-Seite öffnet ([Updates](#updates)).
 
 ## Dashboard {#dashboard}
 

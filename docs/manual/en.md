@@ -39,7 +39,7 @@ The Bridge Module has two I²C channels, and sensors can be on both, for example
 
 ### Menu bar and tray {#tray}
 
-The icon shows the current value of the measurement chosen in the settings. Its menu opens the dashboard, lists all readings and the connection status, switches **Open at Login** and MQTT on or off, and quits the app. Closing the dashboard window keeps the app running. When a quantity is measured on both channels, the menu shows both values, channel 0 first. When a newer version of TOWER Bridge is out, the menu starts with **Update Available**, which opens its download page ([Updates](#updates)).
+The icon shows the current value of the measurement chosen in the settings. Its menu opens the dashboard, lists all readings and the connection status, switches **Open at Login** and MQTT on or off, and quits the app. Closing the dashboard window keeps the app running. When several sensors measure a quantity, on both channels or side by side on one, such as the Climate Module and a Humidity Tag, each has a line of its own, channel 0 first: the first sensor's line says just *Temperature*, the others add their module, for example *Temperature (Humidity Tag)*. When a newer version of TOWER Bridge is out, the menu starts with **Update Available**, which opens its download page ([Updates](#updates)).
 
 ## Dashboard {#dashboard}
 

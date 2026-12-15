@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 (unreleased)
+
+- Menu bar and tray: each sensor of a quantity has a line of its own, such as
+  *Temperature (Humidity Tag)* below *Temperature*, instead of all values on
+  one line with the I²C address of the further sensors.
+
 ## 1.2.0 (2026-12-15)
 
 - Local API: `/api/v1/events` streams new readings, module changes and active

@@ -4,6 +4,8 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Tray menu: a line per sensor** (asked for on 2026-12-15, branch `tray-reading-lines`, version 1.2.1). The menu showed "Temperature: 25.2 °C / Humidity Tag 0x40 25.4 °C"; now every sensor of a metric has its own line, "Temperature (Humidity Tag): 25.4 °C" below "Temperature: 25.2 °C", with no I²C address. Done: the code and its tests, the manual in five languages, CHANGELOG. The user checked the menu with the simulated bridge (every module, twelve lines) on 2026-12-15.
+
 **Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). The charts, the Data page, the alert log and the exports read the other computer's history over the API too; that part is not yet tried on hardware.
 
 The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
