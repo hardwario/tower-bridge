@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
 use tower_bridge_core::acquisition::AcqEvent;
-use tower_bridge_core::alerts::{AlertEngine, AlertEvent};
+use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent};
+use tower_bridge_core::api::ApiEvent;
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
@@ -33,6 +34,8 @@ pub enum HubMsg {
         old: Arc<Settings>,
         new: Arc<Settings>,
     },
+    RemoteAlerts(Vec<ActiveAlert>),
+    RemoteAlert(AlertEvent),
     Shutdown,
 }
 
@@ -113,6 +116,7 @@ struct Hub {
     mqtt_commands: Sender<MqttCommand>,
     last_retention: Option<Instant>,
     presence: Presence,
+    remote: bool,
     answered_since: Option<Instant>,
 }
 
@@ -127,6 +131,7 @@ pub fn spawn(
         .name("hub".into())
         .spawn(move || {
             let engine = AlertEngine::new(state.settings().alerts.clone());
+            let remote = state.is_remote(&state.settings());
             let mut hub = Hub {
                 state,
                 store,
@@ -135,6 +140,7 @@ pub fn spawn(
                 mqtt_commands,
                 last_retention: None,
                 presence: Presence::default(),
+                remote,
                 answered_since: None,
             };
             // A panic must not silently end storage, alerts and MQTT while
@@ -187,7 +193,11 @@ impl Hub {
                 },
                 recv(hub_rx) -> msg => match msg {
                     Ok(HubMsg::Init) => self.on_init(),
-                    Ok(HubMsg::SettingsChanged { old, new }) => self.on_settings(&old, &new),
+                    Ok(HubMsg::SettingsChanged { old, new }) => {
+                        self.on_settings(&old, &new, acq_rx);
+                    }
+                    Ok(HubMsg::RemoteAlerts(active)) => self.set_active_alerts(active),
+                    Ok(HubMsg::RemoteAlert(ev)) => self.state.observer().alert(&self.state, &ev),
                     Ok(HubMsg::Shutdown) => {
                         stopping = true;
                         break;
@@ -234,25 +244,28 @@ impl Hub {
 
     fn on_reading(&mut self, mut r: Reading) {
         let settings = self.state.settings();
-        r.altitude = r
-            .values
-            .pressure
-            .map(|p| altitude(p, settings.sea_level_pressure_pa));
+        // A remote bridge records and evaluates its readings itself.
+        if !self.remote {
+            r.altitude = r
+                .values
+                .pressure
+                .map(|p| altitude(p, settings.sea_level_pressure_pa));
 
-        if let Some(store) = self.store.as_mut()
-            && let Err(e) = store.insert(&r)
-        {
-            error!("cannot store reading: {e}");
-        }
+            if let Some(store) = self.store.as_mut()
+                && let Err(e) = store.insert(&r)
+            {
+                error!("cannot store reading: {e}");
+            }
 
-        let events = self
-            .engine
-            .evaluate(r.ts, r.channel, r.sensor_id.as_deref(), &r.values);
-        for ev in &events {
-            self.on_alert(ev);
+            let events = self
+                .engine
+                .evaluate(r.ts, r.channel, r.sensor_id.as_deref(), &r.values);
+            for ev in &events {
+                self.on_alert(ev);
+            }
+            // Also while alerts stay active: their values follow the readings.
+            self.publish_active_alerts();
         }
-        // Also while alerts stay active: their values follow the readings.
-        self.publish_active_alerts();
 
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_reading(&r)
@@ -263,6 +276,7 @@ impl Hub {
         self.state.set_latest(r.clone());
         self.refresh();
         self.state.observer().reading(&self.state, &r);
+        self.state.emit(ApiEvent::Reading(r));
     }
 
     fn on_alert(&mut self, ev: &AlertEvent) {
@@ -272,16 +286,21 @@ impl Hub {
             error!("cannot log alert: {e}");
         }
         self.state.observer().alert(&self.state, ev);
+        self.state.emit(ApiEvent::Alert(ev.clone()));
+    }
+
+    fn publish_active_alerts(&self) {
+        self.set_active_alerts(self.engine.active());
     }
 
     /// Store and announce the active alerts when they changed.
-    fn publish_active_alerts(&self) {
-        let active = self.engine.active();
+    fn set_active_alerts(&self, active: Vec<ActiveAlert>) {
         if *self.state.alerts.read() == active {
             return;
         }
         *self.state.alerts.write() = active.clone();
         self.state.observer().alerts_active(&self.state, &active);
+        self.state.emit(ApiEvent::Alerts(active));
     }
 
     fn on_device(&mut self, d: DeviceState) {
@@ -323,23 +342,27 @@ impl Hub {
         }
         self.refresh();
         self.state.observer().device(&self.state, &d);
+        self.state.emit(ApiEvent::Device(d));
     }
 
     fn on_relay(&mut self, relay: Option<RelayInfo>) {
         *self.state.relay.write() = relay;
         self.publish_relay();
         self.state.observer().relay(&self.state, relay.as_ref());
+        self.state.emit(ApiEvent::Relay(relay));
     }
 
     fn on_nfc(&mut self, nfc: Option<NfcInfo>) {
         *self.state.nfc.write() = nfc.clone();
         self.state.observer().nfc(&self.state, nfc.as_ref());
+        self.state.emit(ApiEvent::Nfc(nfc));
     }
 
     fn on_gps(&mut self, gps: Option<GpsInfo>) {
         *self.state.gps.write() = gps.clone();
         self.publish_gps();
         self.state.observer().gps(&self.state, gps.as_ref());
+        self.state.emit(ApiEvent::Gps(gps));
     }
 
     fn bridge_answered(&self) -> bool {
@@ -524,20 +547,43 @@ impl Hub {
         }
     }
 
-    fn on_settings(&mut self, old: &Settings, new: &Settings) {
+    fn on_settings(&mut self, old: &Settings, new: &Settings, acq_rx: &Receiver<AcqEvent>) {
+        let source_changed = self.state.source_changed(old, new);
+        if source_changed {
+            self.engine = AlertEngine::new(new.alerts.clone());
+            self.set_active_alerts(Vec::new());
+            let source = self.state.source.lock().take();
+            if let Some((acq, events)) = source {
+                acq.shutdown(Duration::from_secs(3));
+                // What the stopped source still sent is not the next one's.
+                while acq_rx.try_recv().is_ok() {}
+                *self.state.remote_settings.write() = None;
+                self.remote = self.state.is_remote(new);
+                self.presence = Presence::default();
+                self.state.latest.write().clear();
+                self.on_device(DeviceState::Searching);
+                self.on_relay(None);
+                self.on_nfc(None);
+                self.on_gps(None);
+                if let Err(e) = self.state.spawn_source(new, events) {
+                    warn!("cannot start measuring: {e}");
+                }
+            }
+        }
         if old.alerts != new.alerts {
             self.engine.set_rules(new.alerts.clone());
             let active = self.engine.active();
             *self.state.alerts.write() = active.clone();
             self.state.observer().alerts_active(&self.state, &active);
+            self.state.emit(ApiEvent::Alerts(active));
         }
         if old.retention_days != new.retention_days {
             self.run_retention(new);
         }
-        if old.mqtt != new.mqtt {
+        if old.mqtt != new.mqtt || source_changed {
             self.apply_mqtt(new);
         }
-        if old.sea_level_pressure_pa != new.sea_level_pressure_pa {
+        if old.sea_level_pressure_pa != new.sea_level_pressure_pa && !self.state.is_remote(new) {
             // Recompute the altitude of the latest readings.
             let latest = {
                 let mut guard = self.state.latest.write();
@@ -551,6 +597,7 @@ impl Hub {
             };
             for r in latest {
                 self.state.observer().reading(&self.state, &r);
+                self.state.emit(ApiEvent::Reading(r));
             }
         }
         self.refresh();
@@ -564,7 +611,7 @@ impl Hub {
 
     fn apply_mqtt(&mut self, settings: &Settings) {
         let m = &settings.mqtt;
-        if !m.enabled || self.state.mode != Mode::Full {
+        if !m.enabled || self.state.mode != Mode::Full || self.state.is_remote(settings) {
             self.stop_mqtt();
             self.set_mqtt_state(MqttState::Disabled);
             return;

@@ -71,7 +71,8 @@ tower-bridge-cli export --last 7d -o week.xlsx
 tower-bridge-cli export --from 2026-10-01 --to 2026-10-08 > october.csv
 tower-bridge-cli alerts               # limits, active alerts, recent alert log
 tower-bridge-cli config set mqtt.host broker.local
-tower-bridge-cli config get api.token # the REST and MCP token (secrets show only by their own key)
+tower-bridge-cli config get api.token # the REST and MCP token (secrets, also mqtt.password, show
+                                      # only by their own key; the tokens in bridge.remotes never)
 tower-bridge-cli config set api.token <token>  # your own token: at least 16 characters
 ```
 
@@ -180,7 +181,14 @@ tower-bridge-cli config set mqtt.host broker.local
 tower-bridge-cli config set api.enabled true          # the other commands, the dashboard, REST
 tower-bridge-cli config set api.mcp true              # MCP for AI assistants
 tower-bridge-cli config set api.allow_control true    # switching the relay, writing the NFC Tag
+tower-bridge-cli config set api.allow_lan true        # other computers, with the token
+tower-bridge-cli config set api.tls true              # only HTTPS from them
+tower-bridge-cli config set api.announce false        # no mDNS announcement with api.allow_lan
 ```
+
+With `api.tls`, `run` logs the certificate's SHA-256 fingerprint when the API
+server starts, and `status` prints it too, so it can be compared with what the
+other computer shows ([api.md](https://github.com/hardwario/tower-bridge/blob/main/docs/api.md#https)).
 
 ### systemd (Linux, Raspberry Pi)
 

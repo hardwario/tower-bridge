@@ -72,6 +72,27 @@ CASES.push([
   [["click", ".fold"], ["tab", "data"], ["tab", "alerts"], ["tab", "settings"], ["tab", "manual"], ["click", ".fold"]],
 ]);
 CASES.push(["lang=cs&bridges=2", []]);
+// Following a remote bridge, and one that does not answer.
+CASES.push([
+  "lang=cs&bridge=remote",
+  [
+    ["tab", "settings"],
+    ["tab", "alerts"],
+  ],
+]);
+CASES.push(["lang=en&bridge=remote&state=unreachable", []]);
+CASES.push(["lang=en&bridge=remote&state=unauthorized", []]);
+CASES.push(["lang=en&bridge=remote&state=remote_failed", []]);
+CASES.push(["lang=en&bridge=remote&state=own_address", []]);
+// A remote bridge over HTTPS without the certificate's fingerprint, and with another one.
+CASES.push(["lang=de&bridge=remote&state=untrusted", [["tab", "settings"]]]);
+CASES.push(["lang=sk&bridge=remote&state=mismatch", []]);
+CASES.push(["lang=cs&bridge=remote&state=https", []]);
+// The API server with HTTPS from the network and its certificate's fingerprint.
+CASES.push(["lang=pl&api=https", [["tab", "settings"]]]);
+// The bridges found on the network, and none found.
+CASES.push(["lang=en&bridge=remote", [["tab", "settings"]]]);
+CASES.push(["lang=cs&bridge=remote&found=0", [["tab", "settings"]]]);
 CASES.push(["lang=en&humidity=hdc2080", [["hover", ".module-list span:has-text('TOWER Humidity Tag (HDC2080)')"]]]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([

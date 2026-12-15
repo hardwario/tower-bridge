@@ -352,7 +352,13 @@ fn device_status(d: &DeviceState) -> (&'static str, Option<String>) {
                 DeviceErrorKind::PermissionDenied => "permission_denied",
                 DeviceErrorKind::I2cDevNotLoaded => "i2c_dev_not_loaded",
                 DeviceErrorKind::Busy => "busy",
-                DeviceErrorKind::Failed => "error",
+                DeviceErrorKind::Failed
+                | DeviceErrorKind::Unreachable
+                | DeviceErrorKind::Unauthorized
+                | DeviceErrorKind::RemoteFailed
+                | DeviceErrorKind::OwnAddress
+                | DeviceErrorKind::UntrustedCertificate
+                | DeviceErrorKind::HttpsMismatch => "error",
             },
             Some(message.clone()),
         ),

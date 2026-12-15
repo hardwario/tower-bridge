@@ -18,6 +18,7 @@ use crate::access::Ctx;
 use crate::cli::ExportArgs;
 use crate::remote::Remote;
 use crate::{exit, output};
+use tower_bridge_service::remote::Client;
 
 fn reader(ctx: &Ctx) -> Result<store::Connection> {
     let paths = ctx.paths()?;
@@ -82,6 +83,7 @@ fn labels(unit: TemperatureUnit) -> XlsxLabels {
         datetime_format: "yyyy-mm-dd hh:mm:ss".into(),
         sheet: "Readings".into(),
         time: "Time".into(),
+        time_utc: "Time (UTC)".into(),
         device: "Device".into(),
         channel: "I²C channel".into(),
         temperature: format!("Temperature ({temperature})"),
@@ -174,7 +176,7 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
     // they are not known, and the rest is still shown.
     let active = match (InstanceLock::holder(&paths.lock_file()), api_port(&paths)) {
         (Some(holder), Some(port)) => {
-            match Remote::new(port, &settings, holder, paths.settings_file()).status() {
+            match Remote::new(port, &settings, holder, paths.settings_file()).run(Client::status) {
                 Ok(status) => Some(status.active_alerts),
                 Err(e) => {
                     tracing::warn!("active alerts not known: {e:#}");

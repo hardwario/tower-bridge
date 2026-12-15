@@ -18,6 +18,7 @@ moved to another port at any time; no restart is needed.
 |---|---|
 | *Allow network access* off (default) | Listens on `127.0.0.1` only. Local clients need no token. |
 | *Allow network access* on | Listens on all interfaces. Every request must carry the token. |
+| *HTTPS* on (with network access) | Other computers must use HTTPS ([HTTPS](#https)). |
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
 
@@ -29,16 +30,52 @@ Requests without a token are accepted only if they come over loopback and their
 present, is an `http` or `https` page on one of those. That blocks web pages
 from reaching the API through DNS rebinding or cross-site requests.
 
-With network access on, the traffic is plain HTTP: anyone who can watch the
-network sees the token and the readings, and with *Allow changes* on can
-switch the relay or rewrite the NFC Tag with that token. Use it on a network
-you trust.
+With network access on and HTTPS off, the traffic is plain HTTP: anyone who
+can watch the network sees the token and the readings, and with *Allow
+changes* on can switch the relay or rewrite the NFC Tag with that token. Turn
+HTTPS on, or use it only on a network you trust.
+
+With network access on, the server also announces itself over mDNS (DNS-SD)
+as `_tower-bridge._tcp`, so the desktop app can offer it under *Found on the
+network*. The instance is named after the computer's host name and its TXT
+record holds `version=<version>`; the token is not announced. The
+announcement starts and stops with the server, and *Announce on the network*
+(`api.announce`, on by default) turns it off.
 
 The server serves up to 64 connections at once, at most 16 of them from one
 address on the network (local clients are not limited). It closes a
 connection that waited 30 seconds for an answer: idle after its last
 response, or with a request still not complete 30 seconds after its first
 byte.
+
+### HTTPS
+
+With *HTTPS* on (`api.tls`, together with `api.allow_lan`), the server takes
+TLS and plain HTTP on the same port. A client that starts a TLS handshake gets
+HTTPS. Plain HTTP is served only over loopback (`127.0.0.1`, `localhost`), so
+the CLI, the MCP stdio bridge and local scripts work as before; from any other
+address, this computer's own network address included, it gets `400` with
+`{"error": {"code": "https_required", ...}}` and the connection is closed.
+
+The certificate is self-signed. It is created when the server first starts
+with HTTPS and kept in the data folder as `api-cert.pem` and `api-key.pem` (the
+key readable by its owner only). No certificate authority vouches for it:
+compare its SHA-256 fingerprint with what the client shows before trusting it.
+The fingerprint is shown in Settings, API & MCP, in the log when the server
+starts, and by `tower-bridge-cli status`; on the client, for example:
+
+```sh
+openssl s_client -connect raspberrypi.local:8180 </dev/null | openssl x509 -noout -fingerprint -sha256
+```
+
+`curl -k` connects without checking the certificate. The desktop app following
+a remote bridge over HTTPS takes this fingerprint in Settings, Bridge and
+connects to no other certificate.
+
+For a new certificate, stop the server, delete both files and start it again;
+clients that trusted the old one must trust the new one. When one of the files
+is missing or cannot be read, the server does not start and says so, rather
+than replacing the certificate behind the clients' back.
 
 ## REST API
 
@@ -62,13 +99,15 @@ own series has none.
 | GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
 | GET | `/api/v1/readings/latest` | Latest reading of each channel and of each further sensor (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
+| GET | `/api/v1/readings/range` | Time of the first and the last stored reading, `{"first": …, "last": …}` in Unix milliseconds; 204 when none are stored |
 | GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel or further sensor, named in the last column `sensor_id`, as the app exports them (the further sensors' rows follow those of the channels, both in time order): the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
+| GET | `/api/v1/events` | Live readings, module changes and active alerts as Server-Sent Events, see [Live events](#live-events) |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
 | GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`, `eco2`) |
 | PATCH / PUT | `/api/v1/alerts/{metric}` | Update fields of a rule: `enabled`, `min`, `max`, `hysteresis`, `cooldown_ms`, `notify_recovery`, in SI units (pressure in Pa), e.g. `{"enabled": true, "max": 26}` *(changes)* |
 | POST | `/api/v1/device/identify` | Blink the bridge LED *(changes)* |
-| POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)* |
+| POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)*; answers `{"ok": true, "status": "found", "sources": […]}` or `"status": "no_module"` |
 | GET | `/api/v1/relay` | Relay Module state: `{"state": true, "channel": 0, "address": 59, "pulse_until": null}`; `state` is `true`, `false` or `null` (unknown); 404 without a relay |
 | PUT | `/api/v1/relay` | `{"state": true}` or `false`; ends a running pulse *(changes)* |
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
@@ -134,6 +173,48 @@ scrape_configs:
   - job_name: tower-bridge
     static_configs:
       - targets: ["127.0.0.1:8180"]
+```
+
+### Live events
+
+`/api/v1/events` keeps the response open and sends
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+as things change, so a client does not have to poll. Each event's `data` is
+JSON:
+
+| Event | Data |
+|---|---|
+| `snapshot` | `{"device": …, "readings": […], "active_alerts": […], "relay": …, "nfc": …, "gps": …}`: the state at the start of the stream, readings without `time` |
+| `reading` | One new reading of a channel, as in `/api/v1/readings/latest` but without `time` |
+| `device` | The device state with its modules, as `device` in `/api/v1/status`; comes when a module is added or removed, or the bridge is lost or found |
+| `alerts` | All active alerts (`[]` when none is active), whenever that list or an active alert's value changes, and after the alert rules change |
+| `alert` | One alert as it triggers or recovers, as in `/api/v1/alerts/log`, with `notify` saying whether the app shows a notification for it |
+| `relay` | The Relay Module as in `/api/v1/relay`, `null` when it is gone; comes when it is found or switched |
+| `nfc` | The NFC Tag as in `/api/v1/nfc`, `null` when it is gone; comes when it is found or its URL changes |
+| `gps` | The GPS Module as in `/api/v1/gps`, `null` when it is gone; comes when its fix or position changes |
+
+Every stream starts with a `snapshot`. The server keeps no history of events:
+after a disconnect, connect again and the new `snapshot` brings the client up
+to date; values measured in between are in `/api/v1/readings`. A client that
+cannot keep up gets a new `snapshot` too, and the stream goes on. A comment
+line (`:`) every 15 seconds keeps a quiet connection open.
+
+At most 8 streams can be open at once; another one gets 503
+`too_many_streams`. The token is checked as for any other request; after the
+token is changed, a stream ends at its next event. It also ends when the
+server stops (the API turned off, or its port or network access changed).
+
+```sh
+curl -N http://127.0.0.1:8180/api/v1/events
+curl -N -H "Authorization: Bearer $TOKEN" http://192.168.1.20:8180/api/v1/events
+```
+
+```
+event: snapshot
+data: {"active_alerts":[],"device":{"status":"ready",…},"readings":[…]}
+
+event: reading
+data: {"ts":1792245610000,"device":"ft260","channel":0,"temperature":22.83,…}
 ```
 
 ## MCP server

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { t } from "./i18n/index.svelte";
 import type {
   ActiveAlert,
   AlertEvent,
@@ -7,6 +8,7 @@ import type {
   ApiState,
   DeviceState,
   ExportResult,
+  FoundBridge,
   GpsInfo,
   History,
   MqttState,
@@ -50,6 +52,8 @@ export const api = {
   checkForUpdates: () => invoke<void>("check_for_updates"),
   /** Open the release page of the newer version in the system browser. */
   openRelease: () => invoke<void>("open_release"),
+  /** API servers announced on the network (takes 3 s). */
+  findBridges: () => invoke<FoundBridge[]>("find_bridges"),
   /** Open docs / store / academy in the system browser. */
   openLink: (target: "docs" | "store" | "academy" | "notification_settings") => invoke<void>("open_link", { target }),
 };
@@ -85,6 +89,15 @@ export function errorCode(e: unknown): string | undefined {
 
 /** Message of an error rejected by a Tauri command. */
 export function errorMessage(e: unknown): string {
+  const { overview, banners, data } = t();
+  const text = {
+    control_disabled: overview.controlDisabled,
+    no_data: data.empty,
+    not_connected: overview.notConnectedError,
+    unreachable: banners.remoteUnreachableTitle,
+    unauthorized: banners.remoteUnauthorizedTitle,
+  }[errorCode(e) ?? ""];
+  if (text) return text;
   if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
   return String(e);
 }

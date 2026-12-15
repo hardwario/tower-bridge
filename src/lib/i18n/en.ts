@@ -48,6 +48,8 @@ export const en = {
     academy: "Open HARDWARIO Academy",
     collapse: "Collapse",
     expand: "Expand the sidebar",
+    bridge: "Bridge",
+    thisComputer: "This computer",
     activeAlerts: p({ one: "{n} active alert", other: "{n} active alerts" }),
   },
   status: {
@@ -73,6 +75,26 @@ export const en = {
       "Another program (for example enmon or HARDWARIO Playground) has the bridge open. Close it and TOWER Bridge reconnects automatically.",
     errorTitle: "Bridge Module error",
     errorBody: "{message}. Retrying.",
+    remoteUnreachableTitle: "Remote bridge not reachable",
+    remoteUnreachableBody:
+      "Check the address in Settings, Bridge, and that TOWER Bridge or tower-bridge-cli run is running on that computer with its API server and network access on. Retrying. ({message})",
+    remoteUnauthorizedTitle: "Remote bridge refused the token",
+    remoteUnauthorizedBody: "Enter its access token in Settings, Bridge. On that computer, {command} prints it.",
+    remoteFailedTitle: "Remote bridge error",
+    remoteFailedBody:
+      "The remote bridge answered with an error ({message}). If the two run different versions of TOWER Bridge, update the older one. Retrying.",
+    remoteOwnAddressTitle: "Remote bridge address is this computer",
+    remoteOwnAddressBody:
+      "The address in Settings, Bridge points to this computer and nothing answers there. Enter the address of the computer the TOWER Bridge Module is plugged into.",
+    remoteUntrustedTitle: "Remote bridge certificate fingerprint missing",
+    remoteUntrustedBody:
+      "Paste the remote bridge's certificate fingerprint in Settings, Bridge. On that computer, {command} prints it.",
+    remoteMismatchTitle: "Remote bridge certificate does not match",
+    remoteMismatchBody:
+      "Its fingerprint differs from the one in Settings, Bridge. Copy the fingerprint again from that computer, where {command} prints it. If nobody replaced the certificate there, someone may be listening in between.",
+    remoteHttpsTitle: "Remote bridge and this app disagree on HTTPS",
+    remoteHttpsBody:
+      "HTTPS is on at one end and off at the other. In Settings, Bridge set Encrypted connection (HTTPS) the way the remote bridge has it: on that computer, Settings, API & MCP shows it, and so does {command}.",
     noModuleTitle: "No sensors found",
     noModuleBody:
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",
@@ -103,6 +125,8 @@ export const en = {
     rescanNone: "No sensors found.",
     notConnectedError: "The TOWER Bridge Module is not connected.",
     actionFailed: "Failed: {error}",
+    remote: "Remote bridge",
+    controlDisabled: "The remote bridge does not allow changes: turn on Allow changes (api.allow_control) on it.",
   },
   gps: {
     title: "GPS",
@@ -243,6 +267,35 @@ export const en = {
     iconOnly: "Icon only",
     openAtLogin: "Open at login",
     openAtLoginHint: "Start TOWER Bridge automatically when you log in.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Bridges on other computers (such as a Raspberry Pi) that run TOWER Bridge or tower-bridge-cli run with network access. Choose the one the app follows in the menu at the top of the sidebar. Without HTTPS the token travels unencrypted: use it then only on a network you trust.",
+      name: "Name",
+      add: "Add bridge",
+      remove: "Remove",
+      newName: "Bridge {n}",
+      nameTaken: "Another bridge has this name.",
+      nameEmpty: "A bridge needs a name.",
+      address: "Address",
+      addressHint: "Host name or IP address, with :port when not 8180, for example raspberrypi.local.",
+      token: "Access token",
+      tokenHint: "The remote bridge's access token; on that computer, tower-bridge-cli config get api.token prints it.",
+      https: "Encrypted connection (HTTPS)",
+      httpsHint: "Switch on when HTTPS is on at the remote bridge. Without it, the token travels unencrypted.",
+      fingerprint: "Certificate fingerprint",
+      fingerprintHint:
+        "Copy it from the remote bridge: tower-bridge-cli status prints it there while run is running, the app shows it in Settings, API & MCP.",
+      found: "Found on the network",
+      searching: "Searching…",
+      noneFound:
+        "None found. The other computer needs its API server, Allow network access and Announce on the network on, and the network must let mDNS through. You can still enter the Address by hand.",
+      searchFailed: "Search failed. Check that this computer is connected to the network.",
+      searchAgain: "Search again",
+      choose: "Choose…",
+      pickHint: "Choosing one adds it as a new bridge: then enter that bridge's Access token.",
+      allAdded: "Those found are already in the list above.",
+    },
     measurement: "Measurement",
     seaLevel: "Sea-level pressure",
     seaLevelHint: "Reference for the altitude estimate (standard 1013.25 hPa).",
@@ -285,6 +338,11 @@ export const en = {
       port: "API server port",
       allowLan: "Allow network access",
       allowLanHint: "Listen on all interfaces. Other computers must send the access token.",
+      https: "HTTPS",
+      httpsHint: "Other computers must connect over HTTPS. Without it, the token and the data travel unencrypted. The certificate is created in the data folder; programs on this computer can still use HTTP on 127.0.0.1.",
+      fingerprint: "Certificate fingerprint (SHA-256): paste it in Settings, Bridge on the computer that connects here",
+      announce: "Announce on the network",
+      announceHint: "Other computers on the network find this one under Found on the network. Only with Allow network access.",
       mcp: "MCP server",
       mcpHint: "Tools for AI assistants (Claude, Cursor, VS Code…) at /mcp.",
       allowControl: "Allow changes",

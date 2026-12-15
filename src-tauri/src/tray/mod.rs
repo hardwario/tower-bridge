@@ -81,7 +81,8 @@ struct Shown {
     tooltip: String,
     /// Language of the static menu labels.
     lang: Option<Lang>,
-    mqtt: Option<(bool, String)>,
+    /// Checked, label, enabled.
+    mqtt: Option<(bool, String, bool)>,
     /// The reading lines in the menu.
     metrics: Vec<Metric>,
     /// The status line is in the menu.
@@ -256,29 +257,39 @@ impl TrayController {
         let newest = readings.iter().max_by_key(|r| r.ts);
         let now = chrono::Utc::now().timestamp_millis();
         let status = status_text(device, newest, settings, lang, now);
+        let remote = settings.bridge.selected().map(|r| r.name.as_str());
         if let Some(text) = &status {
-            let _ = i.status.set_text(text);
+            let _ = match remote {
+                Some(name) => i.status.set_text(format!("{name} · {text}")),
+                None => i.status.set_text(text),
+            };
         }
 
         let summary: Vec<String> = Metric::ALL
             .iter()
             .filter_map(|m| joined(*m, readings, device.sources(), unit, dec))
             .collect();
+        let app = match remote {
+            Some(name) => format!("TOWER Bridge · {name}"),
+            None => "TOWER Bridge".to_string(),
+        };
         let tooltip = if summary.is_empty() {
-            format!("TOWER Bridge\n{}", status.as_deref().unwrap_or_default())
+            format!("{app}\n{}", status.as_deref().unwrap_or_default())
         } else {
-            format!("TOWER Bridge\n{}", summary.join(" · "))
+            format!("{app}\n{}", summary.join(" · "))
         };
         let tray_value = settings.tray_metric.and_then(|m| value(m).map(|v| (m, v)));
         let title = tray_value.map(|(m, v)| format::short(m, v, unit, dec));
         // Checked when MQTT is on, also while it fails: unchecking turns it off.
         let on = settings.mqtt.enabled;
-        let mqtt_item = match mqtt {
-            MqttState::Disabled => (on, "MQTT".to_string()),
-            MqttState::Error { .. } => (on, format!("MQTT ({})", tr.mqtt_error)),
-            MqttState::Connected { address } => (on, format!("MQTT ({address})")),
-            MqttState::Connecting { .. } => (on, format!("MQTT ({})", tr.mqtt_connecting)),
+        let label = match mqtt {
+            MqttState::Disabled => "MQTT".to_string(),
+            MqttState::Error { .. } => format!("MQTT ({})", tr.mqtt_error),
+            MqttState::Connected { address } => format!("MQTT ({address})"),
+            MqttState::Connecting { .. } => format!("MQTT ({})", tr.mqtt_connecting),
         };
+        // A remote bridge publishes to MQTT itself.
+        let mqtt_item = (on, label, settings.bridge.selected().is_none());
 
         let (icon_key, icon) = self.icon_for(ready, tray_value, settings, lang);
         let mut next = Shown {
@@ -330,6 +341,7 @@ impl TrayController {
         if shown.mqtt != next.mqtt {
             let _ = i.mqtt.set_checked(mqtt_item.0);
             let _ = i.mqtt.set_text(&mqtt_item.1);
+            let _ = i.mqtt.set_enabled(mqtt_item.2);
         }
         if shown.icon != next.icon {
             let r = if cfg!(target_os = "macos") {
@@ -511,6 +523,12 @@ fn status_text(
             DeviceErrorKind::I2cDevNotLoaded => tr.i2c_dev_missing,
             DeviceErrorKind::Busy => tr.busy,
             DeviceErrorKind::Failed => tr.bridge_error,
+            DeviceErrorKind::Unreachable => tr.remote_unreachable,
+            DeviceErrorKind::Unauthorized => tr.remote_unauthorized,
+            DeviceErrorKind::RemoteFailed => tr.remote_error,
+            DeviceErrorKind::OwnAddress => tr.remote_own_address,
+            DeviceErrorKind::UntrustedCertificate => tr.remote_untrusted,
+            DeviceErrorKind::HttpsMismatch => tr.remote_error,
         }
         .into(),
     })

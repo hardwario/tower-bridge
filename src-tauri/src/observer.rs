@@ -35,12 +35,20 @@ impl AppObserver {
     }
 }
 
+fn titled(state: &ServiceState, title: &str) -> String {
+    let settings = state.settings();
+    match settings.bridge.selected() {
+        Some(r) if state.is_remote(&settings) => format!("{} · {title}", r.name),
+        _ => title.to_string(),
+    }
+}
+
 impl Observer for AppObserver {
     fn refresh(&self, state: &ServiceState) {
         let Some(tray) = self.tray.get() else {
             return;
         };
-        let settings = state.settings();
+        let settings = state.shown_settings();
         let device = state.device.read().clone();
         let latest = state.latest.read().clone();
         let alerts = state.alerts.read().clone();
@@ -105,7 +113,7 @@ impl Observer for AppObserver {
             Some(source) => format!("{title} · {source}"),
             None => title,
         };
-        notify::send(&self.app, &title, &body);
+        notify::send(&self.app, &titled(state, &title), &body);
     }
 
     fn alerts_active(&self, _: &ServiceState, active: &[ActiveAlert]) {
@@ -122,15 +130,24 @@ impl Observer for AppObserver {
 
     fn bridge_lost(&self, state: &ServiceState) {
         let tr = Lang::effective(state.settings().language).tr();
-        notify::send(&self.app, tr.lost_title, tr.lost_body);
+        let body = if state.remote().is_some() {
+            tr.remote_lost
+        } else {
+            tr.lost_body
+        };
+        notify::send(&self.app, &titled(state, tr.lost_title), body);
     }
 
     fn bridge_back(&self, state: &ServiceState) {
         let tr = Lang::effective(state.settings().language).tr();
-        notify::send(&self.app, tr.reconnected_title, tr.reconnected_body);
+        notify::send(
+            &self.app,
+            &titled(state, tr.reconnected_title),
+            tr.reconnected_body,
+        );
     }
 
-    fn settings_changed(&self, _: &ServiceState, old: &Settings, new: &Settings) {
+    fn settings_changed(&self, state: &ServiceState, old: &Settings, new: &Settings) {
         if old.theme != new.theme {
             crate::window::apply_theme(&self.app, new.theme);
         }
@@ -139,6 +156,6 @@ impl Observer for AppObserver {
         {
             updates.set_enabled(&self.app, new.check_for_updates);
         }
-        let _ = self.app.emit("settings-changed", new);
+        let _ = self.app.emit("settings-changed", &*state.shown_settings());
     }
 }

@@ -49,6 +49,8 @@ export const cs: Messages = {
     academy: "Otevřít HARDWARIO Academy",
     collapse: "Sbalit",
     expand: "Rozbalit postranní panel",
+    bridge: "Bridge",
+    thisComputer: "Tento počítač",
     activeAlerts: p({
       one: "{n} aktivní upozornění",
       few: "{n} aktivní upozornění",
@@ -78,6 +80,26 @@ export const cs: Messages = {
       "Zařízení má otevřené jiný program (například enmon nebo HARDWARIO Playground). Zavřete ho a TOWER Bridge se připojí automaticky.",
     errorTitle: "Chyba Bridge Module",
     errorBody: "{message}. Zkouším znovu.",
+    remoteUnreachableTitle: "Vzdálený bridge není dostupný",
+    remoteUnreachableBody:
+      "Zkontrolujte adresu v Nastavení, Bridge a zda na tom počítači běží TOWER Bridge nebo tower-bridge-cli run se zapnutým API serverem a přístupem ze sítě. Zkouším znovu. ({message})",
+    remoteUnauthorizedTitle: "Vzdálený bridge odmítl token",
+    remoteUnauthorizedBody: "Zadejte jeho přístupový token v Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteFailedTitle: "Chyba vzdáleného bridge",
+    remoteFailedBody:
+      "Vzdálený bridge odpověděl chybou ({message}). Pokud na něm běží jiná verze TOWER Bridge než tady, aktualizujte tu starší. Zkouším znovu.",
+    remoteOwnAddressTitle: "Adresa vzdáleného bridge je tento počítač",
+    remoteOwnAddressBody:
+      "Adresa v Nastavení, Bridge vede na tento počítač a nic na ní neodpovídá. Zadejte adresu počítače, ke kterému je TOWER Bridge Module připojený.",
+    remoteUntrustedTitle: "Chybí otisk certifikátu vzdáleného bridge",
+    remoteUntrustedBody:
+      "Vložte otisk certifikátu vzdáleného bridge do Nastavení, Bridge. Na tom počítači ho vypíše {command}.",
+    remoteMismatchTitle: "Certifikát vzdáleného bridge se neshoduje",
+    remoteMismatchBody:
+      "Jeho otisk se liší od otisku v Nastavení, Bridge. Zkopírujte otisk z toho počítače znovu, vypíše ho tam {command}. Pokud tam certifikát nikdo nevyměnil, může spojení někdo odposlouchávat.",
+    remoteHttpsTitle: "Vzdálený bridge a tato aplikace se neshodnou na HTTPS",
+    remoteHttpsBody:
+      "Na jedné straně je HTTPS zapnuté a na druhé vypnuté. V Nastavení, Bridge nastavte Šifrované spojení (HTTPS) stejně, jako ho má vzdálený bridge: na tom počítači to ukazuje Nastavení, API a MCP, nebo příkaz {command}.",
     noModuleTitle: "Senzory nenalezeny",
     noModuleBody:
       "Bridge Module je připojen, ale neodpovídá Climate Module ani žádný senzorový tag. Zkontrolujte, zda jsou pevně zasunuté.",
@@ -109,6 +131,8 @@ export const cs: Messages = {
     rescanNone: "Senzory nenalezeny.",
     notConnectedError: "TOWER Bridge Module není připojen.",
     actionFailed: "Nezdařilo se: {error}",
+    remote: "Vzdálený bridge",
+    controlDisabled: "Vzdálený bridge nepovoluje změny: zapněte na něm Povolit změny (api.allow_control).",
   },
   gps: {
     title: "GPS",
@@ -254,6 +278,35 @@ export const cs: Messages = {
     iconOnly: "Jen ikona",
     openAtLogin: "Spouštět po přihlášení",
     openAtLoginHint: "TOWER Bridge se spustí automaticky po přihlášení.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Bridge na jiných počítačích (třeba Raspberry Pi), na kterých běží TOWER Bridge nebo tower-bridge-cli run s přístupem ze sítě. Který z nich aplikace sleduje, vyberete v nabídce nahoře v postranním panelu. Bez HTTPS jde token po síti nešifrovaně: používejte ho pak jen v síti, které důvěřujete.",
+      name: "Název",
+      add: "Přidat bridge",
+      remove: "Odebrat",
+      newName: "Bridge {n}",
+      nameTaken: "Tento název už má jiný bridge.",
+      nameEmpty: "Bridge musí mít název.",
+      address: "Adresa",
+      addressHint: "Název počítače nebo IP adresa, s :port, pokud to není 8180, například raspberrypi.local.",
+      token: "Přístupový token",
+      tokenHint: "Přístupový token vzdáleného bridge; na tom počítači ho vypíše tower-bridge-cli config get api.token.",
+      https: "Šifrované spojení (HTTPS)",
+      httpsHint: "Zapněte, když má vzdálený bridge zapnuté HTTPS. Bez něj jde token po síti nešifrovaně.",
+      fingerprint: "Otisk certifikátu",
+      fingerprintHint:
+        "Zkopírujte ho ze vzdáleného bridge: vypíše ho tam tower-bridge-cli status, když běží run, aplikace ho ukazuje v Nastavení, API a MCP.",
+      found: "Nalezeno v síti",
+      searching: "Hledám…",
+      noneFound:
+        "Nic nenalezeno. Druhý počítač musí mít zapnutý API server, Povolit přístup ze sítě a Ohlašovat v síti a síť nesmí blokovat mDNS. Adresu můžete zadat i ručně.",
+      searchFailed: "Hledání selhalo. Zkontrolujte, že je tento počítač připojený k síti.",
+      searchAgain: "Hledat znovu",
+      choose: "Vyberte…",
+      pickHint: "Výběr ho přidá jako nový bridge: pak zadejte přístupový token vybraného bridge.",
+      allAdded: "Nalezené už jsou v seznamu výše.",
+    },
     measurement: "Měření",
     seaLevel: "Tlak u hladiny moře",
     seaLevelHint: "Referenční tlak pro odhad nadmořské výšky (standardně 1013,25 hPa).",
@@ -296,6 +349,11 @@ export const cs: Messages = {
       port: "Port API serveru",
       allowLan: "Povolit přístup ze sítě",
       allowLanHint: "Naslouchat na všech rozhraních. Ostatní počítače musí posílat přístupový token.",
+      https: "HTTPS",
+      httpsHint: "Ostatní počítače se musí připojit přes HTTPS. Bez něj jdou token i data po síti nešifrovaně. Certifikát vznikne ve složce s daty; programy na tomto počítači mohou dál používat HTTP na 127.0.0.1.",
+      fingerprint: "Otisk certifikátu (SHA-256): na počítači, který se sem připojuje, ho vložte do Nastavení, Bridge",
+      announce: "Ohlašovat v síti",
+      announceHint: "Ostatní počítače v síti tento počítač najdou pod Nalezeno v síti. Jen s Povolit přístup ze sítě.",
       mcp: "MCP server",
       mcpHint: "Nástroje pro AI asistenty (Claude, Cursor, VS Code…) na adrese /mcp.",
       allowControl: "Povolit změny",

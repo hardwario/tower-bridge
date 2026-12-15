@@ -49,6 +49,8 @@ export const de: Messages = {
     academy: "HARDWARIO Academy öffnen",
     collapse: "Einklappen",
     expand: "Seitenleiste ausklappen",
+    bridge: "Bridge",
+    thisComputer: "Dieser Computer",
     activeAlerts: p({ one: "{n} aktiver Alarm", other: "{n} aktive Alarme" }),
   },
   status: {
@@ -75,6 +77,27 @@ export const de: Messages = {
       "Ein anderes Programm (zum Beispiel enmon oder HARDWARIO Playground) hat das Gerät geöffnet. Schließen Sie es, dann verbindet sich TOWER Bridge automatisch.",
     errorTitle: "Fehler des Bridge Module",
     errorBody: "{message}. Neuer Versuch.",
+    remoteUnreachableTitle: "Entfernte Bridge nicht erreichbar",
+    remoteUnreachableBody:
+      "Prüfen Sie die Adresse unter Einstellungen, Bridge und ob auf jenem Computer TOWER Bridge oder tower-bridge-cli run mit eingeschaltetem API-Server und Netzwerkzugriff läuft. Neuer Versuch. ({message})",
+    remoteUnauthorizedTitle: "Entfernte Bridge hat das Token abgelehnt",
+    remoteUnauthorizedBody:
+      "Geben Sie ihr Zugriffstoken unter Einstellungen, Bridge ein. Auf jenem Computer zeigt es {command}.",
+    remoteFailedTitle: "Fehler der entfernten Bridge",
+    remoteFailedBody:
+      "Die entfernte Bridge hat mit einem Fehler geantwortet ({message}). Läuft dort eine andere Version von TOWER Bridge als hier, aktualisieren Sie die ältere. Neuer Versuch.",
+    remoteOwnAddressTitle: "Adresse der entfernten Bridge ist dieser Computer",
+    remoteOwnAddressBody:
+      "Die Adresse unter Einstellungen, Bridge zeigt auf diesen Computer, und dort antwortet nichts. Geben Sie die Adresse des Computers ein, an dem das TOWER Bridge Module angeschlossen ist.",
+    remoteUntrustedTitle: "Fingerabdruck des Zertifikats der entfernten Bridge fehlt",
+    remoteUntrustedBody:
+      "Fügen Sie den Fingerabdruck des Zertifikats der entfernten Bridge unter Einstellungen, Bridge ein. Auf jenem Computer zeigt ihn {command}.",
+    remoteMismatchTitle: "Zertifikat der entfernten Bridge stimmt nicht überein",
+    remoteMismatchBody:
+      "Sein Fingerabdruck weicht von dem unter Einstellungen, Bridge ab. Kopieren Sie den Fingerabdruck erneut von jenem Computer, wo {command} ihn zeigt. Hat dort niemand das Zertifikat ersetzt, könnte jemand mithören.",
+    remoteHttpsTitle: "Entfernte Bridge und diese App sind sich bei HTTPS nicht einig",
+    remoteHttpsBody:
+      "Auf einer Seite ist HTTPS eingeschaltet, auf der anderen aus. Stellen Sie unter Einstellungen, Bridge die Option Verschlüsselte Verbindung (HTTPS) so ein wie bei der entfernten Bridge: Auf jenem Computer zeigen es Einstellungen, API und MCP oder der Befehl {command}.",
     noModuleTitle: "Keine Sensoren gefunden",
     noModuleBody:
       "Das Bridge Module ist verbunden, aber weder ein Climate Module noch ein Sensor-Tag antwortet. Prüfen Sie, ob sie fest eingesteckt sind.",
@@ -106,6 +129,9 @@ export const de: Messages = {
     rescanNone: "Keine Sensoren gefunden.",
     notConnectedError: "Das TOWER Bridge Module ist nicht verbunden.",
     actionFailed: "Fehlgeschlagen: {error}",
+    remote: "Entfernte Bridge",
+    controlDisabled:
+      "Die entfernte Bridge erlaubt keine Änderungen: Schalten Sie dort Änderungen erlauben (api.allow_control) ein.",
   },
   gps: {
     title: "GPS",
@@ -248,6 +274,35 @@ export const de: Messages = {
     iconOnly: "Nur Symbol",
     openAtLogin: "Bei Anmeldung öffnen",
     openAtLoginHint: "TOWER Bridge nach der Anmeldung automatisch starten.",
+    bridge: {
+      title: "Bridge",
+      description:
+        "Bridges an anderen Computern (etwa einem Raspberry Pi), auf denen TOWER Bridge oder tower-bridge-cli run mit Netzwerkzugriff läuft. Welcher die App folgt, wählen Sie im Menü oben in der Seitenleiste. Ohne HTTPS wird das Token unverschlüsselt übertragen: dann nur in einem Netzwerk verwenden, dem Sie vertrauen.",
+      name: "Name",
+      add: "Bridge hinzufügen",
+      remove: "Entfernen",
+      newName: "Bridge {n}",
+      nameTaken: "Diesen Namen hat schon eine andere Bridge.",
+      nameEmpty: "Eine Bridge braucht einen Namen.",
+      address: "Adresse",
+      addressHint: "Hostname oder IP-Adresse, mit :Port, wenn nicht 8180, zum Beispiel raspberrypi.local.",
+      token: "Zugriffstoken",
+      tokenHint: "Das Zugriffstoken der entfernten Bridge; auf jenem Computer gibt tower-bridge-cli config get api.token es aus.",
+      https: "Verschlüsselte Verbindung (HTTPS)",
+      httpsHint: "Einschalten, wenn die entfernte Bridge HTTPS verwendet. Ohne HTTPS wird das Token unverschlüsselt übertragen.",
+      fingerprint: "Fingerabdruck des Zertifikats",
+      fingerprintHint:
+        "Kopieren Sie ihn von der entfernten Bridge: Dort zeigt ihn tower-bridge-cli status, während run läuft, die App unter Einstellungen, API und MCP.",
+      found: "Im Netzwerk gefunden",
+      searching: "Suche…",
+      noneFound:
+        "Nichts gefunden. Auf dem anderen Computer müssen API-Server, Netzwerkzugriff erlauben und Im Netzwerk ankündigen eingeschaltet sein, und das Netzwerk darf mDNS nicht sperren. Sie können die Adresse auch von Hand eingeben.",
+      searchFailed: "Suche fehlgeschlagen. Prüfen Sie, ob dieser Computer mit dem Netzwerk verbunden ist.",
+      searchAgain: "Erneut suchen",
+      choose: "Auswählen…",
+      pickHint: "Die Auswahl fügt sie als neue Bridge hinzu: Geben Sie dann das Zugriffstoken dieser Bridge ein.",
+      allAdded: "Die gefundenen stehen schon in der Liste oben.",
+    },
     measurement: "Messung",
     seaLevel: "Luftdruck auf Meereshöhe",
     seaLevelHint: "Bezugswert für die Höhenschätzung (Standard 1013,25 hPa).",
@@ -291,6 +346,12 @@ export const de: Messages = {
       port: "Port des API-Servers",
       allowLan: "Netzwerkzugriff erlauben",
       allowLanHint: "Auf allen Schnittstellen lauschen. Andere Computer müssen das Zugriffstoken senden.",
+      https: "HTTPS",
+      httpsHint: "Andere Computer müssen sich über HTTPS verbinden. Ohne HTTPS gehen Token und Daten unverschlüsselt über das Netzwerk. Das Zertifikat wird im Datenordner angelegt; Programme auf diesem Computer können weiter HTTP auf 127.0.0.1 verwenden.",
+      fingerprint:
+        "Fingerabdruck des Zertifikats (SHA-256): fügen Sie ihn auf dem Computer, der sich hierher verbindet, unter Einstellungen, Bridge ein",
+      announce: "Im Netzwerk ankündigen",
+      announceHint: "Andere Computer im Netzwerk finden diesen unter Im Netzwerk gefunden. Nur mit Netzwerkzugriff erlauben.",
       mcp: "MCP-Server",
       mcpHint: "Werkzeuge für KI-Assistenten (Claude, Cursor, VS Code…) unter /mcp.",
       allowControl: "Änderungen erlauben",

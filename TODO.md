@@ -4,6 +4,41 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Remote bridge** (the desktop app follows `tower-bridge-cli run` on another computer through its REST API and live events). The charts, the Data page, the alert log and the exports read the other computer's history over the API too; that part is not yet tried on hardware.
+
+The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine under QEMU with the TOWER Bridge Module passed through over USB, running `tower-bridge-cli run`, and the desktop app on the host following it. Not tried on a real Raspberry Pi, and not with a Relay Module, an NFC Tag or a GPS Module.
+
+Open:
+
+- When the read-only token and this change meet: `/api/v1/events` must give the read-only token only `snapshot` without `relay`, `nfc` and `gps`, and the events `reading`, `device` and `alerts`, with a test in `server.rs`.
+- A remote source whose command waits for an unreachable bridge stops only when that call ends (up to 20 s); its late events then reach the next source.
+- A save sent at the moment the remote bridge first answers can send this computer's alert limits to it.
+- Events from a remote bridge are not throttled: a faulty or hostile one can flood the app with readings and notifications.
+- On a Raspberry Pi installed from the Debian package, the commands the banners name (`config get api.token`, `status`) must run as the service's user with `--data-dir /var/lib/tower-bridge`; say so in the manual when both changes are in.
+- A stop that takes the source while the hub is switching it finds none, and the source the hub then starts runs until the process ends.
+- With several remote bridges: `AGENTS.md` names `bridge.mode` and `Alerts.svelte` loses its condition on it; the manual's sentence that the history is not shown yet goes.
+- An older remote bridge without `/api/v1/readings/range` gives its raw 404 message.
+- `csv_rows` relies on the exact columns `write_csv` writes and does not check the header.
+- The XLSX export reads a remote bridge's CSV rows without a limit on the line length.
+
+**Found on the network** (mDNS `_tower-bridge._tcp`: the API server announces itself with `api.allow_lan`, and the app lists what it finds in the Bridge settings). Not tried on hardware yet: a real Raspberry Pi, the app on Linux, macOS and Windows (and their prompts for network access), Docker or a VPN on the desktop with the bridge in the LAN.
+
+Open:
+
+- With several remote bridges (#38): choosing a found bridge adds it as a new remote (done in the merge on `dev-hynek-host`).
+- The announcement is on by default and publishes the host name and the version on every network interface.
+
+**HTTPS for the API server and the remote bridge** (asked for on 2026-12-07). Done: HTTPS on the API server (`api.tls`: a self-signed certificate in the data folder; its fingerprint in Settings, API & MCP, in the log and in `status`; plain HTTP from the network gets 400 `https_required`) and the desktop app's remote bridge over HTTPS (`bridge.tls`, the fingerprint pasted in Settings, Bridge as `bridge.fingerprint`), with the manual's note on Tailscale and WireGuard. The user tried both on 2026-12-09 on Linux with a real bridge (Climate Module R2 on channel 0, Humidity Tag on channel 1): HTTPS and the 400 for plain HTTP, the same fingerprint in the log, `status` and openssl, a missing key file, a new certificate, a missing, pasted and wrong fingerprint, HTTPS switched off and on again, a server without HTTPS, the USB cable pulled while following.
+
+Open:
+
+- With several remote bridges (#38): `tls` and `fingerprint` are per remote (done in the merge on `dev-hynek-host`).
+- The mDNS announcement carries no HTTPS flag, so a found bridge with HTTPS first shows the banner about HTTPS at one end only.
+- History and exports from a remote bridge: a certificate error must not read "Bridge Module is not connected".
+- The manual should say to replace the token after turning HTTPS on: it travelled unencrypted before.
+
+**Several remote bridges** (Settings keeps named remote bridges in `bridge.remotes`; the menu at the top of the sidebar chooses the one followed, `bridge.selected`). Not tried on hardware yet.
+
 **Humidity Tag, every chip** (branch `matej/humidity-tag-all-revisions`): a Humidity Tag with an HTS221, an HDC2080 or an SHT30 at 0x44 is measured, and the tag is named after its chip. So far everything was tested only on a Humidity Tag R3, since no other revision was available. Open question for the hardware team: which address does a manufactured R4 use (the rev 4.0 schematic gives 0x45, twr-sdk and the docs 0x44)? The HTS221 is read 100 ms after its trigger and then polled for up to 300 ms without the idle hook, since ST gives no conversion time; left so until an R1 can be measured (the user, 2026-12-04). The manual's screenshots still show the sidebar without the chip: regenerate them on a Mac, in a commit of their own.
 
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14, built, signed and notarized after the approval of the `signing` environment, published by the user on 2026-12-14 (https://github.com/hardwario/tower-bridge/releases/tag/v1.1.2), the latest release; all 15 files, and the 7 checksums match GitHub's digests. Open: submit its two Windows exes to AVG and Avast, docs/release.md step 5). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):
@@ -80,7 +115,6 @@ Committed (3636cdc). A second review the same day found about 40 issues, fixed a
 - Retained MQTT topics of a sensor that left while the app was closed stay on the broker (the published set lives in memory). Clear them by learning the retained topics at connect, or by storing the set.
 - The Tauri capability grants `core:default`; the dashboard needs only `core:event:allow-listen` and `allow-unlisten` (and app commands). Narrow it once it can be checked on a running dashboard.
 - Retained MQTT topics of a module that left while the app was off are cleared at the next start since 1.2.0; not yet tried with a real bridge.
-- XLSX exports write local wall-clock times only; the repeated hour at the end of daylight saving time cannot be told apart. A UTC or Unix-ms column would fix it (a change of the export's columns: ask first).
 - The Linux AppImage bundles LGPL libraries (WebKitGTK, GTK, GLib); the notices name them and point to the Ubuntu sources. Have someone check that this is enough for LGPL.
 
 Published on 2026-10-19 as the public repository https://github.com/hardwario/tower-bridge; `main` is the only branch.
