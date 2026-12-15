@@ -229,6 +229,10 @@ try {
       }
     };
     await check("start");
+    // The phone dashboard's status line names the modules of every channel it shows.
+    const pill = phone ? await page.evaluate(() => document.querySelector("header .pill")?.textContent ?? "") : "";
+    if (query === "#t=preview" && !pill.includes("Humidity Tag")) problems.push("the status line misses channel 1");
+    if (query === "ch=1#t=preview" && pill.includes("Climate Module")) problems.push("the status line shows channel 0");
     // Several lines in a panel: each colour picker says which line it sets.
     const unnamed = await page.evaluate(
       () =>

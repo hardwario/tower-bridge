@@ -8,8 +8,8 @@
     const s = t().status;
     switch (device.status) {
       case "ready":
-        // The modules on the first channel; the sidebar lists the others.
-        return { tone: "good", text: modulesByChannel(device.sources)[0]?.names.join(", ") ?? "" };
+        // Shown while ready only on the phone dashboard, which has no sidebar.
+        return { tone: "good", text: [...new Set(modulesByChannel(device.sources).flatMap((e) => e.names))].join(", ") };
       case "no_module":
         return { tone: "warn", text: s.noModule };
       case "searching":
