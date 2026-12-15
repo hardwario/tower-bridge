@@ -12,12 +12,17 @@
 //! tower/pressure/0       Pa
 //! tower/altitude/0       m
 //! tower/co2/0            ppm (TOWER CO2 Module)
-//! tower/voc/0            ppb TVOC (TOWER VOC-LP Tag)
+//! tower/voc/0            ppb TVOC (TOWER VOC-LP Tag, TOWER VOC Tag)
+//! tower/eco2/0           ppm eCO2, estimated from the VOCs (TOWER VOC Tag)
 //! tower/relay/0          true | false | null (unknown); Relay Module, when present
 //! tower/gps/0/latitude   degrees (WGS 84); also longitude, altitude (m) and
 //!                        satellites; GPS Module, when present
 //! tower/status           online | offline (also the client's last will)
 //! ```
+//!
+//! A further sensor of a metric on the same channel gets one more level, its
+//! sensor ID (part and address, `tower/humidity/0/sht20-40`), so its topic
+//! stays the same when another sensor comes or goes.
 //!
 //! Commands for the Relay Module are accepted on (messages with the retain
 //! flag are ignored, so a stored command never fires later):
@@ -29,6 +34,7 @@
 //! ```
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -36,7 +42,7 @@ use crossbeam_channel::Sender;
 use tracing::{info, warn};
 
 use crate::gps::GpsInfo;
-use crate::model::{Metric, Reading};
+use crate::model::{Metric, Reading, SensorSource};
 use crate::relay::{RelayInfo, parse_state, pulse_from_ms};
 
 pub const DEFAULT_PREFIX: &str = "tower";
@@ -298,6 +304,7 @@ pub fn connect(
     prefix: &str,
     commands: Sender<MqttCommand>,
     events: Sender<LinkEvent>,
+    topics_file: Option<PathBuf>,
 ) -> Result<Publisher, MqttError> {
     let prefix = sanitize_prefix(prefix);
     let mut options = rumqttc::MqttOptions::new(cfg.client_id.clone(), cfg.host.clone(), cfg.port);
@@ -378,6 +385,7 @@ pub fn connect(
     Ok(Publisher::new(
         Box::new(ClientLink { client, stopping }),
         prefix,
+        topics_file,
     ))
 }
 
@@ -389,30 +397,65 @@ fn status_topic(prefix: &str) -> String {
 pub struct Publisher {
     link: Box<dyn Link>,
     prefix: String,
-    /// Channel of the relay topic published last, to clear it when the
-    /// relay goes away or moves.
-    relay_channel: Option<u8>,
     /// Topics holding a retained value, to clear them when they go stale.
     published: HashSet<String>,
+    sources: Vec<SensorSource>,
+    file: Option<PathBuf>,
 }
 
 impl Publisher {
-    fn new(link: Box<dyn Link>, prefix: String) -> Self {
+    fn new(link: Box<dyn Link>, prefix: String, file: Option<PathBuf>) -> Self {
+        let stem = format!("{prefix}/");
+        let published = file
+            .as_ref()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t.starts_with(&stem))
+            .collect();
         Self {
             link,
             prefix,
-            relay_channel: None,
-            published: HashSet::new(),
+            published,
+            sources: Vec::new(),
+            file,
         }
     }
 
     fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
-        if payload.is_empty() {
-            self.published.remove(&topic);
+        let changed = if payload.is_empty() {
+            self.published.remove(&topic)
         } else {
-            self.published.insert(topic.clone());
+            self.published.insert(topic.clone())
+        };
+        if changed && let Some(file) = &self.file {
+            let saved = serde_json::to_vec(&self.published)
+                .map_err(std::io::Error::from)
+                .and_then(|b| {
+                    // Written aside and renamed, so a crash leaves the old list.
+                    let tmp = file.with_extension("json.tmp");
+                    std::fs::write(&tmp, b)?;
+                    std::fs::rename(&tmp, file)
+                });
+            if let Err(e) = saved {
+                warn!("cannot save the MQTT topics to {}: {e}", file.display());
+            }
         }
         self.link.publish(topic, payload)
+    }
+
+    fn clear(&mut self, stale: impl Fn(&str) -> bool) -> Result<(), MqttError> {
+        let topics: Vec<String> = self
+            .published
+            .iter()
+            .filter(|t| stale(t.as_str()))
+            .cloned()
+            .collect();
+        for topic in topics {
+            self.publish(topic, String::new())?;
+        }
+        Ok(())
     }
 
     /// `<prefix>/status`: `online` while the app publishes, `offline` when
@@ -424,57 +467,40 @@ impl Publisher {
 
     /// Clear every retained value this publisher left on the broker.
     pub fn clear_all(&mut self) -> Result<(), MqttError> {
-        let all: Vec<String> = self.published.iter().cloned().collect();
-        for topic in all {
-            self.publish(topic, String::new())?;
-        }
-        Ok(())
+        self.clear(|_| true)
     }
 
-    /// Clear the retained values of metrics no longer measured on their
-    /// channel (a sensor or a whole module gone).
-    pub fn retain_sources(&mut self, measured: &[(Metric, u8)]) -> Result<(), MqttError> {
-        let stem = format!("{}/", self.prefix);
-        let stale: Vec<String> = self
-            .published
-            .iter()
-            .filter(|topic| {
-                let Some(rest) = topic.strip_prefix(&stem) else {
-                    return false;
-                };
-                let mut parts = rest.split('/');
-                let (Some(name), Some(channel), None) = (parts.next(), parts.next(), parts.next())
-                else {
-                    return false;
-                };
-                let Ok(channel) = channel.parse::<u8>() else {
-                    return false;
-                };
-                let metric = if name == "altitude" {
-                    Some(Metric::Pressure)
-                } else {
-                    Metric::ALL.into_iter().find(|m| m.as_str() == name)
-                };
-                metric.is_some_and(|m| !measured.contains(&(m, channel)))
-            })
-            .cloned()
-            .collect();
-        for topic in stale {
-            self.publish(topic, String::new())?;
+    /// Remember the sources measured now and clear the retained values of the
+    /// others (a sensor or module gone).
+    pub fn retain_sources(&mut self, sources: &[SensorSource]) -> Result<(), MqttError> {
+        self.sources = sources.to_vec();
+        let mut measured = HashSet::new();
+        for s in sources {
+            let level = level(s.channel, s.sensor_id.as_deref());
+            measured.insert(format!("{}/{}/{level}", self.prefix, s.metric.as_str()));
+            if s.metric == Metric::Pressure {
+                measured.insert(format!("{}/altitude/{level}", self.prefix));
+            }
         }
-        Ok(())
+        let stem = format!("{}/", self.prefix);
+        self.clear(|topic| {
+            let Some(name) = topic
+                .strip_prefix(&stem)
+                .and_then(|rest| rest.split('/').next())
+            else {
+                return false;
+            };
+            let reading = name == "altitude" || Metric::ALL.iter().any(|m| m.as_str() == name);
+            reading && !measured.contains(topic)
+        })
     }
 
     /// Relay state as a retained message: `true`, `false` or `null` when
     /// unknown; `None` (no relay) clears the topic.
     pub fn publish_relay(&mut self, relay: Option<&RelayInfo>) -> Result<(), MqttError> {
-        let channel = relay.map(|r| r.channel);
-        if let Some(old) = self.relay_channel
-            && channel != Some(old)
-        {
-            self.publish(format!("{}/relay/{old}", self.prefix), String::new())?;
-        }
-        self.relay_channel = channel;
+        let stem = format!("{}/relay/", self.prefix);
+        let mine = relay.map(|r| format!("{stem}{}", r.channel));
+        self.clear(|t| t.starts_with(&stem) && Some(t) != mine.as_deref())?;
         match relay {
             Some(r) => {
                 let payload = r.state.map_or("null".to_string(), |s| s.to_string());
@@ -491,28 +517,11 @@ impl Publisher {
     pub fn publish_gps(&mut self, gps: Option<&GpsInfo>) -> Result<(), MqttError> {
         let stem = format!("{}/gps/", self.prefix);
         let Some(g) = gps else {
-            let stale: Vec<String> = self
-                .published
-                .iter()
-                .filter(|t| t.starts_with(&stem))
-                .cloned()
-                .collect();
-            for topic in stale {
-                self.publish(topic, String::new())?;
-            }
-            return Ok(());
+            return self.clear(|t| t.starts_with(&stem));
         };
         // The module moved to another channel: its old topics go.
         let mine = format!("{stem}{}/", g.channel);
-        let moved: Vec<String> = self
-            .published
-            .iter()
-            .filter(|t| t.starts_with(&stem) && !t.starts_with(&mine))
-            .cloned()
-            .collect();
-        for topic in moved {
-            self.publish(topic, String::new())?;
-        }
+        self.clear(|t| t.starts_with(&stem) && !t.starts_with(&mine))?;
         let values = [
             ("latitude", g.latitude.map(|v| format!("{v:.7}"))),
             ("longitude", g.longitude.map(|v| format!("{v:.7}"))),
@@ -559,21 +568,53 @@ pub fn sanitize_prefix(prefix: &str) -> String {
     }
 }
 
+/// The topic levels after the metric: the channel, and a further sensor's ID.
+fn level(channel: u8, sensor_id: Option<&str>) -> String {
+    match sensor_id {
+        Some(id) => format!("{channel}/{id}"),
+        None => channel.to_string(),
+    }
+}
+
 /// Topic/payload pairs for a reading of one channel (missing values are
 /// skipped, since an empty retained payload would clear the topic).
 pub fn topics(prefix: &str, r: &Reading) -> Vec<(String, String)> {
     let v = &r.values;
     [
-        ("temperature", v.temperature.map(|t| format!("{t:.2}"))),
-        ("humidity", v.humidity.map(|h| format!("{h:.1}"))),
-        ("illuminance", v.illuminance.map(|l| format!("{l:.1}"))),
-        ("pressure", v.pressure.map(|p| format!("{p:.2}"))),
-        ("altitude", r.altitude.map(|a| format!("{a:.1}"))),
-        ("co2", v.co2.map(|c| format!("{c:.0}"))),
-        ("voc", v.voc.map(|c| format!("{c:.0}"))),
+        (
+            Metric::Temperature,
+            "temperature",
+            v.temperature.map(|t| format!("{t:.2}")),
+        ),
+        (
+            Metric::Humidity,
+            "humidity",
+            v.humidity.map(|h| format!("{h:.1}")),
+        ),
+        (
+            Metric::Illuminance,
+            "illuminance",
+            v.illuminance.map(|l| format!("{l:.1}")),
+        ),
+        (
+            Metric::Pressure,
+            "pressure",
+            v.pressure.map(|p| format!("{p:.2}")),
+        ),
+        (
+            Metric::Pressure,
+            "altitude",
+            r.altitude.map(|a| format!("{a:.1}")),
+        ),
+        (Metric::Co2, "co2", v.co2.map(|c| format!("{c:.0}"))),
+        (Metric::Voc, "voc", v.voc.map(|c| format!("{c:.0}"))),
+        (Metric::Eco2, "eco2", v.eco2.map(|c| format!("{c:.0}"))),
     ]
     .into_iter()
-    .filter_map(|(name, payload)| payload.map(|p| (format!("{prefix}/{name}/{}", r.channel), p)))
+    .filter_map(|(_, name, payload)| {
+        let level = level(r.channel, r.sensor_id.as_deref());
+        payload.map(|p| (format!("{prefix}/{name}/{level}"), p))
+    })
     .collect()
 }
 
@@ -585,7 +626,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::model::Values;
+    use crate::model::{ModuleKind, Values, tests::source};
 
     #[test]
     fn topic_layout() {
@@ -593,6 +634,7 @@ mod tests {
             ts: 0,
             device: "x".into(),
             channel: 1,
+            sensor_id: None,
             values: Values {
                 temperature: Some(23.456),
                 humidity: Some(45.21),
@@ -600,6 +642,7 @@ mod tests {
                 pressure: Some(98_765.25),
                 co2: None,
                 voc: None,
+                eco2: None,
             },
             altitude: Some(312.44),
         };
@@ -649,7 +692,7 @@ mod tests {
 
     fn fake(prefix: &str) -> (Publisher, FakeLink) {
         let link = FakeLink::default();
-        let publisher = Publisher::new(Box::new(link.clone()), prefix.into());
+        let publisher = Publisher::new(Box::new(link.clone()), prefix.into(), None);
         (publisher, link)
     }
 
@@ -658,6 +701,7 @@ mod tests {
             ts: 0,
             device: "x".into(),
             channel,
+            sensor_id: None,
             values: Values {
                 pressure: Some(100_000.0),
                 ..Default::default()
@@ -681,12 +725,36 @@ mod tests {
         );
         // Channel 1 lost its barometer (pressure and altitude go), not its
         // thermometer.
-        p.retain_sources(&[(Metric::Temperature, 1)])?;
+        let thermometer = [source(
+            Metric::Temperature,
+            1,
+            ModuleKind::TemperatureTag,
+            None,
+        )];
+        p.retain_sources(&thermometer)?;
         let mut cleared = link.take();
         cleared.sort();
         assert_eq!(cleared, vec!["t/altitude/1=", "t/pressure/1="]);
-        p.retain_sources(&[(Metric::Temperature, 1)])?;
+        p.retain_sources(&thermometer)?;
         assert!(link.take().is_empty(), "cleared once");
+        let tag = |id| source(Metric::Temperature, 0, ModuleKind::TemperatureTag, id);
+        let thermometers = [tag(None), tag(Some("tmp112-48")), tag(Some("sht20-40"))];
+        p.retain_sources(&thermometers)?;
+        p.publish_reading(&Reading {
+            sensor_id: Some("sht20-40".into()),
+            values: Values {
+                temperature: Some(21.5),
+                ..Default::default()
+            },
+            altitude: None,
+            ..reading(0)
+        })?;
+        assert_eq!(link.take(), vec!["t/temperature/0/sht20-40=21.50"]);
+        // Another further sensor going away leaves this one's topic alone.
+        p.retain_sources(&[thermometers[0].clone(), thermometers[2].clone()])?;
+        assert!(link.take().is_empty());
+        p.retain_sources(&thermometers[..1])?;
+        assert_eq!(link.take(), vec!["t/temperature/0/sht20-40="]);
         p.publish_reading(&reading(0))?;
         link.take();
         p.clear_all()?;
@@ -717,6 +785,29 @@ mod tests {
                 "t/relay/1="
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn topics_left_from_the_last_run_are_cleared() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("mqtt-topics.json");
+        std::fs::write(
+            &file,
+            r#"["t/temperature/1","t/relay/0","other/temperature/0"]"#,
+        )?;
+        let link = FakeLink::default();
+        let mut p = Publisher::new(Box::new(link.clone()), "t".into(), Some(file.clone()));
+        p.retain_sources(&[source(
+            Metric::Temperature,
+            0,
+            ModuleKind::TemperatureTag,
+            None,
+        )])?;
+        p.publish_relay(None)?;
+        assert_eq!(link.take(), vec!["t/temperature/1=", "t/relay/0="]);
+        let left: Vec<String> = serde_json::from_slice(&std::fs::read(&file)?)?;
+        assert!(left.is_empty(), "{left:?}");
         Ok(())
     }
 
@@ -878,6 +969,7 @@ mod tests {
             prefix,
             commands,
             events_tx,
+            None,
         )?;
         Ok((publisher, received, events))
     }

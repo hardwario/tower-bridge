@@ -93,6 +93,7 @@ CASES.push(["lang=pl&api=https", [["tab", "settings"]]]);
 // The bridges found on the network, and none found.
 CASES.push(["lang=en&bridge=remote", [["tab", "settings"]]]);
 CASES.push(["lang=cs&bridge=remote&found=0", [["tab", "settings"]]]);
+CASES.push(["lang=en&humidity=hdc2080", [["hover", ".module-list span:has-text('TOWER Humidity Tag (HDC2080)')"]]]);
 // Notifications turned off in macOS: "Send test" says so and offers the settings.
 CASES.push([
   "tab=alerts&lang=cs&notify=blocked",
@@ -140,6 +141,14 @@ CASES.push([
 CASES.push(["lang=cs&co2=1&gps=nofix&theme=dark", [["tab", "data"]]]);
 // A CO2 Module charging and a VOC-LP Tag warming up: their cards wait with a spinner.
 CASES.push(["lang=en&co2=warming&theme=dark", [["tab", "data"]]]);
+CASES.push([
+  "lang=de&further=1",
+  [
+    ["click", ".legend button.name:has-text('Humidity Tag')"],
+    ["hover", "article.metric .u-over"],
+    ["tab", "data"],
+  ],
+]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);

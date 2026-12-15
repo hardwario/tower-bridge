@@ -76,14 +76,17 @@ limit this to one channel):
 | Part | Address | Probe |
 |---|---|---|
 | OPT3001 | `0x44`, then `0x45` (Lux Meter Tag) | device ID register `0x7F` reads `0x3001` |
-| SHT30 | `0x45` | soft reset `30 A2` acknowledged |
-| SHT20 | `0x40` | soft reset `FE` acknowledged |
+| SHT30 | `0x45`, then `0x44` (Humidity Tag) where no OPT3001 answers | soft reset `30 A2` acknowledged |
+| HDC2080 | `0x40`, then `0x41` | ID register `0xFC` reads `0x5449` |
+| SHT20 | `0x40`, unless an HDC2080 is there | soft reset `FE` acknowledged |
+| HTS221 | `0x5F` | WHO_AM_I register `0x0F` reads `0xBC` |
 | TMP112 | `0x48`, then `0x49` (Temperature Tag) | configuration register `0x01` readable |
 | MPL3115A2 | `0x60` | WHO_AM_I register `0x0C` reads `0xC4` |
 
 The OPT3001 is probed first and by its ID: an OPT3001 at `0x45` would also
-acknowledge the SHT30 soft reset. One part of each kind is used per channel,
-the one at the default address when both answer.
+acknowledge the SHT30 soft reset. Every part found is measured, two of a kind
+as well: an OPT3001 at `0x44` and `0x45` (not while an SHT30 holds `0x45`), a
+TMP112 at `0x48` and `0x49`.
 
 The SHT humidity sensors are probed with command writes: a read probe would not
 work, since the SHT3x NACKs reads when no measurement is pending.
@@ -92,17 +95,54 @@ The parts on a channel are named after the module that carries them:
 
 | Parts on the channel | Module |
 |---|---|
-| SHT30 with OPT3001 (at `0x44`) or MPL3115A2 | Climate Module R2 |
-| SHT20 with TMP112 (at `0x48`) | Climate Module R1 |
-| otherwise SHT20 or SHT30 | Humidity Tag |
-| otherwise TMP112, and a TMP112 at `0x49` | Temperature Tag |
-| otherwise OPT3001, and an OPT3001 at `0x45` | Lux Meter Tag |
-| otherwise MPL3115A2 | Barometer Tag |
+| SHT30 at `0x45` with OPT3001 at `0x44` or MPL3115A2 | Climate Module R2: its SHT30, OPT3001 and MPL3115A2 at their default addresses |
+| SHT20 at `0x40`, TMP112 at `0x48`, OPT3001 at `0x44` and MPL3115A2 at `0x60` | Climate Module R1: these four parts |
 
-Temperature comes from the SHT30, else the TMP112, else the SHT20 (the Humidity
-Tag measures both); humidity from the SHT30, else the SHT20. Checked on real
-hardware: the Humidity Tag (SHT20), Lux Meter Tag (OPT3001) and Barometer Tag
-(MPL3115A2) on channel 1 next to a Climate Module R1 on channel 0.
+Any other part is a tag: an SHT30, SHT20, HDC2080 or HTS221 a Humidity Tag, a
+TMP112 a Temperature Tag, an OPT3001 a Lux Meter Tag, an MPL3115A2 a Barometer
+Tag. So an SHT20 or a TMP112 next to a Climate Module R2, an SHT20 and a TMP112
+without the other two parts of an R1, or a part at a tag's alternative address,
+is a tag. A Humidity, Temperature, Lux Meter and Barometer Tag together on one
+channel, all at their default addresses, have exactly the parts of an R1 and
+show as a Climate Module R1. A Climate Module R1 stays one while its SHT20 and
+TMP112 are there: a part that stops answering for a while does not turn it
+into tags.
+
+The chip tells the Humidity Tag's revision, and twr-sdk, docs.hardwario.com and
+the schematics in `hardwario/twr-hardware` agree: HTS221 R1 (rev 1.1), HDC2080
+R2 (rev 2.1), SHT20 R3 (rev 3.0), SHT30 R4 (rev 4.0). The app names the tag
+after its chip: "TOWER Humidity Tag (SHT20)". For the R4 the sources differ on
+the address: the rev 4.0 schematic ties the SHT30's ADDR to VDD (`0x45`), while
+twr-sdk and the docs give `0x44` as the default; the app looks at `0x45`, then
+`0x44`.
+
+The first part of a quantity on a channel, in the order SHT30, TMP112, SHT20,
+HDC2080, HTS221, OPT3001, MPL3115A2 and then by address, gives the channel's
+value. That part keeps the channel's value while it is plugged in: a part
+plugged in later, even one earlier in the order, becomes a further sensor.
+Every other part measuring the quantity is a further sensor with a series of
+its own, named by its `sensor_id`, the part and address (`sht20-40`,
+`tmp112-49`). On a Climate Module R1 the SHT20 measures only humidity: the
+TMP112 is its thermometer. Checked on real hardware: the Humidity Tag (SHT20),
+Lux Meter Tag (OPT3001) and Barometer Tag (MPL3115A2) on channel 1 next to a
+Climate Module R1 on channel 0, and a Humidity Tag (SHT20) next to a Climate
+Module R2 on channel 0.
+
+Two parts at one address on one channel both answer and give garbled values.
+A Lux Meter Tag (OPT3001 at `0x44`) or a Barometer Tag (MPL3115A2 at `0x60`)
+next to a Climate Module collides with the module's own part, and so does a
+Lux Meter Tag at `0x45` with the SHT30 of an R2: put such a tag on the other
+channel. A Humidity Tag (SHT20 at `0x40`) and a Temperature Tag (TMP112 at
+`0x48` or `0x49`) can share a channel with a Climate Module R2; next to an R1
+they collide with its SHT20 and TMP112, except a Temperature Tag at `0x49`.
+
+Some tags collide with a Climate Module on one channel: a Humidity Tag with an
+HDC2080 at `0x40` with the SHT20 of a Climate Module R1 or of another Humidity
+Tag (move it to `0x41` or to the other channel), and a Humidity Tag with an
+SHT30 at `0x44` with the OPT3001 of a Climate Module or a Lux Meter Tag (use
+the other channel). A Humidity Tag R4 at `0x45` is measured like the SHT30 of a
+Climate Module R2, named one next to a Lux Meter or Barometer Tag, and collides
+with the SHT30 of a Climate Module R2.
 
 A part that fails three measurements in a row is taken as unplugged. Channels
 are probed again every minute, so a tag plugged in later is found, and
@@ -117,8 +157,8 @@ their readings share the cycle's timestamp.
 
 | Time | Action |
 |---|---|
-| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
-| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`); after a temperature, trigger `F5` and read humidity about 30 ms later |
+| t0 | SHT30 `24 00` (R2) or TMP112 `01 E1 A0` + SHT20 `F5` (R1), or SHT20 `F3` alone (Humidity Tag); HDC2080 `0F 01`; HTS221 CTRL_REG2 `21 01` (CTRL_REG1 `20 84` once at set-up); OPT3001 config `CA 10`; MPL3115A2 CTRL_REG1 `3A` |
+| +100 ms | SHT30: read 6 bytes, check CRC-8 (poly `0x31`, init `0xFF`). TMP112: wait for OS bit, read reg 0. SHT20: read 3 bytes, check CRC (init `0x00`), refuse all zeros; after a temperature, trigger `F5` and read humidity about 30 ms later. HDC2080: read 4 bytes from `0x00`. HTS221: wait for STATUS `0x27` bits `0x03`, read 4 bytes from `0x28` and the calibration, 16 bytes from `0x30` (bit 7 of the register address set to step through them) |
 | +550 ms | MPL3115A2: wait for STATUS bit `0x04`, read 5 bytes from `0x01` |
 | +880 ms | OPT3001: wait until mode = shutdown and conversion-ready, read reg 0 |
 
@@ -128,6 +168,8 @@ their readings share the cycle's timestamp.
 |---|---|
 | SHT30 | T = −45 + 175·raw/65535 °C; RH = 100·raw/65535 % |
 | SHT20 | raw &= ~3; T = −46.85 + 175.72·raw/65536; RH = −6 + 125·raw/65536 |
+| HDC2080 | little endian; T = 165·raw/65536 − (40.5 + 0.08·(3.3 − 1.8)) °C (datasheet SNAS678C, equation 2); RH = 100·raw/65536 % |
+| HTS221 | linear between the two calibration points of each quantity (ST TN1218) |
 | TMP112 | (i16 >> 4) · 0.0625 °C |
 | OPT3001 | 0.01 · 2^(r >> 12) · (r & 0xFFF) lx |
 | MPL3115A2 | (be24 >> 4) / 4 Pa |
@@ -206,12 +248,21 @@ about 5 ms of EEPROM programming, during which the chip does not acknowledge.
 | `0x01` to `0x37` | user memory: the NDEF message as a TLV, `03 <length> <message> FE` |
 | `0x38` and up | dynamic locks and configuration |
 
-The app never writes block 0 (a wrong byte there moves the chip to another
-address or locks it for good) and nothing past the user memory. A URL is
-written as one URI record (`D1 01 <length> 55 <prefix code> <rest>`, prefix
-codes as in the NFC Forum URI record type, at most 240 bytes) and read back to
-verify. A tag reads, for example: block 1 `03 12 D1 01 0E 55 02 62 69 67 63 6C
-6F 77 6E 2E`, block 2 `63 6F 6D 2F FE`, which is `https://www.bigclown.com/`.
+The app writes block 0 only to format a tag that has no capability container,
+and never writes past the user memory. A wrong byte in block 0 moves the chip
+to another address or locks it for good. The app first writes the URL and reads
+it back. Then it writes block 0 as it was read, with two changes: byte 0 is the
+address shifted left by one (`0x10` for `0x08`), and bytes 12 to 15 are the
+capability container `E1 10 6D 00` (872 bytes, the size of the 1k NT3H2111; a
+2k NT3H2211 formatted this way shows only 1k). If the write stops before
+block 0, phones ignore the tag and the next write formats it. A stop while
+block 0 is being programmed is not handled. Keep phones away from the tag while
+it is written: according to the chip's errata, an RF field during an I²C access
+can turn a read into a write. A URL is written as one URI record (`D1 01
+<length> 55 <prefix code> <rest>`, prefix codes as in the NFC Forum URI record
+type, at most 240 bytes) and read back to verify. A tag reads, for example:
+block 1 `03 12 D1 01 0E 55 02 62 69 67 63 6C 6F 77 6E 2E`, block 2 `63 6F 6D 2F
+FE`, which is `https://www.bigclown.com/`.
 
 ## TOWER CO2 Module
 
@@ -285,6 +336,19 @@ read every hour (`20 15`), stored in `sgpc3-channel<N>.txt`, and written back
 
 twr-sdk measured every 30 s without leaving the default low-power mode, whose
 algorithm expects a measurement every 2 s.
+
+## TOWER VOC Tag
+
+A Sensirion SGP30 at `0x58`, the VOC-LP Tag's address. The feature set tells
+them apart: its top nibble is the product type, 1 for the SGPC3 and 0 for the
+SGP30 (feature set `0x20` or newer). The app starts the algorithm with
+`iaq_init` (`20 03`) and measures (`20 08`, eCO2 then TVOC) every second, as
+the datasheet asks, also while its channel's measurement cycle waits for the
+slow sensors. The humidity is set before each measurement as on the VOC-LP
+Tag. The first 15 s after `iaq_init` read a fixed 0 ppb, which the app ignores.
+The baseline is stored in `sgp30-channel<N>.txt`, the first time after 12 hours
+(after an hour when one was restored), then every hour. The sensor reads it as
+eCO2, TVOC (`20 15`) and takes it back as TVOC, eCO2 (`20 1E`).
 
 ## TOWER GPS Module
 

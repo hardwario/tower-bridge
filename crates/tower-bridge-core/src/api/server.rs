@@ -664,14 +664,6 @@ mod tests {
         assert_eq!(put(br#"{"url":""}"#)?.status, 400);
         assert_eq!(put(br#"{}"#)?.status, 400);
 
-        if let Ok(mut n) = backend.nfc.lock()
-            && let Some(tag) = n.as_mut()
-        {
-            tag.formatted = false;
-        }
-        let r = put(br#"{"url":"x.io"}"#)?;
-        assert_eq!(r.status, 409);
-        assert_eq!(json_body(&r)["error"]["code"], "not_formatted");
         if let Ok(mut n) = backend.nfc.lock() {
             *n = None;
         }
@@ -1102,6 +1094,7 @@ mod tests {
                 value: 31.0,
                 threshold: 30.0,
                 notify: true,
+                sensor_id: None,
             }));
         let text = read_until(&mut s, |t| has_event(t, "alert"))?;
         assert!(text.contains("\"kind\":\"triggered\""), "{text}");

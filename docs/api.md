@@ -80,7 +80,7 @@ than replacing the certificate behind the clients' back.
 ## REST API
 
 Values are SI units: temperature °C, relative humidity %, illuminance lx,
-pressure **Pa**, altitude m; CO₂ in ppm and TVOC in ppb. Timestamps and
+pressure **Pa**, altitude m; CO₂ and eCO₂ in ppm, TVOC in ppb. Timestamps and
 durations are milliseconds (`_ms`).
 JSON keys are lowercase with underscores (`bucket_ms`, `pulse_until`, …). Time parameters
 accept Unix milliseconds or RFC 3339. The OpenAPI description is at
@@ -88,19 +88,23 @@ accept Unix milliseconds or RFC 3339. The OpenAPI description is at
 
 Sensors can sit on I²C channel 0 and 1 of the Bridge Module, for example a
 Climate Module on channel 0 and sensor tags on channel 1. Readings, sensors and
-alerts carry their `channel`.
+alerts carry their `channel`. A further sensor of a quantity the channel
+already measures (a Humidity Tag next to a Climate Module) has a series of its
+own: its readings, sources and alerts also carry a `sensor_id`, the part and
+its I²C address in hex (`sht20-40`, `tmp112-48`, `opt3001-45`). The channel's
+own series has none.
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/status` | App version, device state (with the channel, module, sensor and I²C address behind each value), the relay, the NFC Tag (`nfc`), the MQTT connection (`mqtt`: `{"status": "connected", "address": "broker:1883"}`, or `disabled`, `connecting` with the last `error`, `error` with a `message`), `sample_interval_ms`, last reading time, active alerts, whether `mcp` and `allow_control` are on |
-| GET | `/api/v1/readings/latest` | Latest reading of each channel (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
+| GET | `/api/v1/readings/latest` | Latest reading of each channel and of each further sensor (`stale: true` while the bridge is disconnected); 404 `no_data` before the first measurement |
 | GET | `/api/v1/readings?hours=24&max_points=500` | Averaged history (`from`, `to` also accepted), columnar like the dashboard charts |
 | GET | `/api/v1/readings/range` | Time of the first and the last stored reading, `{"first": …, "last": …}` in Unix milliseconds; 204 when none are stored |
-| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel, as the app exports them: the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
+| GET | `/api/v1/readings.csv?from=…&to=…` | Individual readings as CSV, one row per measurement and channel or further sensor, named in the last column `sensor_id`, as the app exports them (the further sensors' rows follow those of the channels, both in time order): the temperature in the unit of the settings (`temperature_c` or `temperature_f`), pressure in hPa; the headers name the units |
 | GET | `/api/v1/events` | Live readings, module changes and active alerts as Server-Sent Events, see [Live events](#live-events) |
 | GET | `/api/v1/alerts` | Alert rules and active alerts |
 | GET | `/api/v1/alerts/log?limit=50` | Recent alert events |
-| GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`) |
+| GET | `/api/v1/alerts/{metric}` | One rule (`temperature`, `humidity`, `illuminance`, `pressure`, `co2`, `voc`, `eco2`) |
 | PATCH / PUT | `/api/v1/alerts/{metric}` | Update fields of a rule: `enabled`, `min`, `max`, `hysteresis`, `cooldown_ms`, `notify_recovery`, in SI units (pressure in Pa), e.g. `{"enabled": true, "max": 26}` *(changes)* |
 | POST | `/api/v1/device/identify` | Blink the bridge LED *(changes)* |
 | POST | `/api/v1/device/rescan` | Look for the sensors again *(changes)*; answers `{"ok": true, "status": "found", "sources": […]}` or `"status": "no_module"` |
@@ -109,7 +113,7 @@ alerts carry their `channel`.
 | POST | `/api/v1/relay/pulse` | Switch to a state for a while, then back. Body optional: `{"state": false, "duration_ms": 2000}`; defaults are the opposite state (or, while a pulse runs, extending it) and the configured length; `duration_ms` is held to 500 to 3600000 *(changes)* |
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
-| PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; 409 `not_formatted` when the tag is not NDEF formatted (format it with a phone app, for example NXP TagWriter) *(changes)* |
+| PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; a tag without NDEF format is formatted by the write *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -134,9 +138,13 @@ The latest readings:
 
 The history has a series per channel: `channels` lists them (e.g. `[0, 1]`),
 and each metric holds one `{"avg": [...], "min": [...], "max": [...]}` per
-entry of `channels`, aligned with `t` (seconds). A channel without a value in
-a bucket has `null` there. Readings carry `co2` and `voc` too; they are `null`
-without a TOWER CO2 Module or VOC-LP Tag on that channel.
+entry of `channels`, aligned with `t` (seconds). `sensor_ids` goes along with
+`channels`: `null` for a channel's own series, the `sensor_id` for a further
+sensor's, so a channel appears once more for each further sensor
+(`"channels": [0, 0, 1], "sensor_ids": [null, "sht20-40", null]`). A series
+without a value in a bucket has `null` there. Readings carry `co2`, `voc` and `eco2` too; they are `null`
+without a TOWER CO2 Module, VOC-LP Tag or VOC Tag on that channel (`eco2` comes
+from a VOC Tag only).
 
 ```sh
 curl http://127.0.0.1:8180/api/v1/readings/latest
@@ -153,9 +161,10 @@ and cannot be read back. `/metrics` exports a known state as
 `tower_bridge_relay_state{channel="0"} 1` (`true`) or `0` (`false`).
 
 Every reading in `/metrics` carries a `channel` label, for example
-`tower_bridge_temperature_celsius{device="ft260",channel="1"} 12.44`;
-alert gauges are labelled with the metric, channel and bound. CO₂ and VOC are
-`tower_bridge_co2_ppm` and `tower_bridge_voc_ppb`.
+`tower_bridge_temperature_celsius{device="ft260",channel="1"} 12.44`, and a
+further sensor's also a `sensor_id` label; alert gauges are labelled with the
+metric, channel, `sensor_id` for a further sensor, and bound. CO₂, VOC and eCO₂ are
+`tower_bridge_co2_ppm`, `tower_bridge_voc_ppb` and `tower_bridge_eco2_ppm`.
 
 Prometheus scrape config:
 
@@ -243,7 +252,9 @@ Other clients: add an HTTP / Streamable HTTP MCP server with the URL
 
 These clients start the server as a local process. The TOWER Bridge executable
 acts as a bridge when started with `--mcp-stdio`. It needs the app running with
-the API server enabled, and reads the port and token from the app's settings.
+the API server enabled, and reads the token from the app's settings and the
+port from `api-port.txt` in its data folder, which the app writes while its
+server listens.
 The settings page shows the exact snippet. On macOS:
 
 ```json

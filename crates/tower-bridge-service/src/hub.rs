@@ -12,7 +12,7 @@ use tower_bridge_core::acquisition::AcqEvent;
 use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent};
 use tower_bridge_core::api::ApiEvent;
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Metric, Reading, altitude};
+use tower_bridge_core::model::{DeviceState, Reading, SensorSource, altitude};
 use tower_bridge_core::mqtt::{self, ClientConfig, LinkEvent, MqttCommand, Publisher};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -25,6 +25,7 @@ use crate::state::{MqttState, ServiceState};
 
 const RETENTION_EVERY: Duration = Duration::from_secs(3600);
 const DEVICE_LOST_AFTER: Duration = Duration::from_secs(60);
+const GPS_SETTLE: Duration = Duration::from_secs(20);
 
 pub enum HubMsg {
     /// Apply initial settings (MQTT, retention) once the service is set up.
@@ -116,6 +117,7 @@ struct Hub {
     last_retention: Option<Instant>,
     presence: Presence,
     remote: bool,
+    answered_since: Option<Instant>,
 }
 
 pub fn spawn(
@@ -139,6 +141,7 @@ pub fn spawn(
                 last_retention: None,
                 presence: Presence::default(),
                 remote,
+                answered_since: None,
             };
             // A panic must not silently end storage, alerts and MQTT while
             // the front end looks alive.
@@ -254,7 +257,9 @@ impl Hub {
                 error!("cannot store reading: {e}");
             }
 
-            let events = self.engine.evaluate(r.ts, r.channel, &r.values);
+            let events = self
+                .engine
+                .evaluate(r.ts, r.channel, r.sensor_id.as_deref(), &r.values);
             for ev in &events {
                 self.on_alert(ev);
             }
@@ -309,22 +314,29 @@ impl Hub {
             _ => None,
         };
         if let Some(sources) = sources {
-            let measured: Vec<(Metric, u8)> =
-                sources.iter().map(|s| (s.metric, s.channel)).collect();
-            self.state
-                .latest
-                .write()
-                .retain(|r| measured.iter().any(|(_, c)| *c == r.channel));
-            if self.engine.retain_sources(&measured) {
+            self.state.latest.write().retain(|r| {
+                sources
+                    .iter()
+                    .any(|s| s.channel == r.channel && s.sensor_id == r.sensor_id)
+            });
+            if self.engine.retain_sources(sources) {
                 self.publish_active_alerts();
             }
             if let Some(publisher) = self.publisher()
-                && let Err(e) = publisher.retain_sources(&measured)
+                && let Err(e) = publisher.retain_sources(sources)
             {
                 warn!("MQTT publish failed: {e}");
             }
         }
+        let was = self.bridge_answered();
         *self.state.device.write() = d.clone();
+        let now = self.bridge_answered();
+        if !was && now {
+            self.answered_since = Some(Instant::now());
+            self.publish_relay();
+        } else if !now {
+            self.answered_since = None;
+        }
         if back {
             self.state.observer().bridge_back(&self.state);
         }
@@ -353,8 +365,19 @@ impl Hub {
         self.state.emit(ApiEvent::Gps(gps));
     }
 
+    fn bridge_answered(&self) -> bool {
+        matches!(
+            *self.state.device.read(),
+            DeviceState::Ready { .. } | DeviceState::NoModule { .. }
+        )
+    }
+
     fn publish_gps(&mut self) {
         let gps = self.state.gps.read().clone();
+        // Its receiver answers up to 15 s after the bridge.
+        if gps.is_none() && self.answered_since.is_none_or(|t| t.elapsed() < GPS_SETTLE) {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_gps(gps.as_ref())
         {
@@ -364,6 +387,9 @@ impl Hub {
 
     fn publish_relay(&mut self) {
         let relay = *self.state.relay.read();
+        if relay.is_none() && !self.bridge_answered() {
+            return;
+        }
         if let Some(publisher) = self.publisher()
             && let Err(e) = publisher.publish_relay(relay.as_ref())
         {
@@ -384,17 +410,15 @@ impl Hub {
     fn republish(&mut self) {
         let latest = self.state.latest.read().clone();
         // Sensors that left while the broker was away keep no topics.
-        let measured: Option<Vec<(Metric, u8)>> = match &*self.state.device.read() {
-            DeviceState::Ready { sources, .. } => {
-                Some(sources.iter().map(|s| (s.metric, s.channel)).collect())
-            }
+        let sources: Option<Vec<SensorSource>> = match &*self.state.device.read() {
+            DeviceState::Ready { sources, .. } => Some(sources.clone()),
             DeviceState::NoModule { .. } => Some(Vec::new()),
             _ => None,
         };
         if let Some(publisher) = self.publisher() {
             let mut result = publisher.publish_status(true);
-            if let Some(measured) = &measured {
-                result = result.and(publisher.retain_sources(measured));
+            if let Some(sources) = &sources {
+                result = result.and(publisher.retain_sources(sources));
             }
             for r in &latest {
                 result = result.and(publisher.publish_reading(r));
@@ -441,7 +465,29 @@ impl Hub {
     fn start_mqtt(&mut self, config: ClientConfig, prefix: &str) {
         let address = format!("{}:{}", config.host, config.port);
         let (tx, events) = crossbeam_channel::unbounded();
-        match mqtt::connect(&config, prefix, self.mqtt_commands.clone(), tx) {
+        // One file per broker: topics left on another broker are not cleared here.
+        let broker: String = address
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let topics_file = self
+            .state
+            .paths
+            .data_dir
+            .join(format!("mqtt-topics-{broker}.json"));
+        match mqtt::connect(
+            &config,
+            prefix,
+            self.mqtt_commands.clone(),
+            tx,
+            Some(topics_file),
+        ) {
             Ok(publisher) => {
                 self.mqtt = Some(MqttClient {
                     config,
@@ -482,6 +528,9 @@ impl Hub {
         // Readings that stop coming send no event: summaries notice them
         // getting old here.
         self.refresh();
+        if self.state.gps.read().is_none() {
+            self.publish_gps();
+        }
     }
 
     fn run_retention(&mut self, settings: &Settings) {

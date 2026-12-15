@@ -17,6 +17,7 @@ use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
 
+use crate::lock::InstanceLock;
 use crate::mdns::Announcer;
 use crate::paths::Paths;
 use crate::service::Mode;
@@ -61,8 +62,10 @@ impl ServiceState {
             return;
         }
         if let Some((_, mut server)) = guard.take() {
+            self.write_api_port(None);
             server.stop();
         }
+        let mut listening = None;
         let state = match desired {
             None => ApiState::Disabled,
             Some((addr, https)) => {
@@ -81,6 +84,7 @@ impl ServiceState {
                 match started {
                     Ok((server, fingerprint)) => {
                         let port = server.local_addr().port();
+                        listening = Some(port);
                         *guard = Some(((addr, https), server));
                         ApiState::Running {
                             address: addr.to_string(),
@@ -100,6 +104,7 @@ impl ServiceState {
         };
         let port = guard.as_ref().map(|(_, server)| server.local_addr().port());
         drop(guard);
+        self.write_api_port(listening);
         self.announce(&settings, port);
         *self.api.write() = state.clone();
         self.observer().api(self, &state);
@@ -122,10 +127,37 @@ impl ServiceState {
 
     pub(crate) fn stop_api(&self) {
         self.api_server.announcer.lock().take();
+        self.write_api_port(None);
         if let Some((_, mut server)) = self.api_server.server.lock().take() {
             server.stop();
         }
     }
+
+    pub(crate) fn write_api_port(&self, port: Option<u16>) {
+        if self.mode != Mode::Full {
+            return;
+        }
+        let file = self.paths.api_port_file();
+        let result = match port {
+            Some(port) => std::fs::write(&file, port.to_string()),
+            None => std::fs::remove_file(&file).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            }),
+        };
+        if let Err(e) = result {
+            warn!("cannot update {}: {e}", file.display());
+        }
+    }
+}
+
+/// Read from `api-port.txt`; valid only while an instance holds the lock.
+pub fn api_port(paths: &Paths) -> Option<u16> {
+    std::fs::read_to_string(paths.api_port_file())
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }
 
 /// Serves the state; weak, so a running server does not keep it alive.
@@ -315,15 +347,14 @@ fn api_error(e: AcqError) -> ApiError {
 /// MCP over stdin/stdout, forwarding to the running instance's API server
 /// (`tower-bridge --mcp-stdio`, `tower-bridge-cli mcp`).
 pub fn mcp_stdio(paths: &Paths, info: ApiInfo) -> Result<(), String> {
-    let settings_file = paths.settings_file();
+    let paths = paths.clone();
     let target = move || {
         // Read only: the running instance owns the file.
-        let settings = Settings::read(&settings_file);
+        let settings = Settings::read(&paths.settings_file());
         stdio::StdioTarget {
-            addr: settings
-                .api
-                .enabled
-                .then(|| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), settings.api.port)),
+            addr: InstanceLock::holder(&paths.lock_file())
+                .and(api_port(&paths))
+                .map(|port| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)),
             token: settings.api.token,
             allow_control: settings.api.allow_control,
         }
@@ -368,8 +399,10 @@ mod tests {
                         pressure: Some(100_000.0),
                         co2: None,
                         voc: None,
+                        eco2: None,
                     },
                     altitude: None,
+                    sensor_id: None,
                 })
             })
             .collect();

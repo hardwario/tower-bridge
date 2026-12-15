@@ -588,18 +588,8 @@ async fn write_nfc(
         .filter(|u| !u.is_empty())
         .map(crate::nfc::with_scheme)
         .ok_or_else(|| HttpError::bad_request("'url' (a web address) is required"))?;
-    match ctx.backend.nfc() {
-        None => return Err(no_nfc()),
-        // The app does not format tags: that writes block 0, where a wrong
-        // byte moves or locks the chip for good.
-        Some(tag) if !tag.formatted => {
-            return Err(HttpError::new(
-                StatusCode::CONFLICT,
-                "not_formatted",
-                "the NFC Tag is not NDEF formatted; format it with a phone app (for example NXP TagWriter) first",
-            ));
-        }
-        Some(_) => {}
+    if ctx.backend.nfc().is_none() {
+        return Err(no_nfc());
     }
     let backend = ctx.backend.clone();
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
@@ -669,6 +659,12 @@ fn escape_label(s: &str) -> String {
         .replace('\n', "\\n")
 }
 
+fn sensor_label(sensor_id: Option<&str>) -> String {
+    sensor_id
+        .map(|id| format!(",sensor_id=\"{}\"", escape_label(id)))
+        .unwrap_or_default()
+}
+
 async fn metrics(State(ctx): State<Ctx>) -> Response {
     let mut out = String::new();
     let device = ctx.backend.device();
@@ -685,7 +681,7 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
         Vec::new()
     };
     type Gauge = (&'static str, &'static str, fn(&Reading) -> Option<f64>);
-    let gauges: [Gauge; 8] = [
+    let gauges: [Gauge; 9] = [
         ("temperature_celsius", "Temperature", |r| {
             r.values.temperature
         }),
@@ -703,13 +699,16 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
         ("voc_ppb", "Total volatile organic compounds", |r| {
             r.values.voc
         }),
+        ("eco2_ppm", "Equivalent CO2 estimated from the VOCs", |r| {
+            r.values.eco2
+        }),
         (
             "last_reading_timestamp_seconds",
             "Time of the latest reading",
             |r| Some(r.ts as f64 / 1000.0),
         ),
     ];
-    // One sample per I2C channel, all of a metric under one HELP and TYPE.
+    // One sample per series, all of a metric under one HELP and TYPE.
     for (name, help, value) in gauges {
         let samples: Vec<(&Reading, f64)> = latest
             .iter()
@@ -723,9 +722,10 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
         for (r, v) in samples {
             let _ = writeln!(
                 out,
-                "tower_bridge_{name}{{device=\"{}\",channel=\"{}\"}} {v}",
+                "tower_bridge_{name}{{device=\"{}\",channel=\"{}\"{}}} {v}",
                 escape_label(&r.device),
-                r.channel
+                r.channel,
+                sensor_label(r.sensor_id.as_deref())
             );
         }
     }
@@ -752,20 +752,32 @@ async fn metrics(State(ctx): State<Ctx>) -> Response {
     );
     let _ = writeln!(out, "# TYPE tower_bridge_alert_active gauge");
     let active_alerts = ctx.backend.active_alerts();
-    let mut channels: Vec<u8> = device.sources().iter().map(|s| s.channel).collect();
-    channels.extend(active_alerts.iter().map(|a| a.channel));
-    channels.sort_unstable();
-    channels.dedup();
-    for channel in channels {
+    let mut keys: Vec<(u8, Option<String>)> = device
+        .sources()
+        .iter()
+        .map(|s| (s.channel, s.sensor_id.clone()))
+        .collect();
+    keys.extend(
+        active_alerts
+            .iter()
+            .map(|a| (a.channel, a.sensor_id.clone())),
+    );
+    keys.sort_unstable();
+    keys.dedup();
+    for (channel, sensor_id) in keys {
         for m in Metric::ALL {
             for (bound, label) in [(Bound::Low, "low"), (Bound::High, "high")] {
-                let active = active_alerts
-                    .iter()
-                    .any(|a| a.metric == m && a.channel == channel && a.bound == bound);
+                let active = active_alerts.iter().any(|a| {
+                    a.metric == m
+                        && a.channel == channel
+                        && a.sensor_id == sensor_id
+                        && a.bound == bound
+                });
                 let _ = writeln!(
                     out,
-                    "tower_bridge_alert_active{{metric=\"{}\",channel=\"{channel}\",bound=\"{label}\"}} {}",
+                    "tower_bridge_alert_active{{metric=\"{}\",channel=\"{channel}\"{},bound=\"{label}\"}} {}",
                     m.as_str(),
+                    sensor_label(sensor_id.as_deref()),
                     u8::from(active)
                 );
             }

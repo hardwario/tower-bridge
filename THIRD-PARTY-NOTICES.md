@@ -425,10 +425,10 @@ The structured data of Wikidata is available under the Creative Commons CC0 1.0 
 ## JavaScript packages (5)
 
 - @tauri-apps/api 2.13.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
-- marked 18.4.1: MIT, https://github.com/markedjs/marked
-- svelte 5.60.2: MIT, https://github.com/sveltejs/svelte
+- marked 18.4.2: MIT, https://github.com/markedjs/marked
+- svelte 5.61.0: MIT, https://github.com/sveltejs/svelte
 - uplot 1.6.32: MIT, https://github.com/leeoniya/uPlot
-- vite 8.4.2: MIT, https://github.com/vitejs/vite
+- vite 8.4.3: MIT, https://github.com/vitejs/vite
 
 <details>
 <summary>MIT: @tauri-apps/api 2.13.0</summary>
@@ -460,7 +460,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: marked 18.4.1</summary>
+<summary>MIT: marked 18.4.2</summary>
 
 ```text
 # License information
@@ -512,7 +512,7 @@ This software is provided by the copyright holders and contributors “as is” 
 </details>
 
 <details>
-<summary>MIT: svelte 5.60.2</summary>
+<summary>MIT: svelte 5.61.0</summary>
 
 ```text
 Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
@@ -556,7 +556,7 @@ THE SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: vite 8.4.2</summary>
+<summary>MIT: vite 8.4.3</summary>
 
 ```text
 # Vite core license
@@ -1251,36 +1251,6 @@ Repository: https://github.com/Rich-Harris/estree-walker
 > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 > 
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----------------------------------------
-
-## etag
-License: MIT
-By: Douglas Christopher Wilson, David Björklund
-Repository: https://github.com/jshttp/etag
-
-> (The MIT License)
-> 
-> Copyright (c) 2014-2016 Douglas Christopher Wilson
-> 
-> Permission is hereby granted, free of charge, to any person obtaining
-> a copy of this software and associated documentation files (the
-> 'Software'), to deal in the Software without restriction, including
-> without limitation the rights to use, copy, modify, merge, publish,
-> distribute, sublicense, and/or sell copies of the Software, and to
-> permit persons to whom the Software is furnished to do so, subject to
-> the following conditions:
-> 
-> The above copyright notice and this permission notice shall be
-> included in all copies or substantial portions of the Software.
-> 
-> THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-> EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-> IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-> TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---------------------------------------
 
@@ -2883,7 +2853,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 
 </details>
 
-## Rust crates (583)
+## Rust crates (568)
 
 - adler2 2.0.1: 0BSD OR MIT OR Apache-2.0, used under MIT, https://github.com/oyvindln/adler2
 - aho-corasick 1.1.5: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/aho-corasick
@@ -2914,8 +2884,8 @@ Repository: https://github.com/sveltejs/zimmerframe
 - atk-sys 0.19.0: MIT, https://github.com/gtk-rs/gtk3-rs
 - atomic-waker 1.1.2: Apache-2.0 OR MIT, used under MIT, https://github.com/smol-rs/atomic-waker
 - auto-launch 0.6.1: MIT, https://github.com/zzzgydi/auto-launch.git
-- aws-lc-rs 1.19.0: ISC AND (Apache-2.0 OR ISC), used under ISC, https://github.com/aws/aws-lc-rs
-- aws-lc-sys 0.47.0: ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0), used under ISC AND Apache-2.0 AND MIT AND BSD-3-Clause, https://github.com/aws/aws-lc-rs
+- aws-lc-rs 1.20.0: ISC AND (Apache-2.0 OR ISC), used under ISC, https://github.com/aws/aws-lc-rs
+- aws-lc-sys 0.48.0: ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0), used under ISC AND Apache-2.0 AND MIT AND BSD-3-Clause, https://github.com/aws/aws-lc-rs
 - axum 0.8.9: MIT, https://github.com/tokio-rs/axum
 - axum-core 0.5.6: MIT, https://github.com/tokio-rs/axum
 - base64 0.21.7: MIT OR Apache-2.0, used under MIT, https://github.com/marshallpierce/rust-base64
@@ -2934,7 +2904,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - blocking 1.7.0: Apache-2.0 OR MIT, used under MIT, https://github.com/smol-rs/blocking
 - brotli 9.1.5: BSD-3-Clause AND MIT, https://github.com/dropbox/rust-brotli
 - brotli-decompressor 6.4.2: BSD-3-Clause/MIT, used under MIT, https://github.com/dropbox/rust-brotli-decompressor
-- bs58 0.5.1: MIT/Apache-2.0, used under MIT, https://github.com/Nullus157/bs58-rs
 - bumpalo 3.20.4: MIT OR Apache-2.0, used under MIT, https://github.com/fitzgen/bumpalo
 - by_address 1.2.1: MIT OR Apache-2.0, used under MIT, https://github.com/mbrubeck/by_address
 - bytemuck 1.25.2: Zlib OR Apache-2.0 OR MIT, used under MIT, https://github.com/Lokathor/bytemuck
@@ -3083,7 +3052,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - http-body 1.1.0: MIT, https://github.com/hyperium/http-body
 - http-body-util 0.1.5: MIT, https://github.com/hyperium/http-body
 - httparse 1.10.1: MIT OR Apache-2.0, used under MIT, https://github.com/seanmonstar/httparse
-- httpdate 1.0.3: MIT OR Apache-2.0, used under MIT, https://github.com/pyfisch/httpdate
+- httpdate 1.0.4: MIT OR Apache-2.0, used under MIT, https://github.com/pyfisch/httpdate
 - hybrid-array 0.4.16: MIT OR Apache-2.0, used under MIT, https://github.com/RustCrypto/hybrid-array
 - hyper 1.13.1: MIT, https://github.com/hyperium/hyper
 - hyper-util 0.1.22: MIT, https://github.com/hyperium/hyper-util
@@ -3103,7 +3072,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - if-addrs 0.15.0: MIT OR BSD-3-Clause, used under MIT, https://github.com/messense/if-addrs
 - image 0.25.10: MIT OR Apache-2.0, used under MIT, https://github.com/image-rs/image
 - indexmap 1.9.3: Apache-2.0 OR MIT, used under MIT, https://github.com/bluss/indexmap
-- indexmap 2.14.2: Apache-2.0 OR MIT, used under MIT, https://github.com/indexmap-rs/indexmap
+- indexmap 2.15.0: Apache-2.0 OR MIT, used under MIT, https://github.com/indexmap-rs/indexmap
 - indoc 2.0.8: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/indoc
 - infer 0.22.0: MIT, https://github.com/bojand/infer
 - instability 0.3.14: MIT, https://github.com/ratatui/instability
@@ -3115,14 +3084,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - itoa 1.0.19: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/itoa
 - javascriptcore-rs 2.1.0: MIT, https://github.com/tauri-apps/javascriptcore-rs
 - javascriptcore-rs-sys 2.1.0: MIT, https://github.com/tauri-apps/javascriptcore-rs
-- jiff 0.2.46: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff 1.1.1: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-core 0.1.8: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-core 1.1.1: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-tzdb 0.1.10: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-tzdb 1.0.0: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-tzdb-platform 0.1.3: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
-- jiff-tzdb-platform 1.0.0: Unlicense OR MIT, used under MIT, https://github.com/BurntSushi/jiff
 - json-patch 5.0.0: MIT/Apache-2.0, used under MIT, https://github.com/idubrov/json-patch
 - jsonptr 0.8.2: MIT OR Apache-2.0, used under MIT, https://github.com/chanced/jsonptr
 - kasuari 0.4.13: MIT OR Apache-2.0, used under MIT, https://github.com/ratatui/kasuari
@@ -3231,7 +3192,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - proc-macro-crate 3.5.0: MIT OR Apache-2.0, used under MIT, https://github.com/bkchr/proc-macro-crate
 - proc-macro2 1.0.107: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/proc-macro2
 - psm 0.1.32: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/stacker/
-- pxfm 0.2.1: BSD-3-Clause OR Apache-2.0, used under BSD-3-Clause, https://github.com/awxkee/pxfm
+- pxfm 0.2.2: BSD-3-Clause OR Apache-2.0, used under BSD-3-Clause, https://github.com/awxkee/pxfm
 - quick-xml 0.42.0: MIT, https://github.com/tafia/quick-xml
 - quote 1.0.47: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/quote
 - rand 0.10.5: MIT OR Apache-2.0, used under MIT, https://github.com/rust-random/rand
@@ -3247,8 +3208,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - ratatui-widgets 0.3.2: MIT, https://github.com/ratatui/ratatui
 - raw-window-handle 0.6.2: MIT OR Apache-2.0 OR Zlib, used under MIT, https://github.com/rust-windowing/raw-window-handle
 - rcgen 0.14.12: MIT OR Apache-2.0, used under MIT, https://github.com/rustls/rcgen
-- ref-cast 1.0.27: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/ref-cast
-- ref-cast-impl 1.0.27: MIT OR Apache-2.0, used under MIT, https://github.com/dtolnay/ref-cast
 - regex 1.13.2: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/regex
 - regex-automata 0.4.19: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/regex
 - regex-syntax 0.8.12: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/regex
@@ -3256,7 +3215,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - ring 0.17.14: Apache-2.0 AND ISC, https://github.com/briansmith/ring
 - rumqttc 0.25.1: Apache-2.0, https://github.com/bytebeamio/rumqtt
 - rusqlite 0.44.0: MIT, https://github.com/rusqlite/rusqlite
-- rust_xlsxwriter 0.105.0: MIT OR Apache-2.0, used under MIT, https://github.com/jmcnamara/rust_xlsxwriter
+- rust_xlsxwriter 0.106.0: MIT OR Apache-2.0, used under MIT, https://github.com/jmcnamara/rust_xlsxwriter
 - rustc-hash 2.1.4: Apache-2.0 OR MIT, used under MIT, https://github.com/rust-lang/rustc-hash
 - rusticata-macros 4.1.0: MIT/Apache-2.0, used under MIT, https://github.com/rusticata/rusticata-macros.git
 - rustix 1.1.6: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT, https://github.com/bytecodealliance/rustix
@@ -3271,8 +3230,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - same-file 1.0.6: Unlicense/MIT, used under MIT, https://github.com/BurntSushi/same-file
 - schannel 0.1.31: MIT, https://github.com/steffengy/schannel-rs
 - schemars 0.8.22: MIT, https://github.com/GREsau/schemars
-- schemars 0.9.0: MIT, https://github.com/GREsau/schemars
-- schemars 1.2.3: MIT, https://github.com/GREsau/schemars
 - schemars_derive 0.8.22: MIT, https://github.com/GREsau/schemars
 - scopeguard 1.2.0: MIT OR Apache-2.0, used under MIT, https://github.com/bluss/scopeguard
 - security-framework 3.7.0: MIT OR Apache-2.0, used under MIT, https://github.com/kornelski/rust-security-framework
@@ -3307,7 +3264,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - smappservice-rs 0.1.3: MIT, https://github.com/gethopp/smappservice-rs
 - socket-pktinfo 0.4.3: MIT, https://github.com/pixsper/socket-pktinfo
 - socket2 0.6.7: MIT OR Apache-2.0, used under MIT, https://github.com/rust-lang/socket2
-- softbuffer 0.4.8: MIT OR Apache-2.0, used under MIT, https://github.com/rust-windowing/softbuffer
 - soup3 0.9.0: MIT, https://gitlab.gnome.org/World/Rust/soup3-rs
 - soup3-sys 0.9.0: MIT, https://gitlab.gnome.org/World/Rust/soup3-rs
 - spin 0.9.9: MIT, https://github.com/mvdnes/spin-rs.git
@@ -3329,18 +3285,18 @@ Repository: https://github.com/sveltejs/zimmerframe
 - synstructure 0.14.0: MIT, https://github.com/mystor/synstructure
 - sys-locale 0.3.2: MIT OR Apache-2.0, used under MIT, https://github.com/1Password/sys-locale
 - tao 0.38.0: Apache-2.0, https://github.com/tauri-apps/tao
-- tauri 2.13.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
-- tauri-codegen 2.8.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
-- tauri-macros 2.8.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri 2.13.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri-codegen 2.8.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri-macros 2.8.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
 - tauri-plugin-autostart 2.7.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
 - tauri-plugin-dialog 2.9.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
 - tauri-plugin-fs 2.8.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
 - tauri-plugin-notification 2.8.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
 - tauri-plugin-opener 2.7.3: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
 - tauri-plugin-single-instance 2.5.5: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/plugins-workspace
-- tauri-runtime 2.13.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
-- tauri-runtime-wry 2.13.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
-- tauri-utils 2.11.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri-runtime 2.13.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri-runtime-wry 2.14.0: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
+- tauri-utils 2.11.1: Apache-2.0 OR MIT, used under MIT, https://github.com/tauri-apps/tauri
 - tauri-winrt-notification 0.8.1: MIT OR Apache-2.0, used under MIT, https://github.com/tauri-apps/winrt-notification
 - tempfile 3.27.0: MIT OR Apache-2.0, used under MIT, https://github.com/Stebalien/tempfile
 - tendril 0.5.1: MIT OR Apache-2.0, used under MIT, https://github.com/servo/html5ever
@@ -3357,7 +3313,6 @@ Repository: https://github.com/sveltejs/zimmerframe
 - time-core 0.1.9: MIT OR Apache-2.0, used under MIT, https://github.com/time-rs/time
 - time-macros 0.2.32: MIT OR Apache-2.0, used under MIT, https://github.com/time-rs/time
 - tinystr 0.8.5: Unicode-3.0, https://github.com/unicode-org/icu4x
-- tinyvec 1.13.3: Zlib OR Apache-2.0 OR MIT, used under MIT, https://github.com/Lokathor/tinyvec
 - tokio 1.54.2: MIT, https://github.com/tokio-rs/tokio
 - tokio-macros 2.7.2: MIT, https://github.com/tokio-rs/tokio
 - tokio-rustls 0.26.6: MIT OR Apache-2.0, used under MIT, https://github.com/rustls/tokio-rustls
@@ -3371,12 +3326,12 @@ Repository: https://github.com/sveltejs/zimmerframe
 - tower 0.5.3: MIT, https://github.com/tower-rs/tower
 - tower-layer 0.3.3: MIT, https://github.com/tower-rs/tower
 - tower-service 0.3.3: MIT, https://github.com/tower-rs/tower
-- tracing 0.1.44: MIT, https://github.com/tokio-rs/tracing
+- tracing 0.1.45: MIT, https://github.com/tokio-rs/tracing
 - tracing-appender 0.2.5: MIT, https://github.com/tokio-rs/tracing
 - tracing-attributes 0.1.32: MIT, https://github.com/tokio-rs/tracing
 - tracing-core 0.1.37: MIT, https://github.com/tokio-rs/tracing
 - tracing-log 0.2.0: MIT, https://github.com/tokio-rs/tracing
-- tracing-subscriber 0.3.23: MIT, https://github.com/tokio-rs/tracing
+- tracing-subscriber 0.3.24: MIT, https://github.com/tokio-rs/tracing
 - tray-icon 0.27.0: MIT OR Apache-2.0, used under MIT, https://github.com/tauri-apps/tray-icon
 - try-lock 0.2.5: MIT, https://github.com/seanmonstar/try-lock
 - ttf-parser 0.25.1: MIT OR Apache-2.0, used under MIT, https://github.com/harfbuzz/ttf-parser
@@ -3470,7 +3425,7 @@ Repository: https://github.com/sveltejs/zimmerframe
 - zvariant_utils 4.2.0: MIT, https://github.com/z-galaxy/zbus/
 
 <details>
-<summary>MIT: adler2 2.0.1, allocator-api2 0.2.22, anyhow 1.0.105, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, async-trait 0.1.92, atk 0.19.0, atk-sys 0.19.0, atomic-waker 1.1.2, blocking 1.7.0, cairo-rs 0.22.11, cairo-sys-rs 0.22.9, camino 1.2.6, cargo-platform 0.3.3, cargo_metadata 0.23.1, concurrent-queue 2.5.0, ctor 1.0.14, ctrlc 3.5.4, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, finl_unicode 1.5.1, flume 0.11.1, flume 0.12.0, futures-lite 2.7.0, gdk 0.19.0, gdk-pixbuf 0.22.11, gdk-pixbuf-sys 0.22.9, gdk-sys 0.19.0, gdkwayland-sys 0.19.0, gdkx11 0.19.0, gdkx11-sys 0.19.0, gio 0.22.11, gio-sys 0.22.11, glib 0.22.11, glib-macros 0.22.11, glib-sys 0.22.11, gobject-sys 0.22.9, gtk 0.19.0, gtk-sys 0.19.0, gtk3-macros 0.19.0, indoc 2.0.8, itoa 1.0.19, lazy_static 1.5.1, linux-raw-sys 0.12.1, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, pango 0.22.9, pango-sys 0.22.11, parking 2.2.1, pest 2.9.7, pest_derive 2.9.7, pest_generator 2.9.7, pest_meta 2.9.7, pest_stack_guard 1.0.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.12.0, portable-atomic 1.15.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.4, rustix 1.1.6, rustversion 1.0.23, semver 1.0.28, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_repr 0.1.21, servo_arc 0.5.0, siphasher 1.0.5, syn 1.0.109, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, tinyvec 1.13.3, typed-path 0.13.0, typeid 1.0.3, utf8-zero 0.8.1, winnow 1.0.5, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0</summary>
+<summary>MIT: adler2 2.0.1, allocator-api2 0.2.22, anyhow 1.0.105, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, async-trait 0.1.92, atk 0.19.0, atk-sys 0.19.0, atomic-waker 1.1.2, blocking 1.7.0, cairo-rs 0.22.11, cairo-sys-rs 0.22.9, camino 1.2.6, cargo-platform 0.3.3, cargo_metadata 0.23.1, concurrent-queue 2.5.0, ctor 1.0.14, ctrlc 3.5.4, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, finl_unicode 1.5.1, flume 0.11.1, flume 0.12.0, futures-lite 2.7.0, gdk 0.19.0, gdk-pixbuf 0.22.11, gdk-pixbuf-sys 0.22.9, gdk-sys 0.19.0, gdkwayland-sys 0.19.0, gdkx11 0.19.0, gdkx11-sys 0.19.0, gio 0.22.11, gio-sys 0.22.11, glib 0.22.11, glib-macros 0.22.11, glib-sys 0.22.11, gobject-sys 0.22.9, gtk 0.19.0, gtk-sys 0.19.0, gtk3-macros 0.19.0, indoc 2.0.8, itoa 1.0.19, lazy_static 1.5.1, linux-raw-sys 0.12.1, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.0, pango 0.22.9, pango-sys 0.22.11, parking 2.2.1, pest 2.9.7, pest_derive 2.9.7, pest_generator 2.9.7, pest_meta 2.9.7, pest_stack_guard 1.0.1, pin-project-lite 0.2.19, piper 0.2.5, polling 3.12.0, portable-atomic 1.15.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.4, rustix 1.1.6, rustversion 1.0.23, semver 1.0.28, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_repr 0.1.21, servo_arc 0.5.0, siphasher 1.0.5, syn 1.0.109, syn 2.0.119, syn 3.0.10, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typed-path 0.13.0, typeid 1.0.3, utf8-zero 0.8.1, winnow 1.0.5, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0</summary>
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -3501,7 +3456,7 @@ DEALINGS IN THE SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, jiff 0.2.46, jiff 1.1.1, jiff-core 0.1.8, jiff-core 1.1.1, jiff-tzdb 0.1.10, jiff-tzdb 1.0.0, jiff-tzdb-platform 0.1.3, jiff-tzdb-platform 1.0.0, memchr 2.8.4, ucd-trie 0.1.8, walkdir 2.5.1</summary>
+<summary>MIT: aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, memchr 2.8.4, ucd-trie 0.1.8, walkdir 2.5.1</summary>
 
 ```text
 The MIT License (MIT)
@@ -4037,34 +3992,6 @@ in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-</details>
-
-<details>
-<summary>MIT: bs58 0.5.1</summary>
-
-```text
-MIT License
-Copyright (c) 2016 The roaring-rs developers.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
@@ -6443,7 +6370,7 @@ THE SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: httpdate 1.0.3</summary>
+<summary>MIT: httpdate 1.0.4</summary>
 
 ```text
 Copyright (c) 2016 Pyfisch
@@ -6731,7 +6658,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 </details>
 
 <details>
-<summary>MIT: indexmap 1.9.3, indexmap 2.14.2</summary>
+<summary>MIT: indexmap 1.9.3, indexmap 2.15.0</summary>
 
 ```text
 Copyright (c) 2016--2017
@@ -9037,7 +8964,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: rust_xlsxwriter 0.105.0</summary>
+<summary>MIT: rust_xlsxwriter 0.106.0</summary>
 
 ```text
 MIT License
@@ -9177,7 +9104,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 </details>
 
 <details>
-<summary>MIT: schemars 0.8.22, schemars 0.9.0, schemars 1.2.3, schemars_derive 0.8.22</summary>
+<summary>MIT: schemars 0.8.22, schemars_derive 0.8.22</summary>
 
 ```text
 MIT License
@@ -9586,33 +9513,6 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: softbuffer 0.4.8</summary>
-
-```text
-Copyright 2022 Kirill Chibisov
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
-THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-</details>
-
-<details>
 <summary>MIT: spin 0.9.9, zip 9.9.0</summary>
 
 ```text
@@ -9868,7 +9768,7 @@ SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: tauri 2.13.0, tauri-codegen 2.8.0, tauri-macros 2.8.0, tauri-plugin-autostart 2.7.0, tauri-plugin-dialog 2.9.0, tauri-plugin-fs 2.8.0, tauri-plugin-notification 2.8.1, tauri-plugin-opener 2.7.3, tauri-runtime 2.13.0, tauri-runtime-wry 2.13.0, tauri-utils 2.11.0, tauri-winrt-notification 0.8.1</summary>
+<summary>MIT: tauri 2.13.1, tauri-codegen 2.8.1, tauri-macros 2.8.1, tauri-plugin-autostart 2.7.0, tauri-plugin-dialog 2.9.0, tauri-plugin-fs 2.8.0, tauri-plugin-notification 2.8.1, tauri-plugin-opener 2.7.3, tauri-runtime 2.13.1, tauri-runtime-wry 2.14.0, tauri-utils 2.11.1, tauri-winrt-notification 0.8.1</summary>
 
 ```text
 MIT License
@@ -10199,7 +10099,7 @@ DEALINGS IN THE SOFTWARE.
 </details>
 
 <details>
-<summary>MIT: tracing 0.1.44, tracing-appender 0.2.5, tracing-attributes 0.1.32, tracing-core 0.1.37, tracing-log 0.2.0, tracing-subscriber 0.3.23</summary>
+<summary>MIT: tracing 0.1.45, tracing-appender 0.2.5, tracing-attributes 0.1.32, tracing-core 0.1.37, tracing-log 0.2.0, tracing-subscriber 0.3.24</summary>
 
 ```text
 Copyright (c) 2019 Tokio Contributors
@@ -11181,7 +11081,7 @@ Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 </details>
 
 <details>
-<summary>ISC: aws-lc-rs 1.19.0</summary>
+<summary>ISC: aws-lc-rs 1.20.0</summary>
 
 ```text
 SPDX-License-Identifier: ISC AND (Apache-2.0 OR ISC)
@@ -11515,7 +11415,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 </details>
 
 <details>
-<summary>BSD-3-Clause: moxcms 0.8.2, pxfm 0.2.1</summary>
+<summary>BSD-3-Clause: moxcms 0.8.2, pxfm 0.2.2</summary>
 
 ```text
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -14014,7 +13914,7 @@ THE SOFTWARE.
 </details>
 
 <details>
-<summary>ISC AND Apache-2.0 AND MIT AND BSD-3-Clause: aws-lc-sys 0.47.0</summary>
+<summary>ISC AND Apache-2.0 AND MIT AND BSD-3-Clause: aws-lc-sys 0.48.0</summary>
 
 ````text
 AWS Libcrypto (AWS-LC)

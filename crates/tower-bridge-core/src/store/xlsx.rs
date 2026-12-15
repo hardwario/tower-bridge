@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Local, TimeZone, Timelike, Utc};
 use rusqlite::{Connection, params};
 use rust_xlsxwriter::{ExcelDateTime, Format, FormatBorder, Workbook, Worksheet, XlsxError};
 
-use super::{CsvOptions, Result, StoreError};
+use super::{CsvOptions, Result, StoreError, TABLES, Table};
 use crate::model::{altitude, celsius_to_fahrenheit};
 
 /// Excel allows 1 048 576 rows per sheet, one of them is the header.
@@ -29,6 +29,8 @@ pub struct XlsxLabels {
     pub altitude: String,
     pub co2: String,
     pub voc: String,
+    pub eco2: String,
+    pub sensor: String,
 }
 
 fn xlsx_err(e: XlsxError) -> StoreError {
@@ -57,7 +59,7 @@ fn sheet_name(base: &str, index: usize) -> String {
 struct Formats {
     header: Format,
     time: Format,
-    numbers: [Format; 7],
+    numbers: [Format; 8],
 }
 
 fn start_sheet<'a>(
@@ -84,6 +86,8 @@ fn start_sheet<'a>(
         &labels.altitude,
         &labels.co2,
         &labels.voc,
+        &labels.eco2,
+        &labels.sensor,
     ];
     for (col, text) in headers.iter().enumerate() {
         sheet
@@ -91,7 +95,7 @@ fn start_sheet<'a>(
             .map_err(xlsx_err)?;
     }
     for (col, width) in [
-        20.0, 20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0,
+        20.0, 20.0, 14.0, 12.0, 18.0, 16.0, 18.0, 16.0, 18.0, 12.0, 12.0, 12.0, 14.0,
     ]
     .iter()
     .enumerate()
@@ -112,13 +116,15 @@ fn excel_time<Tz: TimeZone>(t: &DateTime<Tz>) -> Result<ExcelDateTime> {
 }
 
 /// One exported row; the values are temperature, humidity, illuminance,
-/// pressure (hPa), altitude, CO2 and VOC in the units of the export.
+/// pressure (hPa), altitude, CO2, VOC and eCO2 in the units of the export.
 #[derive(Debug, PartialEq)]
 pub struct ExportRow {
     pub ts: i64,
     pub device: String,
     pub channel: i64,
-    pub values: [Option<f64>; 7],
+    pub values: [Option<f64>; 8],
+    /// The sensor of a further sensor's row.
+    pub sensor_id: Option<String>,
 }
 
 /// Export readings in `[from, to)` to `path`, one row per cycle and I2C
@@ -133,36 +139,52 @@ pub fn export_xlsx_to_file(
     progress: impl FnMut(u64, u64) -> bool,
 ) -> Result<u64> {
     let total = super::count(conn, from, to)?;
-    let mut stmt = conn.prepare(
-        "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc
-         FROM readings r JOIN devices d ON d.id = r.device_id
-         WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, r.channel",
-    )?;
-    let rows = stmt.query_map(params![from, to], |r| {
-        let t: Option<f64> = r.get(2)?;
-        let p: Option<f64> = r.get(5)?;
-        Ok(ExportRow {
-            ts: r.get(0)?,
-            device: r.get(1)?,
-            channel: r.get(6)?,
-            values: [
-                if opts.fahrenheit {
-                    t.map(celsius_to_fahrenheit)
-                } else {
-                    t
-                },
-                r.get(3)?,
-                r.get(4)?,
-                p.map(|p| p / 100.0),
-                p.map(|p| altitude(p, opts.sea_level_pa)),
-                r.get(7)?,
-                r.get(8)?,
-            ],
-        })
-    })?;
+    let mut stmts = Vec::new();
+    for Table {
+        name,
+        key,
+        sensor_id,
+    } in TABLES
+    {
+        stmts.push(conn.prepare(&format!(
+            "SELECT r.ts, d.serial, r.temperature, r.humidity, r.illuminance, r.pressure, r.channel, r.co2, r.voc, r.eco2, {sensor_id}
+             FROM {name} r JOIN devices d ON d.id = r.device_id
+             WHERE r.ts >= ?1 AND r.ts < ?2 ORDER BY r.ts, {key}"
+        ))?);
+    }
+    let mut tables = Vec::new();
+    for stmt in &mut stmts {
+        tables.push(stmt.query_map(params![from, to], |r| {
+            let t: Option<f64> = r.get(2)?;
+            let p: Option<f64> = r.get(5)?;
+            Ok(ExportRow {
+                ts: r.get(0)?,
+                device: r.get(1)?,
+                channel: r.get(6)?,
+                values: [
+                    if opts.fahrenheit {
+                        t.map(celsius_to_fahrenheit)
+                    } else {
+                        t
+                    },
+                    r.get(3)?,
+                    r.get(4)?,
+                    p.map(|p| p / 100.0),
+                    p.map(|p| altitude(p, opts.sea_level_pa)),
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                ],
+                sensor_id: r.get(10)?,
+            })
+        })?);
+    }
     write_xlsx(
         path,
-        rows.map(|r| r.map_err(StoreError::from)),
+        tables
+            .into_iter()
+            .flatten()
+            .map(|r| r.map_err(StoreError::from)),
         total,
         labels,
         progress,
@@ -188,6 +210,7 @@ pub fn write_xlsx(
             Format::new().set_num_format("0.0"),
             Format::new().set_num_format("0.00"),
             Format::new().set_num_format("0.0"),
+            Format::new().set_num_format("0"),
             Format::new().set_num_format("0"),
             Format::new().set_num_format("0"),
         ],
@@ -230,6 +253,9 @@ pub fn write_xlsx(
                     .map_err(xlsx_err)?;
             }
         }
+        if let Some(id) = r.sensor_id {
+            sheet.write_string(row, 12, id).map_err(xlsx_err)?;
+        }
 
         n += 1;
         if n.is_multiple_of(10_000) && !progress(n, total) {
@@ -239,7 +265,7 @@ pub fn write_xlsx(
     last_row_per_sheet.push(row);
     for (i, last) in last_row_per_sheet.iter().enumerate() {
         if let Ok(s) = workbook.worksheet_from_index(i) {
-            let _ = s.autofilter(0, 0, (*last).max(1), 10);
+            let _ = s.autofilter(0, 0, (*last).max(1), 12);
         }
     }
 
@@ -280,6 +306,8 @@ mod tests {
             altitude: "Nadmořská výška (m)".into(),
             co2: "CO₂ (ppm)".into(),
             voc: "VOC (ppb)".into(),
+            eco2: "eCO₂ (ppm)".into(),
+            sensor: "Senzor".into(),
         }
     }
 

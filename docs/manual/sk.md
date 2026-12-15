@@ -9,13 +9,13 @@ Potrebujete:
 - **TOWER Bridge Module** pripojený k počítaču cez USB.
 - **TOWER Climate Module** (revízia R1 alebo R2) pre teplotu, relatívnu vlhkosť, osvetlenie a atmosférický tlak.
 - Voliteľne senzorové tagy TOWER, samostatne alebo vedľa Climate Module:
-  - **TOWER Humidity Tag**
+  - **TOWER Humidity Tag** (s čipom HTS221, HDC2080, SHT20 alebo SHT30, ktorý aplikácia ukazuje za jeho názvom)
   - **TOWER Temperature Tag**
   - **TOWER Lux Meter Tag**
   - **TOWER Barometer Tag**
 - Voliteľne **TOWER Relay Module**, bistabilné relé, ktoré ovládate z aplikácie.
 - Voliteľne **TOWER NFC Tag**, ktorý odovzdá zvolenú webovú adresu telefónu, ktorý sa ho dotkne.
-- Voliteľne **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** (prchavé organické látky) a **TOWER GPS Module** (poloha).
+- Voliteľne **TOWER CO2 Module** (oxid uhličitý), **TOWER VOC-LP Tag** alebo **TOWER VOC Tag** (prchavé organické látky) a **TOWER GPS Module** (poloha).
 
 Aplikácia beží v lište ponúk (macOS) alebo v oblasti oznámení (Windows, Linux). Meria aj so zatvoreným oknom.
 
@@ -70,7 +70,7 @@ Nástenka ukazuje Relay Module, poslednú hodnotu každej veličiny s grafom, ka
 
 Červený okraj hore na paneli znamená, že hodnota je mimo limitov upozornenia; v grafe je oblasť za limitom podfarbená svetločerveno.
 
-Keď sa rovnaká veličina meria na oboch kanáloch, napríklad teplotu meria Climate Module aj Humidity Tag, panel ukazuje obe hodnoty, pre každý kanál čiaru vo vlastnej farbe a pod grafom pre každý z nich riadok s min, priemerom a max. Farebná bodka na začiatku riadku vyberá farbu jeho čiary a záhlavia stĺpcov zapínajú a vypínajú čiary min, priemeru a max. Kliknutím na názov riadku, napríklad *Humidity Tag*, jeho čiaru v grafe skryjete; riadok zošedne a ďalšie kliknutie čiaru vráti. Jedna čiara zostáva vždy.
+Keď sa rovnaká veličina meria na oboch kanáloch, napríklad teplotu meria Climate Module aj Humidity Tag, panel ukazuje obe hodnoty, pre každý kanál čiaru vo vlastnej farbe a pod grafom pre každý z nich riadok s min, priemerom a max. Farebná bodka na začiatku riadku vyberá farbu jeho čiary a záhlavia stĺpcov zapínajú a vypínajú čiary min, priemeru a max. Kliknutím na názov riadku, napríklad *Humidity Tag*, jeho čiaru v grafe skryjete; riadok zošedne a ďalšie kliknutie čiaru vráti. Jedna čiara zostáva vždy. Rovnako je to s viacerými senzormi jednej veličiny na jednom kanáli, napríklad s Humidity Tag alebo Temperature Tag vedľa Climate Module: každý má vlastnú čiaru vo farbe, ktorú nepoužíva žiadny kanál. Skrytá čiara takého senzora sa vráti po zatvorení okna.
 
 ![Panel s dvoma zdrojmi](images/sk/chart.webp)
 
@@ -87,12 +87,13 @@ Relé je bistabilné, takže si polohu drží aj bez napájania. Jeho stav je **
 
 ![Impulz do stavu TRUE](diagrams/relay-pulse.svg)
 
-### CO₂ a VOC {#air}
+### CO₂, eCO₂ a VOC {#air}
 
-Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module alebo VOC-LP Tag.
+Panely CO₂ a VOC sa objavia, keď je pripojený TOWER CO2 Module, VOC-LP Tag alebo VOC Tag.
 
 - **CO₂** v ppm. Prvá hodnota príde asi minútu po spustení, kým modul nabíja kondenzátor; potom sa meria pri každom meraní, najviac každých 16 sekúnd. Hodnota je filtrovaná od šumu a korigovaná na tlak vzduchu podľa barometra, ak je pripojený. Senzor si každých 8 dní sám opraví základnú líniu, preto miestnosť občas vyvetrajte; po novom štarte sa hodnoty ustália v priebehu niekoľkých dní.
-- **VOC** (prchavé organické látky celkom) v ppb, meria sa každých 30 sekúnd. Prvé hodnoty prídu asi po piatich minútach zahrievania. S vlhkomerom na rovnakom kanáli sa hodnota koriguje na vlhkosť.
+- **VOC** (prchavé organické látky celkom) v ppb. VOC-LP Tag meria každých 30 sekúnd a prvé hodnoty dá asi po piatich minútach zahrievania; VOC Tag meria každú sekundu a prvú hodnotu dá asi po 15 sekundách. S vlhkomerom na rovnakom kanáli sa hodnota koriguje na vlhkosť.
+- **eCO₂** v ppm, len z VOC Tagu: odhad CO₂ z prchavých látok, nie meranie CO₂.
 
 Oba senzory si naučené hodnoty pamätajú aj po reštarte aplikácie.
 
@@ -104,7 +105,7 @@ Karta GPS sa objaví, keď je pripojený TOWER GPS Module. Ukazuje, či má prij
 
 ### TOWER NFC Tag {#nfc}
 
-TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov.
+TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvorí, napríklad stránku o miestnosti alebo zariadení. Karta sa objaví, keď je tag pripojený, a ukazuje adresu na tagu. Napíšte novú a stlačte **Zapísať**; bez `https://` sa doplní sama. Zmestia sa adresy do 240 znakov. Tag bez formátu NDEF sa naformátuje pri prvom zápise; karta na to upozorní.
 
 ### TOWER Bridge Module {#bridge}
 
@@ -112,7 +113,7 @@ Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module)
 
 ## Dáta {#data}
 
-Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Súbory XLSX uvádzajú každý čas dvakrát, miestny a v UTC (stĺpec **Čas (UTC)**), takže hodinu, ktorá sa na konci letného času opakuje, možno rozlíšiť; v CSV nesie stĺpec `timestamp` posun od UTC. Exporty majú jeden riadok pre každé meranie a kanál I²C. Grafy sú na Nástenke. Keď aplikácia sleduje [vzdialený bridge](#remote-bridge), tabuľka, grafy, posledné upozornenia aj oba exporty pochádzajú z druhého počítača; súbory CSV sa uložia tak, ako ich zapíše on, s teplotou v jednotke nastavenej tam.
+Ukazuje uložené hodnoty za rovnaké obdobia ako nástenka, 1 hodinu až 365 dní, alebo za vlastné obdobie ako tabuľku, najnovšie hore. Každý riadok je priemer za úsek, ktorý rastie s dĺžkou obdobia; aký je dlhý, hovorí riadok pod tabuľkou. **Exportovať CSV** a **Exportovať XLSX** uložia každú jednotlivú hodnotu zvoleného obdobia; súbory XLSX používajú váš formát dátumu a času. Súbory XLSX uvádzajú každý čas dvakrát, miestny a v UTC (stĺpec **Čas (UTC)**), takže hodinu, ktorá sa na konci letného času opakuje, možno rozlíšiť; v CSV nesie stĺpec `timestamp` posun od UTC. Exporty majú jeden riadok pre každé meranie a kanál I²C a jeden pre každé meranie ďalšieho senzora na kanáli (Humidity Tag vedľa Climate Module), ktorý pomenúva posledný stĺpec. Grafy sú na Nástenke. Keď aplikácia sleduje [vzdialený bridge](#remote-bridge), tabuľka, grafy, posledné upozornenia aj oba exporty pochádzajú z druhého počítača; súbory CSV sa uložia tak, ako ich zapíše on, s teplotou v jednotke nastavenej tam.
 
 ![Dáta](images/sk/data.webp)
 
@@ -159,7 +160,7 @@ Bez HTTPS idú token aj dáta po sieti nešifrovane, preto vzdialený bridge pou
 
 MQTT je predvolene vypnuté. Po zapnutí aplikácia publikuje každú hodnotu do vášho vlastného brokera MQTT, napríklad Mosquitto alebo brokera v Home Assistant; sama broker neprevádzkuje. Zadajte **Adresa brokera** a podľa potreby port, TLS a prihlásenie. Zmeny platia hneď a aplikácia sa k brokeru sama znova pripojí, keď vypadne. Stav pod prepínačom hovorí, či je pripojená.
 
-Každá hodnota sa publikuje ako retained správa pod predponou tém (predvolene `tower`) s kanálom I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanáli 1 publikujú na `tower/temperature/1` a tak ďalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag na `tower/voc/0` (ppb) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé sa publikuje na `tower/relay/0` (kanál Relay Module) ako `true`, `false`, alebo `null`, kým nie je známy. `tower/status` hovorí `online`, kým aplikácia publikuje, a `offline`, keď prestane.
+Každá hodnota sa publikuje ako retained správa pod predponou tém (predvolene `tower`) s kanálom I²C na konci: `tower/temperature/0`, `tower/humidity/0`, `tower/illuminance/0`, `tower/pressure/0` a `tower/altitude/0`. Senzory na kanáli 1 publikujú na `tower/temperature/1` a tak ďalej. TOWER CO2 Module publikuje na `tower/co2/0` (ppm), VOC-LP Tag alebo VOC Tag na `tower/voc/0` (ppb), VOC Tag aj na `tower/eco2/0` (ppm) a TOWER GPS Module na `tower/gps/0/latitude`, `/longitude`, `/altitude` a `/satellites`. Stav relé sa publikuje na `tower/relay/0` (kanál Relay Module) ako `true`, `false`, alebo `null`, kým nie je známy. `tower/status` hovorí `online`, kým aplikácia publikuje, a `offline`, keď prestane. Ďalší senzor veličiny na kanáli, napríklad Humidity Tag vedľa Climate Module, publikuje o úroveň nižšie pod svojím ID senzora (čip a adresa): `tower/humidity/0/sht20-40`. `tower/humidity/0` zostáva hodnotou Climate Module. Téma sa nemení, keď iné senzory pribudnú alebo zmiznú.
 
 So zapnutým **Povoliť ovládanie relé** prijíma relé `true` alebo `false` na `tower/relay/0/set` a impulz na `tower/relay/0/pulse`.
 
@@ -200,6 +201,7 @@ Beží vždy len jedno z nich, pretože Bridge Module môže používať len jed
 - **Vzdialený bridge nepovoľuje zmeny:** zastavte tam `run`, spustite `tower-bridge-cli config set api.allow_control true` a `run` znova spustite.
 - **Chýba oprávnenie (Linux):** nainštalujte [pravidlo udev](#install) a zariadenie znova pripojte.
 - **Senzory sa nenašli:** skontrolujte, že sú moduly a tagy dobre zasunuté, a stlačte **Hľadať znova**. Kanály I²C nechajte na „Automaticky“, alebo nastavte kanál, ku ktorému sú pripojené.
+- **Dve zariadenia na jednej adrese I²C:** Lux Meter Tag alebo Barometer Tag na rovnakom kanáli ako Climate Module používa adresu senzora modulu a oba dávajú zlé hodnoty. Pripojte tag na druhý kanál. Humidity Tag a Temperature Tag môžu zostať vedľa Climate Module R2.
 - **Stav relé je neznámy:** prepnite relé raz pomocou Aktivovať TRUE alebo Aktivovať FALSE.
 - **Oznámenia neprichádzajú:** povoľte oznámenia pre TOWER Bridge v nastaveniach systému a použite **Odoslať** pri položke Skúšobné oznámenie.
 

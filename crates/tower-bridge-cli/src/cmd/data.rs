@@ -9,6 +9,7 @@ use tower_bridge_core::acquisition::unix_ms;
 use tower_bridge_core::alerts::AlertRule;
 use tower_bridge_core::model::Metric;
 use tower_bridge_core::store::{self, CsvOptions, XlsxLabels};
+use tower_bridge_service::api::api_port;
 use tower_bridge_service::lock::InstanceLock;
 use tower_bridge_service::settings::{Settings, TemperatureUnit};
 
@@ -20,13 +21,19 @@ use crate::{exit, output};
 use tower_bridge_service::remote::Client;
 
 fn reader(ctx: &Ctx) -> Result<store::Connection> {
-    let db = ctx.paths()?.db_file();
+    let paths = ctx.paths()?;
+    let db = paths.db_file();
     if !db.exists() {
         return Err(crate::failure(
             exit::NOT_FOUND,
             format!("no history yet: {} does not exist", db.display()),
             Some("`tower-bridge-cli run` or the desktop app records it"),
         ));
+    }
+    // A database of an older version needs this version's columns first; a
+    // running app, maybe an older one, keeps its database as it is.
+    if InstanceLock::holder(&paths.lock_file()).is_none() {
+        store::Store::open(&db).with_context(|| format!("updating {}", db.display()))?;
     }
     store::open_reader(&db).with_context(|| format!("opening {}", db.display()))
 }
@@ -86,6 +93,8 @@ fn labels(unit: TemperatureUnit) -> XlsxLabels {
         altitude: "Altitude (m)".into(),
         co2: "CO₂ (ppm)".into(),
         voc: "VOC (ppb)".into(),
+        eco2: "eCO₂ (ppm)".into(),
+        sensor: "Sensor".into(),
     }
 }
 
@@ -165,9 +174,9 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
     // Active alerts live in the running service.
     // Active alerts live in the running service; without an answer from it
     // they are not known, and the rest is still shown.
-    let active = match InstanceLock::holder(&paths.lock_file()) {
-        Some(holder) if settings.api.enabled => {
-            match Remote::new(&settings, holder, paths.settings_file()).run(Client::status) {
+    let active = match (InstanceLock::holder(&paths.lock_file()), api_port(&paths)) {
+        (Some(holder), Some(port)) => {
+            match Remote::new(port, &settings, holder, paths.settings_file()).run(Client::status) {
                 Ok(status) => Some(status.active_alerts),
                 Err(e) => {
                     tracing::warn!("active alerts not known: {e:#}");
@@ -209,9 +218,9 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
                 println!(
                     "  {}",
                     s.bad(&format!(
-                        "{} on I²C channel {} {bound} {}: {}, since {}",
+                        "{} on {} {bound} {}: {}, since {}",
                         output::metric_name(a.metric),
-                        a.channel,
+                        output::place(&[], a.channel, a.sensor_id.as_deref()),
                         output::value(a.metric, Some(a.threshold), unit),
                         output::value(a.metric, Some(a.value), unit),
                         output::time(a.since)
@@ -234,10 +243,10 @@ pub fn alerts(ctx: &Ctx, out: Out, log_len: usize) -> Result<()> {
             _ => s.bad("below the limit"),
         };
         println!(
-            "  {}  {} on I²C channel {} {what}: {} (limit {})",
+            "  {}  {} on {} {what}: {} (limit {})",
             output::time(e.ts),
             output::metric_name(metric),
-            e.channel,
+            output::place(&[], e.channel, e.sensor_id.as_deref()),
             output::value(metric, Some(e.value), unit),
             output::value(metric, Some(e.threshold), unit),
         );

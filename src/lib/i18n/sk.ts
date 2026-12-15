@@ -34,6 +34,7 @@ export const sk: Messages = {
     pressure: "Tlak",
     co2: "CO₂",
     voc: "VOC",
+    eco2: "eCO₂",
   },
   manual: { contents: "Obsah", close: "Zavrieť", notices: "Licencie tretích strán", back: "Späť na návod" },
   nav: {
@@ -155,7 +156,7 @@ export const sk: Messages = {
     title: "NFC",
     current: "Na tagu",
     none: "Zatiaľ bez URL",
-    notFormatted: "Tag nie je naformátovaný pre NDEF. Naformátujte ho aplikáciou v telefóne (napríklad NXP TagWriter) a potom sem zapíšte URL.",
+    emptyHint: "Tag je prázdny. Zápis URL ho naformátuje.",
     url: "URL",
     write: "Zapísať",
     writing: "Zapisujem…",

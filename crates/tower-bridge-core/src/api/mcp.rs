@@ -31,9 +31,10 @@ pub const HEADER_MISMATCH: i64 = -32020;
 pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
 const INSTRUCTIONS: &str = "Readings from HARDWARIO TOWER sensors (a Climate Module, sensor tags, a CO2 \
-Module, a VOC-LP Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
-humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm) and total volatile organic compounds \
-(TVOC, ppb). Sensors can sit on I2C channel 0 and 1, for example one indoors and one outdoors, so readings \
+Module, a VOC-LP Tag or VOC Tag) connected to this computer through a TOWER Bridge Module: temperature (°C), relative \
+humidity (%), illuminance (lx), barometric pressure (hPa), CO2 (ppm), total volatile organic compounds \
+(TVOC, ppb) and eCO2 estimated from them (ppm). Sensors can sit on I2C channel 0 and 1, for example \
+one indoors and one outdoors, so readings \
 come per channel with the module that measured them. Use get_current_readings for the present state, \
 get_history for trends and statistics over a time range, get_alerts for configured limits and recent \
 alerts, and get_device_status for the modules found, the Relay Module and the GPS position.";
@@ -123,7 +124,8 @@ fn metric_enum() -> Value {
         "illuminance",
         "pressure",
         "co2",
-        "voc"
+        "voc",
+        "eco2"
     ])
 }
 
@@ -135,7 +137,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "get_current_readings",
             "title": "Current readings",
             "description": "Latest temperature (°C), relative humidity (%), illuminance (lx), barometric \
-        pressure (hPa), estimated altitude (m), CO2 (ppm) and TVOC (ppb) of each I2C channel, as far as \
+        pressure (hPa), estimated altitude (m), CO2 (ppm), TVOC (ppb) and eCO2 (ppm) of each I2C \
+        channel, as far as \
         measured there, with the measuring module, the measurement time and any active alerts.",
             "inputSchema": empty_schema(),
             "annotations": read_only,
@@ -185,8 +188,8 @@ pub fn tool_definitions(allow_control: bool) -> Vec<Value> {
             "name": "set_alert_threshold",
             "title": "Set alert limits",
             "description": "Change the alert limits for one metric. Units: temperature °C, humidity %, \
-illuminance lx, pressure hPa, CO2 ppm, VOC ppb. Omitted fields keep their current value; null removes a \
-limit.",
+illuminance lx, pressure hPa, CO2 ppm, VOC ppb, eCO2 ppm. Omitted fields keep their current value; null \
+removes a limit.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -304,6 +307,7 @@ fn friendly_key(m: Metric) -> &'static str {
         Metric::Pressure => "pressure_hpa",
         Metric::Co2 => "co2_ppm",
         Metric::Voc => "voc_ppb",
+        Metric::Eco2 => "eco2_ppm",
     }
 }
 
@@ -315,6 +319,7 @@ fn friendly_unit(m: Metric) -> &'static str {
         Metric::Pressure => "hPa",
         Metric::Co2 => "ppm",
         Metric::Voc => "ppb",
+        Metric::Eco2 => "ppm",
     }
 }
 
@@ -324,7 +329,7 @@ fn friendly(m: Metric, v: f64) -> f64 {
         Metric::Temperature => round(v, 2),
         Metric::Humidity | Metric::Illuminance => round(v, 1),
         Metric::Pressure => round(v / 100.0, 2),
-        Metric::Co2 | Metric::Voc => round(v, 0),
+        Metric::Co2 | Metric::Voc | Metric::Eco2 => round(v, 0),
     }
 }
 
@@ -374,8 +379,13 @@ fn relay_json(r: &RelayInfo) -> Value {
 }
 
 /// The modules measuring on `channel`, e.g. `Humidity Tag, Lux Meter Tag`.
-fn source_name(sources: &[SensorSource], channel: u8) -> String {
-    let names: Vec<&str> = crate::model::modules(sources)
+fn source_name(sources: &[SensorSource], channel: u8, sensor_id: Option<&str>) -> String {
+    let sources: Vec<SensorSource> = sources
+        .iter()
+        .filter(|s| s.sensor_id.as_deref() == sensor_id)
+        .cloned()
+        .collect();
+    let names: Vec<&str> = crate::model::modules(&sources)
         .into_iter()
         .filter(|(c, _)| *c == channel)
         .map(|(_, m)| m.name())
@@ -569,16 +579,20 @@ impl McpServer {
             .active_alerts()
             .iter()
             .map(|a| {
-                json!({
+                let mut v = json!({
                     "metric": a.metric.as_str(),
                     "channel": a.channel,
-                    "source": source_name(sources, a.channel),
+                    "source": source_name(sources, a.channel, a.sensor_id.as_deref()),
                     "limit": if a.bound == Bound::High { "above" } else { "below" },
                     "threshold": friendly(a.metric, a.threshold),
                     "value": friendly(a.metric, a.value),
                     "unit": friendly_unit(a.metric),
                     "since": format_time(a.since),
-                })
+                });
+                if let Some(id) = &a.sensor_id {
+                    v["sensor_id"] = json!(id);
+                }
+                v
             })
             .collect()
     }
@@ -603,7 +617,13 @@ impl McpServer {
                     .map(|r| {
                         let mut v = Map::new();
                         v.insert("channel".into(), json!(r.channel));
-                        v.insert("source".into(), json!(source_name(&sources, r.channel)));
+                        if let Some(id) = &r.sensor_id {
+                            v.insert("sensor_id".into(), json!(id));
+                        }
+                        v.insert(
+                            "source".into(),
+                            json!(source_name(&sources, r.channel, r.sensor_id.as_deref())),
+                        );
                         for m in Metric::ALL {
                             if let Some(x) = r.values.get(m) {
                                 v.insert(friendly_key(m).into(), json!(friendly(m, x)));
@@ -676,10 +696,11 @@ impl McpServer {
         let sources = device.sources();
 
         let mut channels = Vec::new();
-        for &channel in &h.channels {
+        for (n, &channel) in h.channels.iter().enumerate() {
+            let sensor_id = h.sensor_ids.get(n).and_then(|s| s.as_deref());
             let mut stats = Map::new();
             for &m in &metrics {
-                let Some(s) = h.series(m, channel) else {
+                let Some(s) = h.series(m, channel, sensor_id) else {
                     continue;
                 };
                 let avgs: Vec<f64> = s.avg.iter().flatten().copied().collect();
@@ -712,7 +733,9 @@ impl McpServer {
             for (i, t) in h.t.iter().enumerate() {
                 let mut p = Map::new();
                 for &m in &metrics {
-                    if let Some(Some(v)) = h.series(m, channel).and_then(|s| s.avg.get(i)) {
+                    if let Some(Some(v)) =
+                        h.series(m, channel, sensor_id).and_then(|s| s.avg.get(i))
+                    {
                         p.insert(friendly_key(m).into(), json!(friendly(m, *v)));
                     }
                 }
@@ -724,12 +747,16 @@ impl McpServer {
                 p.insert("time".into(), json!(format_time(start)));
                 points.push(Value::Object(p));
             }
-            channels.push(json!({
+            let mut entry = json!({
                 "channel": channel,
-                "source": source_name(sources, channel),
+                "source": source_name(sources, channel, sensor_id),
                 "stats": stats,
                 "points": points,
-            }));
+            });
+            if let Some(id) = sensor_id {
+                entry["sensor_id"] = json!(id);
+            }
+            channels.push(entry);
         }
 
         Ok(json!({
@@ -768,7 +795,7 @@ impl McpServer {
             .iter()
             .map(|e| {
                 let m = metric_from_str(&e.metric).unwrap_or(Metric::Temperature);
-                json!({
+                let mut v = json!({
                     "time": format_time(e.ts),
                     "metric": e.metric,
                     "channel": e.channel,
@@ -776,7 +803,11 @@ impl McpServer {
                     "event": if e.kind == "recovered" { "back_to_normal" } else { "triggered" },
                     "value": friendly(m, e.value),
                     "threshold": friendly(m, e.threshold),
-                })
+                });
+                if let Some(id) = &e.sensor_id {
+                    v["sensor_id"] = json!(id);
+                }
+                v
             })
             .collect();
         Ok(json!({ "limits": limits, "active": active, "recent": recent }))
@@ -861,7 +892,7 @@ impl McpServer {
             .and_then(Value::as_str)
             .and_then(metric_from_str)
             .ok_or(
-                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc",
+                "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc, eco2",
             )?;
         let mut rule = self.backend.alert_rules().get(metric).clone();
         let number = |key: &str| -> Result<Option<Option<f64>>, String> {

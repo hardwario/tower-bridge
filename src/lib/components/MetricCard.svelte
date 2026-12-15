@@ -5,6 +5,7 @@
   /** One I²C channel measuring the panel's metric. */
   export interface PanelLine {
     channel: number;
+    sensorId: string | null;
     /** Module measuring it, e.g. "Humidity Tag". */
     name: string;
     value: number | null;
@@ -68,7 +69,13 @@
   } = $props();
 
   const dark = $derived(theme.effective === "dark");
-  const colorOf = (channel: number) => lineColor(channelColor(style, metric, channel), dark);
+  const keyOf = (l: { channel: number; sensorId?: string | null }) => `${l.channel}/${l.sensorId ?? ""}`;
+  const further = $derived(lines.filter((l) => l.sensorId).map(keyOf));
+  const paletteOf = (l: PanelLine) => {
+    const i = further.indexOf(keyOf(l));
+    return channelColor(style, metric, l.channel, i < 0 ? undefined : i);
+  };
+  const colorOf = (l: PanelLine) => lineColor(paletteOf(l), dark);
   const single = $derived(lines.length === 1 ? lines[0] : null);
   const sources = $derived(lines.flatMap((l) => (l.source ? [l.source] : [])));
   /** Line names, with the channel where two would read the same. */
@@ -79,12 +86,25 @@
     const live = lines.filter((l) => l.source !== null || l.value !== null);
     return live.length ? live : lines;
   });
-  const labelOf = (channel: number) => labels[lines.findIndex((l) => l.channel === channel)] ?? "";
-  /** One badge per direction: one channel may be above while another is below. */
+  const labelOf = (key: string) => labels[lines.findIndex((l) => keyOf(l) === key)] ?? "";
+  /** One badge per direction: one line may be above while another is below. */
   const bounds = $derived((["high", "low"] as const).filter((b) => alerts.some((a) => a.bound === b)));
-  const alerting = (channel: number) => alerts.some((a) => a.channel === channel);
+  const alerting = (l: PanelLine) => alerts.some((a) => keyOf({ channel: a.channel, sensorId: a.sensor_id }) === keyOf(l));
+  /** Further sensors' lines hidden from the legend; not saved, so they show again when the window reopens. */
+  let hiddenFurther = $state<string[]>([]);
   /** Lines the user took out of the chart (from the legend). */
-  const hidden = $derived(hiddenChannels(style, lines.map((l) => l.channel)));
+  const hidden = $derived.by(() => {
+    const own = hiddenChannels(style, lines.filter((l) => !l.sensorId).map((l) => l.channel));
+    const keys = lines
+      .filter((l) => (l.sensorId ? hiddenFurther.includes(keyOf(l)) : own.has(l.channel)))
+      .map(keyOf);
+    return new Set(keys.length < lines.length ? keys : []);
+  });
+  function toggle(channel: number, off: boolean, sensorId: string | null) {
+    if (!sensorId) return onstyle(withChannelHidden(style, channel, off));
+    const key = keyOf({ channel, sensorId });
+    hiddenFurther = off ? [...hiddenFurther, key] : hiddenFurther.filter((k) => k !== key);
+  }
 </script>
 
 <article class="card metric" class:alerting={alerts.length > 0} class:maximized aria-label={t().metrics[metric]}>
@@ -92,7 +112,9 @@
     <span class="label"><Icon name={metric} size={15} /> {t().metrics[metric]}</span>
     <span class="tools">
       {#each bounds as bound (bound)}
-        {@const names = alerts.filter((a) => a.bound === bound).map((a) => labelOf(a.channel))}
+        {@const names = alerts
+          .filter((a) => a.bound === bound)
+          .map((a) => labelOf(keyOf({ channel: a.channel, sensorId: a.sensor_id })))}
         <span class="badge" title={lines.length > 1 ? names.join(", ") : undefined}
           ><Icon name="warning" size={13} />
           {bound === "high" ? t().common.aboveLimit : t().common.belowLimit}{#if lines.length > 1}<span
@@ -134,8 +156,8 @@
     </div>
   {:else}
     <div class="values">
-      {#each current as line (line.channel)}
-        <div class="each" class:alerting={alerting(line.channel)}>
+      {#each current as line (keyOf(line))}
+        <div class="each" class:alerting={alerting(line)}>
           <div class="value">
             {#if line.value === null && line.source}
               <span class="waiting small" title={t().overview.waiting}><Icon name="loader" size={20} /></span>
@@ -143,9 +165,9 @@
               <span class="number small" class:none={line.value === null}>{fmtValue(metric, line.value, unit)}</span>
             {/if}
             {#if line.value !== null}<span class="unit">{unitLabel(metric, unit)}</span>{/if}
-            {#if alerting(line.channel)}<Icon name="warning" size={14} />{/if}
+            {#if alerting(line)}<Icon name="warning" size={14} />{/if}
           </div>
-          <div class="who"><span class="dot" style:background={colorOf(line.channel)}></span>{labelOf(line.channel)}</div>
+          <div class="who"><span class="dot" style:background={colorOf(line)}></span>{labelOf(keyOf(line))}</div>
         </div>
       {/each}
     </div>
@@ -158,7 +180,13 @@
       {unit}
       {group}
       {rule}
-      lines={lines.map((l, i) => ({ channel: l.channel, color: colorOf(l.channel), name: labels[i], hidden: hidden.has(l.channel) }))}
+      lines={lines.map((l, i) => ({
+        channel: l.channel,
+        sensorId: l.sensorId,
+        color: colorOf(l),
+        name: labels[i],
+        hidden: hidden.has(keyOf(l)),
+      }))}
       show={{ min: style.show_min, avg: style.show_avg, max: style.show_max }}
       height={chartHeight}
       compact={!maximized}
@@ -168,7 +196,7 @@
   {/if}
   <footer class:stacked={!single}>
     {#if single}
-      <ChartStats {metric} {unit} stats={single.stats} {style} color={colorOf(single.channel)} onchange={onstyle} />
+      <ChartStats {metric} {unit} stats={single.stats} {style} color={colorOf(single)} onchange={onstyle} />
     {:else}
       <ChartLegend
         {metric}
@@ -176,14 +204,15 @@
         {style}
         lines={lines.map((l, i) => ({
           channel: l.channel,
+          sensorId: l.sensorId,
           name: labels[i],
           stats: l.stats,
-          color: channelColor(style, metric, l.channel),
-          hidden: hidden.has(l.channel),
+          color: paletteOf(l),
+          hidden: hidden.has(keyOf(l)),
         }))}
         onchange={onstyle}
         oncolor={(channel, c) => onstyle(withChannelColor(style, channel, c))}
-        ontoggle={(channel, off) => onstyle(withChannelHidden(style, channel, off))}
+        ontoggle={toggle}
       />
     {/if}
     {#if footer}<span class="extra muted">{@render footer()}</span>{/if}

@@ -17,10 +17,15 @@ pub struct Remote {
 }
 
 impl Remote {
-    pub fn new(settings: &Settings, holder: Holder, settings_file: std::path::PathBuf) -> Self {
+    pub fn new(
+        port: u16,
+        settings: &Settings,
+        holder: Holder,
+        settings_file: std::path::PathBuf,
+    ) -> Self {
         Self {
             client: Client::new(
-                format!("127.0.0.1:{}", settings.api.port),
+                format!("127.0.0.1:{port}"),
                 settings.api.token.clone(),
                 None,
             ),
