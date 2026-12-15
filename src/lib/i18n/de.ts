@@ -168,6 +168,8 @@ export const de: Messages = {
     dashboardNeedsApi: "Schalten Sie zuerst unter Einstellungen, API und MCP den API-Server und Netzwerkzugriff erlauben ein.",
     dashboardAll: "Alle Kanäle",
     dashboardHostHint: "Adresse, unter der Telefone diesen Computer erreichen; leer: {address}.",
+    dashboardRemoteHint: "Leer lassen, um die Adresse zu verwenden, die der Computer der entfernten Bridge in seinem Netzwerk hat.",
+    dashboardRemoteHost: "Adresse des Computers der entfernten Bridge",
     dashboardBadHost: "Geben Sie nur einen Hostnamen oder eine IPv4-Adresse ein, ohne http://, Port und Pfad.",
     dashboardNoAddress: "Dieser Computer hat keine Netzwerkadresse. Geben Sie seine Adresse in das Feld ein.",
   },

@@ -50,7 +50,6 @@ Open:
 Open:
 
 - With HTTPS on, the dashboard link starts with `https://` (done when merged with `main`).
-- With the remote bridge: while the app follows a remote bridge it runs no API server, so Write dashboard link must be hidden, or build the link from the remote's address and read-only token.
 - `?ch=` only chooses what the page shows; the token reads every channel.
 
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14, built, signed and notarized after the approval of the `signing` environment, published by the user on 2026-12-14 (https://github.com/hardwario/tower-bridge/releases/tag/v1.1.2), the latest release; all 15 files, and the 7 checksums match GitHub's digests. Open: submit its two Windows exes to AVG and Avast, docs/release.md step 5). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):

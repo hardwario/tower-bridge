@@ -163,6 +163,8 @@ export const en = {
     dashboardNeedsApi: "Turn on Enable API server and Allow network access in Settings, API & MCP first.",
     dashboardAll: "All channels",
     dashboardHostHint: "Address phones use to reach this computer; empty: {address}.",
+    dashboardRemoteHint: "Leave it empty to use the address the remote bridge's computer has on its network.",
+    dashboardRemoteHost: "Address of the remote bridge's computer",
     dashboardBadHost: "Enter a host name or an IPv4 address only, without http://, port or path.",
     dashboardNoAddress: "This computer has no network address. Enter its address in the field.",
   },
