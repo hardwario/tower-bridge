@@ -599,7 +599,7 @@
         label={st.api.readToken}
         hint={st.api.readTokenHint}
         value={s.api.read_token}
-        onnew={() => live.save((x) => (x.api.read_token = newToken()))}
+        onnew={() => live.save((x) => (x.api.read_token = newToken().slice(0, 16)))}
       />
       {#if s.api.enabled && snippets}
         <div class="topics">
