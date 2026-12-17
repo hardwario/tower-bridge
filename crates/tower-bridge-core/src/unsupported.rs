@@ -12,6 +12,31 @@ pub const SENSOR_EXPANDER: u8 = 0x3E;
 
 const REG_CONFIG: u8 = 0x03;
 
+// Address, register and the value it must read, if any.
+type Part = (u8, u8, Option<u8>);
+
+// A module counts when all its parts answer.
+const MODULES: [(ModuleKind, &[Part]); 2] = [
+    // An OLED display answers at 0x3C too; the APDS-9960 next to the expander tells them apart.
+    (
+        ModuleKind::LcdModule,
+        &[
+            (LCD_EXPANDER, REG_CONFIG, None),
+            (LCD_APDS, APDS_ID_REG, Some(APDS_ID)),
+        ],
+    ),
+    (
+        ModuleKind::SensorModule,
+        &[(SENSOR_EXPANDER, REG_CONFIG, None)],
+    ),
+];
+
+fn answers(bus: &mut dyn I2cBus, (address, reg, value): Part) -> Result<bool, BusError> {
+    let mut b = [0u8];
+    let read = absent_on_nack(bus.write_read(address, &[reg], &mut b))?;
+    Ok(read.is_some() && value.is_none_or(|v| b[0] == v))
+}
+
 /// The LCD Module and the Sensor Module on each channel, found by reads only.
 pub fn detect(bus: &mut dyn I2cBus, channels: &[u8]) -> Result<Vec<(u8, ModuleKind)>, BusError> {
     let mut found = Vec::new();
@@ -19,16 +44,14 @@ pub fn detect(bus: &mut dyn I2cBus, channels: &[u8]) -> Result<Vec<(u8, ModuleKi
         if absent_on_nack(select_channel(bus, channel))?.is_none() {
             continue;
         }
-        let mut b = [0u8];
-        // An OLED display answers at 0x3C too; the APDS-9960 next to the expander tells them apart.
-        if absent_on_nack(bus.write_read(LCD_EXPANDER, &[REG_CONFIG], &mut b))?.is_some()
-            && absent_on_nack(bus.write_read(LCD_APDS, &[APDS_ID_REG], &mut b))?.is_some()
-            && b[0] == APDS_ID
-        {
-            found.push((channel, ModuleKind::LcdModule));
-        }
-        if absent_on_nack(bus.write_read(SENSOR_EXPANDER, &[REG_CONFIG], &mut b))?.is_some() {
-            found.push((channel, ModuleKind::SensorModule));
+        for (module, parts) in MODULES {
+            let mut all = true;
+            for &part in parts {
+                all = all && answers(bus, part)?;
+            }
+            if all {
+                found.push((channel, module));
+            }
         }
     }
     Ok(found)

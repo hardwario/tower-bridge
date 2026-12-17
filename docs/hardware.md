@@ -381,14 +381,16 @@ the module is shown as searching from the acknowledgement on.
 The app finds these modules but does not use them; they are listed with
 `supported: false`. It looks on both channels when the bridge opens, on Rescan
 and every minute. Detection only reads; the only bytes written are register
-pointers and the I²C switch channel.
+pointers and the I²C switch channel. A module counts when all its parts on
+I²C answer:
 
 - LCD Module: the TCA9534A at `0x3C` (schematic rev 2.4 says `0x38`, which is
   wrong) answers a read of its configuration register, and the APDS-9960 at
-  `0x39` reads `0xAB` from its ID register (`0x92`). Both must answer: an
-  expander at `0x3C` alone may be an OLED display.
-- Sensor Module: the TCA9534A at `0x3E` answers. No other TOWER module uses
-  that address.
+  `0x39` reads `0xAB` from its ID register (`0x92`). An expander at `0x3C`
+  alone may be an OLED display.
+- Sensor Module: the TCA9534A at `0x3E` answers a read of its configuration
+  register. It is the module's only part on I²C, so any other chip at `0x3E`
+  is taken for a Sensor Module too; no other TOWER module uses that address.
 
 ## Diagnostics CLI
 
