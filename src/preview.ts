@@ -7,6 +7,7 @@
 //                   &humidity=sht20|sht30|hdc2080|hts221 (the Humidity Tag's chip on channel 1; SHT20 by default)
 //                   &mqtt=off|connecting|no_host (the MQTT connection; connected by default)
 //                   &bridges=2 (more than one TOWER Bridge Module plugged in)
+//                   &unsupported=1 (an LCD Module on channel 0 and a Sensor Module on channel 1, which the app does not support)
 //                   &nfc=url|empty|unformatted (an NFC Tag on channel 0)
 //                   &co2=1|warming (a CO2 Module and a VOC-LP Tag on channel 0; warming: no values yet, their cards wait)
 //                   &gps=fix|nofix (a GPS Module)

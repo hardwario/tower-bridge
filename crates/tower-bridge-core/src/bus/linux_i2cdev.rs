@@ -86,6 +86,7 @@ impl LinuxI2cDev {
                 path: adapter.dev_path.display().to_string(),
                 chip: Some(adapter.name.clone()),
                 bridges_connected: 1,
+                modules: Vec::new(),
             },
         })
     }

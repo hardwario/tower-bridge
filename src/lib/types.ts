@@ -39,6 +39,7 @@ export interface DeviceInfo {
   chip: string | null;
   /** TOWER Bridge Modules plugged in, this one included; only this one is read. */
   bridges_connected: number;
+  modules?: { module: ModuleKind; channel: number; supported: boolean }[];
 }
 
 export type DeviceErrorKind =
@@ -60,7 +61,7 @@ export type DeviceState =
   | { status: "no_module"; device: DeviceInfo }
   | { status: "ready"; device: DeviceInfo; sources: SensorSource[] };
 
-/** A TOWER module or tag that carries sensors. */
+/** A TOWER module or tag that carries sensors, or one found but not supported. */
 export type ModuleKind =
   | "climate_module_r1"
   | "climate_module_r2"
@@ -70,7 +71,9 @@ export type ModuleKind =
   | "barometer_tag"
   | "co2_module"
   | "voc_lp_tag"
-  | "voc_tag";
+  | "voc_tag"
+  | "lcd_module"
+  | "sensor_module";
 
 /** The sensor behind one value: I²C channel, module, part and address. */
 export interface SensorSource {

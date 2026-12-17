@@ -68,15 +68,29 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
     };
     line(out, "TOWER Bridge Module", &state);
     let sources = snap.device.sources();
-    let mut channels: Vec<u8> = sources.iter().map(|x| x.channel).collect();
+    let unsupported: Vec<_> = snap
+        .device
+        .device()
+        .map_or(&[][..], |d| &d.modules)
+        .iter()
+        .filter(|m| !m.supported)
+        .collect();
+    let mut channels: Vec<u8> = sources
+        .iter()
+        .map(|x| x.channel)
+        .chain(unsupported.iter().map(|m| m.channel))
+        .collect();
     channels.sort_unstable();
     channels.dedup();
     for channel in channels {
-        line(
-            out,
-            &format!("I²C channel {channel}"),
-            &output::modules_on(sources, channel).join(", "),
+        let mut modules = output::modules_on(sources, channel);
+        modules.extend(
+            unsupported
+                .iter()
+                .filter(|m| m.channel == channel)
+                .map(|m| format!("{} (not supported)", output::product(m.module))),
         );
+        line(out, &format!("I²C channel {channel}"), &modules.join(", "));
         let reading = snap
             .latest
             .iter()

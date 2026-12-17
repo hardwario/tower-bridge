@@ -105,7 +105,15 @@
         )
       : [],
   );
-  const modules = $derived(moduleLines(sourcesOf(live.device), live.relay, live.nfc, live.gps));
+  const modules = $derived(
+    moduleLines(
+      sourcesOf(live.device),
+      live.relay,
+      live.nfc,
+      live.gps,
+      "device" in live.device ? live.device.device.modules : undefined,
+    ),
+  );
   /** Measurement intervals offered in the header, in milliseconds (other values set through the API also show). */
   const INTERVALS = [5_000, 10_000, 20_000, 60_000, 180_000];
 
@@ -195,7 +203,8 @@
         <dd class="module-list">
           {#each modules as m (`${m.channel}:${m.product}:${m.revision}`)}
             <span class="muted">{fill(t().overview.i2cChannel, { n: m.channel })}:</span>
-            <span>{m.product}{#if m.revision}{" "}<span class="revision">{m.revision}</span>{/if}</span>
+            {@const note = m.unsupported ? t().overview.notSupported : m.revision}
+            <span>{m.product}{#if note}{" "}<span class="revision">{note}</span>{/if}</span>
           {:else}
             {NO_VALUE}
           {/each}
@@ -482,7 +491,7 @@
   }
   /* The module list may be long. */
   .modules {
-    grid-column: span 2;
+    grid-column: 1 / -1;
   }
   .module-list {
     display: grid;

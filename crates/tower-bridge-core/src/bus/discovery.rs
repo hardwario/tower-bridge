@@ -235,6 +235,7 @@ impl Discovery {
             path: c.path.clone(),
             chip: None,
             bridges_connected: 1,
+            modules: Vec::new(),
         };
         let mut bus = Ft260::new(dev, info).with_timing(timing);
         bus.initialize().map_err(|e| {

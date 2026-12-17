@@ -101,9 +101,9 @@ pub fn document(info: &ApiInfo) -> Value {
             "/api/v1": { "get": { "summary": "Index of the API", "responses": guarded(json!({ "200": { "description": "Links" } })) } },
             "/api/v1/openapi.json": { "get": { "summary": "This document", "responses": guarded(json!({ "200": { "description": "OpenAPI 3.1" } })) } },
             "/api/v1/status": { "get": {
-                "summary": "App and device status: version, device state with the module, sensor and address behind each value, \
-    the relay, the NFC Tag, the MQTT connection (status disabled, connecting, connected or error), the measurement interval \
-    (sample_interval_ms), last reading time, active alerts, whether MCP and changes are on",
+                "summary": "App and device status: version, device state with the module, sensor and address behind each value \
+    and each module found (modules, also those not supported), the relay, the NFC Tag, the MQTT connection (status disabled, \
+    connecting, connected or error), the measurement interval (sample_interval_ms), last reading time, active alerts, whether MCP and changes are on",
                 "responses": guarded(json!({ "200": { "description": "Status" } })) } },
             "/api/v1/readings/latest": { "get": {
                 "summary": "Latest reading of each I2C channel",

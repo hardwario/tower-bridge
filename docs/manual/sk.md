@@ -109,7 +109,7 @@ TOWER NFC Tag uchováva webovú adresu. Telefón, ktorý sa ho dotkne, ju otvor�
 
 ### TOWER Bridge Module {#bridge}
 
-Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module). **Identifikovať** blikne LED na Bridge Module. **Hľadať znova** znova vyhľadá moduly. Keď je pripojený viac ako jeden Bridge Module, karta na to upozorní: aplikácia číta len jeden z nich, ten, ktorého LED blikne po **Identifikovať**. Ostatné odpojte, inak sa môžu zmiešať hodnoty z rôznych zostáv. Karta je na nástenke vždy posledná.
+Ukazuje moduly nájdené na jednotlivých kanáloch I²C (vrátane Relay Module). TOWER LCD Module a TOWER Sensor Module sú v zozname s poznámkou **nie je podporovaný**: aplikácia ich nájde, ale nepoužíva. **Identifikovať** blikne LED na Bridge Module. **Hľadať znova** znova vyhľadá moduly. Keď je pripojený viac ako jeden Bridge Module, karta na to upozorní: aplikácia číta len jeden z nich, ten, ktorého LED blikne po **Identifikovať**. Ostatné odpojte, inak sa môžu zmiešať hodnoty z rôznych zostáv. Karta je na nástenke vždy posledná.
 
 ## Dáta {#data}
 

@@ -145,7 +145,7 @@ impl ClimateRevision {
     }
 }
 
-/// A TOWER module or tag that carries sensors.
+/// A TOWER module or tag that carries sensors, or one found but not supported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleKind {
@@ -158,6 +158,8 @@ pub enum ModuleKind {
     Co2Module,
     VocLpTag,
     VocTag,
+    LcdModule,
+    SensorModule,
 }
 
 impl ModuleKind {
@@ -173,7 +175,13 @@ impl ModuleKind {
             ModuleKind::Co2Module => "CO2 Module",
             ModuleKind::VocLpTag => "VOC-LP Tag",
             ModuleKind::VocTag => "VOC Tag",
+            ModuleKind::LcdModule => "LCD Module",
+            ModuleKind::SensorModule => "Sensor Module",
         }
+    }
+
+    pub fn supported(self) -> bool {
+        !matches!(self, ModuleKind::LcdModule | ModuleKind::SensorModule)
     }
 
     pub fn revision(self) -> Option<ClimateRevision> {
@@ -208,6 +216,26 @@ pub struct DeviceInfo {
     /// read, and the FT260 has no serial number to tell them apart.
     #[serde(default = "one")]
     pub bridges_connected: u32,
+    #[serde(default)]
+    pub modules: Vec<ModuleInfo>,
+}
+
+/// A module found on a channel, also one the app does not support.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModuleInfo {
+    pub module: ModuleKind,
+    pub channel: u8,
+    pub supported: bool,
+}
+
+impl ModuleInfo {
+    pub fn new(module: ModuleKind, channel: u8) -> Self {
+        Self {
+            module,
+            channel,
+            supported: module.supported(),
+        }
+    }
 }
 
 fn one() -> u32 {
