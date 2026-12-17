@@ -831,7 +831,12 @@ impl McpServer {
                 crate::model::Backend::Hid => "usb-hid",
                 crate::model::Backend::I2cDev => "linux-i2c-dev",
             });
-            out["modules"] = json!(d.modules);
+            let modules: Vec<Value> = d
+                .modules
+                .iter()
+                .map(|m| json!({ "i2c_channel": m.channel, "module": m.module.name(), "supported": m.supported }))
+                .collect();
+            out["modules"] = json!(modules);
         }
         if let DeviceState::Ready { sources, .. } = &device {
             let sensors: Vec<Value> = sources
@@ -1173,7 +1178,7 @@ mod tests {
         assert_eq!(status["structuredContent"]["relay"]["i2c_address"], "0x3B");
         assert_eq!(
             status["structuredContent"]["modules"],
-            json!([{"module": "lcd_module", "channel": 1, "supported": false}])
+            json!([{"i2c_channel": 1, "module": "LCD Module", "supported": false}])
         );
         assert_eq!(
             tool(&s, "set_relay", json!({"state": true}))["isError"],

@@ -249,7 +249,7 @@ The tools use friendly units (°C, %, lx, **hPa**, ppm, ppb):
 | `get_current_readings` | Latest values of each channel with the module that measured them, measurement time, active alerts |
 | `get_history` | Averaged points and min/avg/max per channel for `hours` back or a `from`/`to` range |
 | `get_alerts` | Alert limits, active alerts, recent events (with the channel) |
-| `get_device_status` | Bridge status, the modules (`modules`, entries as in `device.modules` of `/api/v1/status`) and the sensors on each channel with their I²C addresses, interval, relay state, GPS position, the URL on the NFC Tag |
+| `get_device_status` | Bridge status, the modules (`modules`, such as `{"i2c_channel": 0, "module": "LCD Module", "supported": false}`) and the sensors on each channel with their I²C addresses, interval, relay state, GPS position, the URL on the NFC Tag |
 | `set_alert_threshold` | Change one metric's limits *(only with "Allow changes")* |
 | `identify_device` | Blink the bridge LED *(only with "Allow changes")* |
 | `set_relay` | Switch the Relay Module: `state` `true` or `false` *(only with "Allow changes")* |
