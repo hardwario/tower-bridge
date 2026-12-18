@@ -496,14 +496,15 @@ impl Settings {
         if self.bridge.selected().is_none() {
             self.bridge.selected.clear();
         }
-        for token in [&mut self.api.token, &mut self.api.read_token] {
+        // The read-only token goes into the phone dashboard's link, so it is short.
+        for (token, len) in [(&mut self.api.token, 48), (&mut self.api.read_token, 16)] {
             *token = token.trim().to_string();
             if token.len() < 16 {
-                *token = generate_token();
+                *token = generate_token()[..len].to_string();
             }
         }
         if self.api.read_token == self.api.token {
-            self.api.read_token = generate_token();
+            self.api.read_token = generate_token()[..16].to_string();
         }
         for metric in Metric::ALL {
             let rule = self.alerts.get_mut(metric);

@@ -153,6 +153,7 @@ CASES.push([
 ]);
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
+CASES.push(["lang=cs&bridge=remote&nfc=url", [["click", ".card.nfc form:nth-of-type(2) button"]]]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.
 CASES.push([
@@ -230,6 +231,10 @@ try {
       }
     };
     await check("start");
+    // The phone dashboard's status line names the modules of every channel it shows.
+    const pill = phone ? await page.evaluate(() => document.querySelector("header .pill")?.textContent ?? "") : "";
+    if (query === "#t=preview" && !pill.includes("Humidity Tag")) problems.push("the status line misses channel 1");
+    if (query === "ch=1#t=preview" && pill.includes("Climate Module")) problems.push("the status line shows channel 0");
     // Several lines in a panel: each colour picker says which line it sets.
     const unnamed = await page.evaluate(
       () =>

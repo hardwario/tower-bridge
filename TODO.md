@@ -47,15 +47,11 @@ Open:
 
 **Humidity Tag, every chip** (branch `matej/humidity-tag-all-revisions`): a Humidity Tag with an HTS221, an HDC2080 or an SHT30 at 0x44 is measured, and the tag is named after its chip. So far everything was tested only on a Humidity Tag R3, since no other revision was available. Open question for the hardware team: which address does a manufactured R4 use (the rev 4.0 schematic gives 0x45, twr-sdk and the docs 0x44)? The HTS221 is read 100 ms after its trigger and then polled for up to 300 ms without the idle hook, since ST gives no conversion time; left so until an R1 can be measured (the user, 2026-12-04). The manual's screenshots still show the sidebar without the chip: regenerate them on a Mac, in a commit of their own.
 
-**Dashboard for phones from the NFC Tag** (asked for on 2026-11-16). A phone held to the TOWER NFC Tag opens a live, read-only dashboard served by the API server. Done: the read-only token (`api.read_token`), which may only `GET` the live events, the readings and the alerts, with at most 6 of the 8 event streams; the page at `/d` (`http://<address>:8180/d#t=<read-only token>`); writing its link to the NFC Tag (NFC card, API, CLI); links for one I²C channel (`/d?ch=0` or `?ch=1`). Not tried on phones yet; the user asked for tests on at least one iPhone and two Android phones.
+**Dashboard for phones from the NFC Tag** (asked for on 2026-11-16). A phone held to the TOWER NFC Tag opens a live, read-only dashboard served by the API server. Done: the read-only token (`api.read_token`), which may only `GET` the live events, the readings and the alerts, with at most 6 of the 8 event streams; the page at `/` (`http://<address>:8180/#t=<read-only token>`; `/d` for older links); writing its link to the NFC Tag (NFC card, API, CLI); links for one I²C channel (`/?ch=0` or `?ch=1`). The user tried it over HTTPS on one Android phone on 2026-12-15, where the certificate warning and the fingerprint check went as the manual describes.
 
 Open:
 
-- The six event streams of the read-only token are shared by all addresses: one phone can take them all.
-- `/d` and the API send no hardening headers (`X-Content-Type-Options`, `Content-Security-Policy`, `Referrer-Policy`).
-- With HTTPS on, the dashboard link starts with `https://` (done when merged with `main`); the manual must still explain the browser's certificate warning; needs a test on phones.
-- With the remote bridge: while the app follows a remote bridge it runs no API server, so Write dashboard link must be hidden, or build the link from the remote's address and read-only token.
-- `?ch=` only chooses what the page shows; the token reads every channel.
+- Still to try on an iPhone and a second Android phone (the user asked for at least one iPhone and two Android phones).
 
 **Dependency updates and a calmer spinner, 1.1.2** (asked for on 2026-12-14; merged from pull request #40, the spinner committed on `main` after it, tagged v1.1.2 on 2026-12-14, built, signed and notarized after the approval of the `signing` environment, published by the user on 2026-12-14 (https://github.com/hardwario/tower-bridge/releases/tag/v1.1.2), the latest release; all 15 files, and the 7 checksums match GitHub's digests. Open: submit its two Windows exes to AVG and Avast, docs/release.md step 5). Versions published before 2026-12-12 (two days), resolved with `npm install --before` and nightly Cargo's `--publish-time` (see AGENTS.md):
 

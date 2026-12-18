@@ -1,12 +1,14 @@
 //! REST endpoints, Prometheus metrics and the MCP HTTP endpoint.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -20,6 +22,7 @@ use tokio::sync::{Semaphore, watch};
 
 use super::mcp::{self, McpServer, RpcError};
 use super::security::{self, Access};
+use super::server::{PeerAddr, PeerSlot};
 use super::{ApiBackend, ApiError, ApiEvent, format_time, metric_from_str, parse_time};
 use crate::alerts::{AlertRule, Bound};
 use crate::model::{Metric, Reading};
@@ -32,12 +35,14 @@ pub(crate) struct Ctx {
     pub lan: bool,
     pub streams: Arc<Semaphore>,
     pub read_streams: Arc<Semaphore>,
+    pub read_peers: Arc<Mutex<HashMap<IpAddr, usize>>>,
     pub stopping: watch::Receiver<bool>,
 }
 
 pub(crate) const MAX_STREAMS: usize = 8;
 // Leaves streams for the full token however many phones are open.
 pub(crate) const MAX_READ_STREAMS: usize = 6;
+const MAX_READ_STREAMS_PER_PEER: usize = 2;
 const READ_ONLY_PATHS: [&str; 3] = ["/api/v1/events", "/api/v1/readings", "/api/v1/alerts"];
 // Shorter than the server's idle timeout, which would close a quiet stream.
 const KEEP_ALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
@@ -132,7 +137,6 @@ macro_rules! dashboard_file {
 
 pub(crate) fn router(ctx: Ctx) -> Router {
     Router::new()
-        .route("/", get(index))
         .route("/api/v1", get(index))
         .route("/api/v1/status", get(status))
         .route("/api/v1/readings/latest", get(latest))
@@ -167,6 +171,10 @@ pub(crate) fn router(ctx: Ctx) -> Router {
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
         // No guard: the page's token is in the address fragment, which browsers never send.
         .route(
+            "/",
+            dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
+        )
+        .route(
             "/d",
             dashboard_file!("dashboard.html", "text/html; charset=utf-8"),
         )
@@ -178,7 +186,28 @@ pub(crate) fn router(ctx: Ctx) -> Router {
             "/d/dashboard.css",
             dashboard_file!("dashboard.css", "text/css; charset=utf-8"),
         )
+        .layer(middleware::map_response(security_headers))
         .with_state(ctx)
+}
+
+async fn security_headers(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self'; \
+             frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        ),
+    );
+    res
 }
 
 async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
@@ -284,28 +313,39 @@ async fn latest(State(ctx): State<Ctx>) -> HttpResult<Json<Value>> {
     })))
 }
 
-async fn events(State(ctx): State<Ctx>, headers: HeaderMap) -> HttpResult<Response> {
-    let too_many = |max| {
+async fn events(
+    State(ctx): State<Ctx>,
+    ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+) -> HttpResult<Response> {
+    let too_many = |limit: String| {
         HttpError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "too_many_streams",
-            format!("at most {max} event streams can be open at once"),
+            format!("at most {limit} can be open at once"),
         )
     };
     let read_permit = match security::check(&headers, &ctx.backend.policy(), ctx.lan) {
-        Access::ReadOnly => Some(
+        Access::ReadOnly => Some((
+            PeerSlot::take(&ctx.read_peers, peer.ip(), MAX_READ_STREAMS_PER_PEER).ok_or_else(
+                || {
+                    too_many(format!(
+                        "{MAX_READ_STREAMS_PER_PEER} event streams per address"
+                    ))
+                },
+            )?,
             ctx.read_streams
                 .clone()
                 .try_acquire_owned()
-                .map_err(|_| too_many(MAX_READ_STREAMS))?,
-        ),
+                .map_err(|_| too_many(format!("{MAX_READ_STREAMS} event streams")))?,
+        )),
         _ => None,
     };
     let permit = ctx
         .streams
         .clone()
         .try_acquire_owned()
-        .map_err(|_| too_many(MAX_STREAMS))?;
+        .map_err(|_| too_many(format!("{MAX_STREAMS} event streams")))?;
     // The read-only token sees readings, the device state and the active alerts only.
     let full = read_permit.is_none();
     let permit = (permit, read_permit);

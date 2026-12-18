@@ -9,7 +9,7 @@
 //! - Requests carrying the valid bearer token are always accepted.
 //! - The read-only token may only `GET` the live events, the readings and
 //!   the alerts.
-//! - The files of the phone dashboard (`/d`) need no token.
+//! - The files of the phone dashboard (`/` and `/d`) need no token.
 //! - Without a token, requests are accepted only when the server listens on
 //!   loopback and both `Host` and `Origin` (if present) are loopback names,
 //!   which blocks DNS-rebinding attacks from web pages.
@@ -414,7 +414,7 @@ pub(crate) mod testing {
             channel: Option<u8>,
         ) -> Result<String, ApiError> {
             let query = channel.map(|c| format!("?ch={c}")).unwrap_or_default();
-            Ok(format!("http://192.0.2.10:8180/d{query}#t=read"))
+            Ok(format!("http://192.0.2.10:8180/{query}#t=read"))
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })
