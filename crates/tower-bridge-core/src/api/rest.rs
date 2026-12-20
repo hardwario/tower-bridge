@@ -218,6 +218,12 @@ async fn guard(State(ctx): State<Ctx>, req: Request, next: Next) -> Response {
         {
             next.run(req).await
         }
+        Access::ReadOnly if !req.headers().contains_key(header::AUTHORIZATION) => HttpError::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "access token required",
+        )
+        .into_response(),
         Access::ReadOnly => HttpError::new(
             StatusCode::FORBIDDEN,
             "read_only",
@@ -354,7 +360,7 @@ async fn events(
         .subscribe()
         .ok_or_else(|| ApiError::Unavailable("no live events".into()))?;
     let policy = ctx.backend.policy();
-    let token = (policy.token, policy.read_token);
+    let token = (policy.token, policy.read_token, policy.public_dashboard);
     let first = snapshot(ctx.backend.as_ref(), full);
     let state = (rx, permit, ctx.backend.clone(), token);
     let changes =
@@ -371,7 +377,7 @@ async fn events(
                 }
             };
             let policy = backend.policy();
-            ((policy.token, policy.read_token) == token)
+            ((policy.token, policy.read_token, policy.public_dashboard) == token)
                 .then_some((event, (rx, permit, backend, token)))
         });
     let mut stopping = ctx.stopping.clone();

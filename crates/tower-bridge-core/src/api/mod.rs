@@ -49,6 +49,8 @@ pub struct Policy {
     pub allow_control: bool,
     /// Serve the MCP endpoint.
     pub mcp: bool,
+    /// Requests from the network without a token read like the read-only token.
+    pub public_dashboard: bool,
 }
 
 /// A change streamed to the clients of `/api/v1/events`.

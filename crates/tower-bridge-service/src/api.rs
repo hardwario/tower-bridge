@@ -208,6 +208,7 @@ impl ApiBackend for Backend {
                     read_token: s.api.read_token.clone(),
                     allow_control: s.api.allow_control,
                     mcp: s.api.mcp,
+                    public_dashboard: s.api.public_dashboard,
                 }
             }
             None => Policy {
@@ -215,6 +216,7 @@ impl ApiBackend for Backend {
                 read_token: String::new(),
                 allow_control: false,
                 mcp: false,
+                public_dashboard: false,
             },
         }
     }

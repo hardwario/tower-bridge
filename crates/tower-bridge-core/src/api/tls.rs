@@ -214,6 +214,7 @@ mod tests {
             read_token: "read".into(),
             allow_control: true,
             mcp: false,
+            public_dashboard: false,
         }));
         let addr = "127.0.0.1:0".parse().map_err(io::Error::other)?;
         let server = ApiServer::start(addr, backend.clone(), Some(identity))?;

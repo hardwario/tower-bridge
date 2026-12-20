@@ -355,6 +355,7 @@ pub struct ApiSettings {
     pub allow_control: bool,
     pub token: String,
     pub read_token: String,
+    pub public_dashboard: bool,
 }
 
 impl Default for ApiSettings {
@@ -369,6 +370,7 @@ impl Default for ApiSettings {
             allow_control: false,
             token: String::new(),
             read_token: String::new(),
+            public_dashboard: false,
         }
     }
 }
@@ -963,6 +965,15 @@ mod tests {
             s.charts.temperature.color.is_none(),
             "the old field is not kept"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_dashboard_needs_a_token_unless_turned_on() -> std::io::Result<()> {
+        let (s, dir) = load_json("public", r#"{"version": 6, "api": {"allow_lan": true}}"#)?;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(s.api.allow_lan);
+        assert!(!s.api.public_dashboard);
         Ok(())
     }
 

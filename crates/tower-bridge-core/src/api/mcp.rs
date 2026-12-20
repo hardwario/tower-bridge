@@ -1050,6 +1050,7 @@ mod tests {
             read_token: String::new(),
             allow_control,
             mcp: true,
+            public_dashboard: false,
         }));
         (McpServer::new(backend.clone()), backend)
     }
