@@ -153,6 +153,7 @@ export interface ApiSettings {
   allow_control: boolean;
   token: string;
   read_token: string;
+  public_dashboard: boolean;
 }
 
 /** Another instance's bridge, followed through its API. */

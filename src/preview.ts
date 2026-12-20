@@ -94,6 +94,7 @@ const settings: Settings = {
     allow_control: false,
     token: "3f9a1c0e7b2d4a6f8e1c3b5d7f9a1c3e5b7d9f1a3c5e7b9d",
     read_token: "8c2e4a6b0d1f3e5a",
+    public_dashboard: false,
   },
   bridge:
     params.get("bridge") === "remote"
@@ -324,7 +325,7 @@ mockIPC(
         return new Promise((resolve, reject) =>
           setTimeout(() => {
             if (!nfc) return reject({ code: "no_nfc", message: "TOWER NFC Tag not found" });
-            const url = (a.url as string | undefined) ?? `http://${(a.host as string) || "192.168.1.50"}:${settings.api.port}/${a.channel == null ? "" : `?ch=${a.channel}`}#t=${settings.api.read_token}`;
+            const url = (a.url as string | undefined) ?? `http://${(a.host as string) || "192.168.1.50"}:${settings.api.port}/${(a.metrics as string[] | undefined)?.length ? `?metrics=${(a.metrics as string[]).join(",")}` : ""}${a.token ? `#t=${settings.api.read_token}` : ""}`;
             nfc = { ...nfc, url, formatted: true };
             void emit("nfc-state", nfc);
             resolve(nfc);

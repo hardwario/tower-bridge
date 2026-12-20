@@ -12,6 +12,7 @@ import type {
   GpsInfo,
   History,
   MqttState,
+  Metric,
   NfcInfo,
   Reading,
   RelayInfo,
@@ -43,9 +44,9 @@ export const api = {
   writeNfcUrl: (url: string) => invoke<NfcInfo>("write_nfc_url", { url }),
   /** The address of the interface this computer reaches the network through. */
   lanAddress: () => invoke<string | null>("lan_address"),
-  /** Write the phone dashboard's link at `host` (empty: lanAddress), for one I²C channel or all, to the NFC Tag. */
-  writeDashboardLink: (host: string, channel: number | null) =>
-    invoke<NfcInfo>("write_dashboard_link", { host, channel }),
+  /** Write the phone dashboard's link at `host` (empty: lanAddress), showing `metrics` (all when empty), to the NFC Tag. */
+  writeDashboardLink: (host: string, metrics: Metric[], token: boolean) =>
+    invoke<NfcInfo>("write_dashboard_link", { host, metrics, token }),
   /** Open a position on OpenStreetMap in the system browser. */
   openMap: (latitude: number, longitude: number) => invoke<void>("open_map", { latitude, longitude }),
   /** Timed pulse to `state` (default: the opposite one) for `durationMs` (default: the setting). */

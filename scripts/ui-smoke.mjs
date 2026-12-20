@@ -18,7 +18,8 @@ import { createServer } from "vite";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * [query, steps, page]; a step is ["click" | "hover", selector], ["tab", name] or
+ * [query, steps, page]; a step is ["click" | "hover", selector], ["tab", name],
+ * ["select", selector] (its second option) or
  * ["drawn", canvas selector] (waits until the canvas shows more than a few colours).
  * The page is preview.html unless given; the query may end with a #fragment.
  */
@@ -154,6 +155,13 @@ CASES.push([
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 CASES.push(["lang=cs&bridge=remote&nfc=url", [["click", ".card.nfc form:nth-of-type(2) button"]]]);
+CASES.push([
+  "lang=de&nfc=url",
+  [
+    ["select", ".card.nfc .choice select"],
+    ["click", ".card.nfc .choice input"],
+  ],
+]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.
 CASES.push([
@@ -248,6 +256,7 @@ try {
       try {
         if (kind === "tab") await page.click(`nav button[data-tab="${target}"]`);
         else if (kind === "click") await page.locator(target).first().click({ timeout: 2000 });
+        else if (kind === "select") await page.locator(target).first().selectOption({ index: 1 }, { timeout: 2000 });
         else if (kind === "drawn") {
           await page.waitForFunction(
             (sel) => {
