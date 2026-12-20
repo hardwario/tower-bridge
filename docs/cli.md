@@ -332,6 +332,9 @@ With `--json`:
   quantity the channel already measures (a Humidity Tag next to a Climate
   Module) with its own values; in JSON these are the readings with a
   `"sensor_id"` in `latest`;
+- `status` prints a `Warning` line under a channel whose sensor looks like two
+  devices at one I²C address, with the channel to move the tag to; in JSON
+  that source in `device.sources` has `"address_collision": true`;
 - `watch` prints one object per line. Readings have `"type": "reading"`
   (a further sensor's with `"sensor_id": "sht20-40"`; as text `I²C 0 · TOWER
   Humidity Tag sht20-40`);

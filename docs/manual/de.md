@@ -205,7 +205,7 @@ Es läuft immer nur eines davon, denn nur ein Programm kann die Bridge benutzen.
 - **Die entfernte Bridge erlaubt keine Änderungen:** Beenden Sie dort `run`, führen Sie `tower-bridge-cli config set api.allow_control true` aus und starten Sie `run` wieder.
 - **Keine Berechtigung (Linux):** Installieren Sie die [udev-Regel](#install) und schließen Sie das Gerät neu an.
 - **Keine Sensoren gefunden:** Prüfen Sie, ob Module und Tags richtig sitzen, und drücken Sie **Neu suchen**. Lassen Sie die I²C-Kanäle auf „Automatisch“ oder stellen Sie den Kanal ein, an dem sie angeschlossen sind.
-- **Zwei Geräte an einer I²C-Adresse:** Ein Lux Meter Tag oder Barometer Tag am selben Kanal wie ein Climate Module nutzt die Adresse des Sensors im Modul, und beide liefern falsche Werte. Schließen Sie den Tag am anderen Kanal an. Ein Humidity Tag und ein Temperature Tag können neben einem Climate Module R2 bleiben.
+- **Zwei Geräte an einer I²C-Adresse:** Ein Lux Meter Tag oder Barometer Tag am selben Kanal wie ein Climate Module nutzt die Adresse des Sensors im Modul, und beide liefern falsche Werte. Schließen Sie den Tag am anderen Kanal an. Ein Humidity Tag und ein Temperature Tag können neben einem Climate Module R2 bleiben. Innerhalb einer Minute nach dem Anschließen (bei einem später hinzugefügten Tag innerhalb von 10 Minuten) warnt die App mit dem Hinweis **Zwei Geräte an einer I²C-Adresse**, der den Sensor und den Kanal für den Tag nennt.
 - **Relaiszustand unbekannt:** Schalten Sie das Relais einmal mit TRUE aktivieren oder FALSE aktivieren.
 - **Keine Benachrichtigungen:** Erlauben Sie Benachrichtigungen für TOWER Bridge in den Systemeinstellungen und verwenden Sie **Senden** bei Testbenachrichtigung.
 

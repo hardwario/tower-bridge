@@ -205,7 +205,7 @@ Działa zawsze tylko jedno z nich, bo z Bridge Module może korzystać tylko jed
 - **Zdalny bridge nie pozwala na zmiany:** zatrzymaj tam `run`, wykonaj `tower-bridge-cli config set api.allow_control true` i uruchom `run` ponownie.
 - **Brak uprawnień (Linux):** zainstaluj [regułę udev](#install) i podłącz urządzenie ponownie.
 - **Nie znaleziono czujników:** sprawdź, czy moduły i tagi są dobrze osadzone, i naciśnij **Wyszukaj ponownie**. Pozostaw kanały I²C na „Automatycznie” lub ustaw kanał, do którego są podłączone.
-- **Dwa urządzenia pod jednym adresem I²C:** Lux Meter Tag lub Barometer Tag na tym samym kanale co Climate Module używa adresu czujnika modułu i oba podają błędne wartości. Podłącz tag do drugiego kanału. Humidity Tag i Temperature Tag mogą zostać obok Climate Module R2.
+- **Dwa urządzenia pod jednym adresem I²C:** Lux Meter Tag lub Barometer Tag na tym samym kanale co Climate Module używa adresu czujnika modułu i oba podają błędne wartości. Podłącz tag do drugiego kanału. Humidity Tag i Temperature Tag mogą zostać obok Climate Module R2. W ciągu minuty od podłączenia (dla tagu dodanego później w ciągu 10 minut) aplikacja ostrzega komunikatem **Dwa urządzenia pod jednym adresem I²C**, który podaje czujnik i kanał, na który przełożyć tag.
 - **Stan przekaźnika nieznany:** przełącz przekaźnik raz przyciskiem Aktywuj TRUE lub Aktywuj FALSE.
 - **Brak powiadomień:** zezwól na powiadomienia dla TOWER Bridge w ustawieniach systemu i użyj **Wyślij** przy pozycji Powiadomienie testowe.
 

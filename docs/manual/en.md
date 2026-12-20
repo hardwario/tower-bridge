@@ -205,7 +205,7 @@ Only one of them runs at a time, because only one program can use the bridge. Wh
 - **The remote bridge does not allow changes:** stop `run` there, run `tower-bridge-cli config set api.allow_control true` and start `run` again.
 - **No permission (Linux):** install the [udev rule](#install) and reconnect the bridge.
 - **No sensors found:** check that the modules and tags are seated properly and press **Rescan**. Leave the I²C channels on Automatic, or set the channel they are connected to.
-- **Two devices at one I²C address:** a Lux Meter Tag or a Barometer Tag on the same channel as a Climate Module uses the address of the module's own sensor, and both give wrong values. Put the tag on the other channel. A Humidity Tag and a Temperature Tag can stay next to a Climate Module R2.
+- **Two devices at one I²C address:** a Lux Meter Tag or a Barometer Tag on the same channel as a Climate Module uses the address of the module's own sensor, and both give wrong values. Put the tag on the other channel. A Humidity Tag and a Temperature Tag can stay next to a Climate Module R2. Within a minute of connecting (within 10 minutes for a tag added later), the app warns with the banner **Two devices at one I²C address**, which names the sensor and the channel to move the tag to.
 - **Relay state unknown:** switch the relay once with Activate TRUE or Activate FALSE.
 - **No notifications:** allow notifications for TOWER Bridge in the system settings and use **Send test**.
 

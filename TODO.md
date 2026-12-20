@@ -206,6 +206,8 @@ A final independent review of the night's diff found one regression, fixed with 
 
 - TOWER VOC Tag (SGP30): tried on 2026-12-06 in the desktop app on Linux with a Climate Module R2 on channel 0 and the tag in a Tag Module on channel 1, then on channel 0 next to the Climate Module; detection, values, unplugging and plugging back in and Rescan worked. The tag turned out to be a VOC-LP Tag (SGPC3), so this checked the shared driver with the SGPC3 only; the SGP30 itself (detection, a value every second, the 15 s warm-up, the baseline) still waits for a real VOC Tag.
 
+- Two devices at one I²C address (GitHub issue #63): the warning (banner, `status`, log, `address_collision`; bursts of fast conversions at start and every 10 minutes) waits for a test with a Climate Module R2 and a Lux Meter Tag or a Barometer Tag on one channel, and with the same tags on the other channel for several hours without a warning.
+
 - The tray menu's metric lines are added and removed at run time (`Menu::insert`, `remove`); check them on a macOS menu bar, a Windows tray and a Linux AppIndicator.
 
 - Windows and Linux builds have not been tested on real hardware.
