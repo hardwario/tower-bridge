@@ -711,33 +711,30 @@ async fn write_nfc(
     Ok(Json(blocking(move || backend.write_nfc(url)).await?))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DashboardLink {
+    host: Option<String>,
+    #[serde(default)]
+    metrics: Vec<Metric>,
+    token: Option<bool>,
+}
+
 async fn write_dashboard_link(
     State(ctx): State<Ctx>,
     body: Bytes,
 ) -> HttpResult<Json<crate::nfc::NfcInfo>> {
     require_control(&ctx)?;
-    let body: Value = if body.iter().all(u8::is_ascii_whitespace) {
-        json!({})
+    let body: &[u8] = if body.iter().all(u8::is_ascii_whitespace) {
+        b"{}"
     } else {
-        serde_json::from_slice(&body).map_err(|e| HttpError::bad_request(e.to_string()))?
+        &body
     };
-    let host = match body.get("host") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_str()
-                .ok_or_else(|| HttpError::bad_request("'host' must be a string"))?
-                .to_string(),
-        ),
-    };
-    let channel = match body.get("channel") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_u64()
-                .and_then(|c| u8::try_from(c).ok())
-                .ok_or_else(|| HttpError::bad_request("'channel' must be 0 or 1"))?,
-        ),
-    };
-    let url = ctx.backend.dashboard_link(host, channel)?;
+    let link: DashboardLink =
+        serde_json::from_slice(body).map_err(|e| HttpError::bad_request(e.to_string()))?;
+    let url = ctx
+        .backend
+        .dashboard_link(link.host, &link.metrics, link.token.unwrap_or(true))?;
     write_nfc(State(ctx), Ok(Json(json!({ "url": url })))).await
 }
 

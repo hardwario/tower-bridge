@@ -132,6 +132,28 @@ fn status_relay_and_nfc_on_the_simulated_bridge() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains("running TOWER Bridge"));
+    cli(&d)
+        .args([
+            "--simulate",
+            "nfc",
+            "write-dashboard",
+            "--metrics",
+            "temperature,humidity",
+            "--no-token",
+        ])
+        .assert()
+        .code(1);
+    cli(&d)
+        .args([
+            "--simulate",
+            "nfc",
+            "write-dashboard",
+            "--metrics",
+            "warmth",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("use one of temperature"));
     cli(&d).args(["--simulate", "identify"]).assert().success();
 }
 

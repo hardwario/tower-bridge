@@ -283,12 +283,13 @@ impl Client {
     pub fn write_dashboard_link(
         &self,
         host: Option<&str>,
-        channel: Option<u8>,
+        metrics: &[Metric],
+        token: bool,
     ) -> Result<NfcInfo, RemoteError> {
         self.call(
             "POST",
             "/api/v1/nfc/dashboard",
-            Some(json!({ "host": host, "channel": channel })),
+            Some(json!({ "host": host, "metrics": metrics, "token": token })),
         )
     }
 

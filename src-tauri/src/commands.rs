@@ -12,7 +12,7 @@ use tower_bridge_core::alerts::ActiveAlert;
 use tower_bridge_core::api::{Body, read_line};
 use tower_bridge_core::gps::GpsInfo;
 use tower_bridge_core::model::{
-    DeviceState, Reading, celsius_to_fahrenheit, fahrenheit_to_celsius,
+    DeviceState, Metric, Reading, celsius_to_fahrenheit, fahrenheit_to_celsius,
 };
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
@@ -367,7 +367,6 @@ pub async fn export_xlsx(
             fahrenheit,
             sea_level_pa: settings.sea_level_pressure_pa,
         };
-        use tower_bridge_core::model::Metric;
         let labels = store::XlsxLabels {
             datetime_format: xlsx_datetime_format(datetime_format),
             sheet: tr.xlsx_sheet.into(),
@@ -491,24 +490,25 @@ pub fn lan_address() -> Option<std::net::Ipv4Addr> {
 }
 
 /// Write the phone dashboard's link at `host` (default: `lan_address`, or the
-/// remote bridge's own address while following one), for one I²C channel or
-/// all, to the NFC Tag; resolves with what the tag holds afterwards.
+/// remote bridge's own address while following one), showing `metrics` (all
+/// when empty), to the NFC Tag; resolves with what the tag holds afterwards.
 #[tauri::command]
 pub async fn write_dashboard_link(
     app: AppHandle,
     host: Option<String>,
-    channel: Option<u8>,
+    metrics: Vec<Metric>,
+    token: bool,
 ) -> CmdResult<NfcInfo> {
     if let Some(client) = app.state::<AppState>().remote() {
         return tauri::async_runtime::spawn_blocking(move || {
-            client.write_dashboard_link(host.as_deref(), channel)
+            client.write_dashboard_link(host.as_deref(), &metrics, token)
         })
         .await?
         .map_err(remote_error);
     }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let url = state.dashboard_link(host.as_deref(), channel)?;
+        let url = state.dashboard_link(host.as_deref(), &metrics, token)?;
         state.write_nfc_url(url).map_err(acq_error)
     })
     .await?

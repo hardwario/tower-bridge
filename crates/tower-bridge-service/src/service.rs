@@ -325,6 +325,22 @@ mod tests {
     }
 
     #[test]
+    fn a_tokenless_link_needs_a_local_host() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let mut settings = Settings::default();
+        settings.api.enabled = true;
+        settings.api.allow_lan = true;
+        settings.api.public_dashboard = true;
+        settings.save(&dir.path().join("settings.json"))?;
+        let session = Service::start(config(dir.path(), Mode::Session))?;
+        let link = |host| session.dashboard_link(Some(host), &[], false);
+        assert!(link("bridge.local").is_ok());
+        assert!(link("bridge.example.com").is_err());
+        session.shutdown(Duration::from_secs(2));
+        Ok(())
+    }
+
+    #[test]
     fn a_session_only_reads_the_settings() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("settings.json");

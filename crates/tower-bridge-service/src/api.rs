@@ -332,10 +332,11 @@ impl ApiBackend for Backend {
     fn dashboard_link(
         &self,
         host: Option<String>,
-        channel: Option<u8>,
+        metrics: &[Metric],
+        token: bool,
     ) -> Result<String, ApiError> {
         self.state()?
-            .dashboard_link(host.as_deref(), channel)
+            .dashboard_link(host.as_deref(), metrics, token)
             .map_err(ApiError::BadRequest)
     }
 

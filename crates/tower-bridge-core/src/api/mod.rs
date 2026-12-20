@@ -25,6 +25,7 @@ pub mod stdio;
 pub mod tls;
 
 pub use http_client::{Body, HttpResponse, read_body, read_line, request, send};
+pub use security::is_local_name;
 pub use server::ApiServer;
 pub use tokio::sync::broadcast;
 
@@ -139,13 +140,15 @@ pub trait ApiBackend: Send + Sync + 'static {
         Err(ApiError::Unavailable("no NFC Tag is connected".into()))
     }
     /// The link to the phone dashboard at `host`, or at this computer's
-    /// network address when none is given, for one I²C channel or all.
+    /// network address when none is given, showing `metrics` (all when
+    /// empty), with the read-only token or without one.
     fn dashboard_link(
         &self,
         host: Option<String>,
-        channel: Option<u8>,
+        metrics: &[Metric],
+        token: bool,
     ) -> Result<String, ApiError> {
-        let _ = (host, channel);
+        let _ = (host, metrics, token);
         Err(ApiError::Unavailable("no dashboard link".into()))
     }
     /// The connection to the MQTT broker, as the front ends show it
@@ -413,10 +416,17 @@ pub(crate) mod testing {
         fn dashboard_link(
             &self,
             _host: Option<String>,
-            channel: Option<u8>,
+            metrics: &[Metric],
+            token: bool,
         ) -> Result<String, ApiError> {
-            let query = channel.map(|c| format!("?ch={c}")).unwrap_or_default();
-            Ok(format!("http://192.0.2.10:8180/{query}#t=read"))
+            let names: Vec<_> = metrics.iter().map(|m| m.as_str()).collect();
+            let query = if names.is_empty() {
+                String::new()
+            } else {
+                format!("?metrics={}", names.join(","))
+            };
+            let fragment = if token { "#t=read" } else { "" };
+            Ok(format!("http://192.0.2.10:8180/{query}{fragment}"))
         }
         fn mqtt(&self) -> serde_json::Value {
             serde_json::json!({ "status": "disabled" })

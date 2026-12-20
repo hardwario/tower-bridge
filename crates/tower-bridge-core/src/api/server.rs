@@ -703,13 +703,15 @@ mod tests {
                 .as_str()
                 .is_some_and(|u| u.starts_with("http://"))
         );
-        let r = dashboard(br#"{"channel":1}"#)?;
+        let r = dashboard(br#"{"metrics":["temperature","co2"],"token":false}"#)?;
         assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
         assert!(
             json_body(&r)["url"]
                 .as_str()
-                .is_some_and(|u| u.contains("/?ch=1#t="))
+                .is_some_and(|u| u.ends_with("/?metrics=temperature,co2"))
         );
+        assert_eq!(dashboard(br#"{"channel":1}"#)?.status, 400);
+        assert_eq!(dashboard(br#"{"metrics":["warmth"]}"#)?.status, 400);
 
         if let Ok(mut n) = backend.nfc.lock() {
             *n = None;

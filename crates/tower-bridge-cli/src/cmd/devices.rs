@@ -179,7 +179,12 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
     };
     let (access, snap) = session(ctx)?;
     let result = (|| {
-        if let Some(NfcAction::WriteDashboard { host, channel }) = &action {
+        if let Some(NfcAction::WriteDashboard {
+            host,
+            metrics,
+            no_token,
+        }) = &action
+        {
             let Access::Remote(remote) = &access else {
                 return Err(crate::failure(
                     exit::ERROR,
@@ -191,7 +196,7 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
             };
             return print_nfc(
                 out,
-                &remote.run(|c| c.write_dashboard_link(host.as_deref(), *channel))?,
+                &remote.run(|c| c.write_dashboard_link(host.as_deref(), metrics, !no_token))?,
             );
         }
         if let Some(f) = device_failure(&snap.device) {

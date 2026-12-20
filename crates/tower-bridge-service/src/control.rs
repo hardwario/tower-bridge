@@ -163,17 +163,24 @@ impl ServiceState {
     }
 
     /// The link to the phone dashboard at `host`, or at this computer's
-    /// network address when none is given, for one I²C channel or all.
+    /// network address when none is given, showing `metrics` (all when
+    /// empty), with the read-only token or without one.
     pub fn dashboard_link(
         &self,
         host: Option<&str>,
-        channel: Option<u8>,
+        metrics: &[Metric],
+        token: bool,
     ) -> Result<String, String> {
         let settings = self.settings();
         if !settings.api.enabled || !settings.api.allow_lan {
             return Err(
                 "Turn on the API server and \"Allow network access\" in TOWER Bridge settings first."
                     .into(),
+            );
+        }
+        if !token && !settings.api.public_dashboard {
+            return Err(
+                "Turn on \"Dashboard without token\" in TOWER Bridge settings first.".into(),
             );
         }
         let host = match host.map(str::trim).filter(|h| !h.is_empty()) {
@@ -186,20 +193,31 @@ impl ServiceState {
                     "'{h}' is not an address; give a host name or an IPv4 address alone"
                 ));
             }
+            Some(h) if !token && !tower_bridge_core::api::is_local_name(h) => {
+                return Err(format!(
+                    "'{h}' is not answered without a token; give an IP address, a .local name or a computer name without a domain"
+                ));
+            }
             Some(h) => h.to_string(),
             None => crate::api::lan_address()
                 .ok_or("this computer has no network address; give the address of this computer")?
                 .to_string(),
         };
-        let query = match channel {
-            None => String::new(),
-            Some(c @ (0 | 1)) => format!("?ch={c}"),
-            Some(c) => return Err(format!("there is no I²C channel {c}; use 0 or 1")),
+        let names: Vec<_> = metrics.iter().map(|m| m.as_str()).collect();
+        let query = if names.is_empty() {
+            String::new()
+        } else {
+            format!("?metrics={}", names.join(","))
+        };
+        let fragment = if token {
+            format!("#t={}", settings.api.read_token)
+        } else {
+            String::new()
         };
         let scheme = if settings.api.tls { "https" } else { "http" };
         Ok(format!(
-            "{scheme}://{host}:{}/{query}#t={}",
-            settings.api.port, settings.api.read_token
+            "{scheme}://{host}:{}/{query}{fragment}",
+            settings.api.port
         ))
     }
 }

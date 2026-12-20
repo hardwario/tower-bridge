@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+use tower_bridge_core::api::metric_from_str;
+use tower_bridge_core::model::Metric;
 
 use crate::cmd::toolbox::ToolboxArgs;
 
@@ -136,10 +138,20 @@ pub enum NfcAction {
         /// The address phones reach this computer at (default: its network address)
         #[arg(long)]
         host: Option<String>,
-        /// Show only this I²C channel on the dashboard
-        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=1))]
-        channel: Option<u8>,
+        /// Show only these values, e.g. temperature,humidity (default: all)
+        #[arg(long, value_delimiter = ',', value_parser = parse_metric)]
+        metrics: Vec<Metric>,
+        /// Write the link without the read-only token; needs "Dashboard without token" on
+        #[arg(long)]
+        no_token: bool,
     },
+}
+
+fn parse_metric(s: &str) -> Result<Metric, String> {
+    metric_from_str(s).ok_or_else(|| {
+        let names: Vec<_> = Metric::ALL.iter().map(|m| m.as_str()).collect();
+        format!("use one of {}", names.join(", "))
+    })
 }
 
 #[derive(Args)]
