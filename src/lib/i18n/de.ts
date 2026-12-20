@@ -413,7 +413,7 @@ export const de: Messages = {
     invalidLink: "Dieser Link funktioniert nicht mehr, sein Token wurde ersetzt. Bitten Sie die Person, die TOWER Bridge betreut, einen neuen Link auf den Tag zu schreiben.",
     reconnecting: "Verbindung unterbrochen. Neuer Verbindungsversuch…",
     tooMany: "Dieses Dashboard ist auf zu vielen Seiten geöffnet (höchstens 6, davon 2 auf einem Telefon). Schließen Sie es in einem anderen Tab oder auf einem anderen Telefon; diese Seite versucht es erneut.",
-    badChannel: "Dieser Link nennt den I²C-Kanal {value}, den es nicht gibt. Verwenden Sie ch=0 oder ch=1.",
-    emptyChannel: "Am I²C-Kanal {n} ist nichts angeschlossen.",
+    badMetrics: "Dieser Link verlangt {value}, was das Dashboard nicht kennt.",
+    emptyMetrics: "Keiner der gewählten Werte wird gerade gemessen.",
   },
 };

@@ -416,7 +416,7 @@ export const sk: Messages = {
     invalidLink: "Tento odkaz už neplatí, jeho token bol nahradený. Požiadajte toho, kto TOWER Bridge spravuje, aby na tag zapísal nový.",
     reconnecting: "Spojenie sa prerušilo. Pripájam sa znova…",
     tooMany: "Táto nástenka je otvorená na príliš mnohých stránkach (najviac 6, z jedného telefónu 2). Zatvorte ju na inej karte alebo na inom telefóne; táto stránka to skúsi znova.",
-    badChannel: "Odkaz smeruje na I²C kanál {value}, ktorý neexistuje. Použite ch=0 alebo ch=1.",
-    emptyChannel: "Na I²C kanáli {n} nie je nič pripojené.",
+    badMetrics: "Odkaz chce {value}, čo nástenka nepozná.",
+    emptyMetrics: "Žiadna z vybraných hodnôt sa teraz nemeria.",
   },
 };

@@ -175,13 +175,14 @@ CASES.push([
   ],
 ]);
 for (const update of ["checking", "failed", "unchecked"]) CASES.push([`lang=de&update=${update}`, [["tab", "settings"]]]);
-// The phone dashboard: live, no bridge, further sensors, a replaced link, one I²C channel, a channel that does not exist.
+// The phone dashboard: live, no bridge, further sensors, a replaced link, one value, a value it does not know, no token.
 CASES.push(["#t=preview", [["hover", "article.metric .u-over"]], "dashboard.html"]);
 CASES.push(["state=not_found#t=preview", [], "dashboard.html"]);
 CASES.push(["further=1#t=preview", [], "dashboard.html"]);
 CASES.push(["#t=invalid", [], "dashboard.html"]);
-CASES.push(["ch=1#t=preview", [], "dashboard.html"]);
-CASES.push(["ch=9#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=temperature#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=nonsense#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=temperature,humidity", [], "dashboard.html"]);
 
 const server = await createServer({
   root: ROOT,
@@ -242,7 +243,8 @@ try {
     // The phone dashboard's status line names the modules of every channel it shows.
     const pill = phone ? await page.evaluate(() => document.querySelector("header .pill")?.textContent ?? "") : "";
     if (query === "#t=preview" && !pill.includes("Humidity Tag")) problems.push("the status line misses channel 1");
-    if (query === "ch=1#t=preview" && pill.includes("Climate Module")) problems.push("the status line shows channel 0");
+    const cards = phone ? await page.evaluate(() => document.querySelectorAll("article.metric").length) : 0;
+    if (query === "metrics=temperature#t=preview" && cards !== 1) problems.push(`${cards} cards for one value`);
     // Several lines in a panel: each colour picker says which line it sets.
     const unnamed = await page.evaluate(
       () =>

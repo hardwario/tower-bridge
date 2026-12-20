@@ -28,10 +28,10 @@
     sessionStorage.setItem("t", linkToken);
     window.history.replaceState(null, "", location.pathname + location.search);
   }
-  const token = sessionStorage.getItem("t");
-  const ch = new URLSearchParams(location.search).get("ch");
-  const channel = ch === "0" || ch === "1" ? Number(ch) : null;
-  const badChannel = ch !== null && channel === null;
+  let token = sessionStorage.getItem("t");
+  const listed = new URLSearchParams(location.search).get("metrics")?.split(",").filter(Boolean) ?? [];
+  const wanted = listed.length ? listed : null;
+  const badMetric = wanted?.find((x) => !METRICS.includes(x as Metric));
 
   let device = $state<DeviceState>({ status: "searching" });
   let latest = $state<Reading[]>([]);
@@ -40,7 +40,7 @@
   let rules = $state<AlertRules | null>(null);
   let history = $state.raw<History | null>(null);
   let span = $state<Span>("24h");
-  let problem = $state<"noToken" | "invalidLink" | "reconnecting" | "tooMany" | null>(token ? null : "noToken");
+  let problem = $state<"noToken" | "invalidLink" | "reconnecting" | "tooMany" | null>(null);
   let styles = $state<Partial<Record<Metric, ChartStyle>>>({});
 
   const group = new ChartGroup("web");
@@ -49,29 +49,34 @@
   let stream: AbortController | null = null;
   let retry = 0;
 
-  const inChannel = (x: { channel: number }) => channel === null || x.channel === channel;
+  const shows = (m: Metric) => wanted === null || wanted.includes(m);
   const shown = $derived<DeviceState>(
-    device.status === "ready" ? { ...device, sources: device.sources.filter(inChannel) } : device,
+    device.status === "ready" ? { ...device, sources: device.sources.filter((s) => shows(s.metric)) } : device,
   );
   const newest = $derived(
-    latest.filter(inChannel).reduce<number | null>((m, r) => (m === null || r.ts > m ? r.ts : m), null),
+    latest
+      .filter((r) => METRICS.some((m) => shows(m) && r[m] != null))
+      .reduce<number | null>((m, r) => (m === null || r.ts > m ? r.ts : m), null),
   );
   const cards = $derived(
-    METRICS.map((m) => ({
-      m,
-      lines: panelLines(device, m, history, history, latest, group.zoom).filter(inChannel),
-    })).filter((c) => c.lines.length > 0),
+    METRICS.filter(shows)
+      .map((m) => ({ m, lines: panelLines(device, m, history, history, latest, group.zoom) }))
+      .filter((c) => c.lines.length > 0),
   );
 
   function unauthorized(e: unknown): boolean {
-    if (!(e instanceof HttpError && e.status === 401)) return false;
+    if (!token || !(e instanceof HttpError && e.status === 401)) return false;
+    if (!linkToken) {
+      sessionStorage.removeItem("t");
+      token = null;
+      return false;
+    }
     problem = "invalidLink";
     stop();
     return true;
   }
 
   async function load() {
-    if (!token) return;
     const conf = SPANS.find((s) => s.key === span) ?? SPANS[2];
     const now = Date.now();
     lastFetch = now;
@@ -128,7 +133,7 @@
   }
 
   async function connect() {
-    if (!token || problem === "invalidLink" || badChannel) return;
+    if (problem === "invalidLink" || badMetric !== undefined) return;
     stop();
     const mine = (stream = new AbortController());
     let next: typeof problem = "reconnecting";
@@ -138,6 +143,7 @@
     } catch (e) {
       if (mine.signal.aborted || unauthorized(e)) return;
       if (e instanceof HttpError && e.status === 503) next = "tooMany";
+      if (e instanceof HttpError && e.status === 401) next = "noToken";
     }
     if (mine.signal.aborted) return;
     problem = next;
@@ -168,7 +174,7 @@
 <main>
   <header>
     <h1>TOWER Bridge</h1>
-    {#if problem !== "noToken" && problem !== "invalidLink" && !badChannel}
+    {#if problem !== "noToken" && problem !== "invalidLink" && badMetric === undefined}
       <StatusPill device={shown} />
     {/if}
     {#if newest !== null}
@@ -178,8 +184,8 @@
       >
     {/if}
   </header>
-  {#if badChannel}
-    <Banner kind="error" title={fill(t().web.badChannel, { value: ch })} />
+  {#if badMetric !== undefined}
+    <Banner kind="error" title={fill(t().web.badMetrics, { value: badMetric })} />
   {:else if problem}
     <Banner kind={problem === "invalidLink" ? "error" : "info"} title={t().web[problem]} />
   {:else}
@@ -189,8 +195,8 @@
       options={SPANS.map((s) => ({ value: s.key, label: t().chart.ranges[s.key] }))}
       onchange={setSpan}
     />
-    {#if channel !== null && device.status === "ready" && cards.length === 0}
-      <Banner kind="info" title={fill(t().web.emptyChannel, { n: channel })} />
+    {#if wanted !== null && device.status === "ready" && cards.length === 0}
+      <Banner kind="info" title={t().web.emptyMetrics} />
     {/if}
     {#each cards as { m, lines } (m)}
       <MetricCard
@@ -200,7 +206,7 @@
         {history}
         {group}
         rule={rules?.[m]}
-        alerts={activeAlerts.filter((a) => a.metric === m && inChannel(a))}
+        alerts={activeAlerts.filter((a) => a.metric === m)}
         style={chartStyle(styles, m)}
         onstyle={(st) => (styles = { ...styles, [m]: st })}
       />
