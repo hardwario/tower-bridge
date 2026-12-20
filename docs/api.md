@@ -22,13 +22,15 @@ moved to another port at any time; no restart is needed.
 | *Allow changes* off (default) | Read-only. |
 | *Allow changes* on | Clients may change alert limits, blink the bridge LED, look for the sensors again, switch the relay and write the URL on the NFC Tag (which phones then open). |
 | *Read-only token* | A second token that only reads; see below. |
+| *Dashboard without token* (`public_dashboard`) | With network access, requests from the network without a token read like the read-only token, for the [dashboard for phones](#dashboard-for-phones). |
 
 Send the token from the settings page as `Authorization: Bearer <token>`. A
 request with a valid token is always accepted.
 
 The *Read-only token* from the same page may only `GET` `/api/v1/events`,
 `/api/v1/readings` and `/api/v1/alerts`, what a dashboard needs. Any other
-request with it, `/api/v1/status` and `/mcp` included, gets 403 `read_only`.
+request with it, `/api/v1/status` and `/mcp` included, gets 403 `read_only`;
+without a token (*Dashboard without token*) such a request gets 401.
 **New** next to a token replaces it: new requests with the old one are refused
 at once, and its open event streams end at their next event.
 
@@ -125,7 +127,7 @@ own series has none.
 | GET | `/api/v1/gps` | GPS Module: `{"channel": 0, "fix": true, "satellites": 9, "latitude": 50.771168, "longitude": 15.056328, "altitude": 374.2, "accuracy": 3.1, "time": 1792245600000}`; position, altitude (m above sea level) and accuracy (m) are `null` without a fix; 404 without a GPS Module |
 | GET | `/api/v1/nfc` | TOWER NFC Tag: `{"channel": 0, "address": 8, "part": "NT3H2111", "url": "https://www.hardwario.com", "formatted": true}`; `url` is `null` when the tag holds none, and spaces, line breaks and other control characters in it are percent-encoded (`%20`, `%0A`), since anyone can rewrite a tag with a phone; 404 `no_nfc` without a tag |
 | PUT | `/api/v1/nfc` | `{"url": "https://example.com"}`: write a URL that phones open when they touch the tag, at most 240 bytes; `https://` is added when the address has no scheme, and spaces and control characters are percent-encoded. Returns what the tag holds afterwards; a tag without NDEF format is formatted by the write *(changes)* |
-| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "channel": 1}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/?ch=<channel>#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `channel` the link shows both I²C channels. 400 when the API server does not allow network access, when `host` is more than a host name or an IPv4 address, when `channel` is not 0 or 1, or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
+| POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "metrics": ["temperature", "humidity"], "token": false}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/?metrics=temperature,humidity#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `metrics` the link shows all values; `"token": false` leaves out `#t=…`. 400 when the API server does not allow network access, when `token` is false and *Dashboard without token* is off, when `host` is more than a host name or an IPv4 address, when `token` is false and `host` is not an IP address, a `.local` name or a computer name without a domain, for an unknown value or field (`nfc write-dashboard` of `tower-bridge-cli` 1.2.1 and 1.2.2 sends `channel`, so a newer instance refuses it), or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
 Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
@@ -215,8 +217,9 @@ At most 8 streams can be open at once, and at most 6 of them with the
 read-only token, so the full token always gets one. Of those 6, at most 2 can
 come from one address on the network. Another one gets 503
 `too_many_streams`. The token is checked as for any other request; after
-either token is changed, a stream ends at its next event. It also ends when the
-server stops (the API turned off, or its port or network access changed).
+either token or *Dashboard without token* is changed, a stream ends at its
+next event. It also ends when the server stops (the API turned off, or its
+port or network access changed).
 
 ```sh
 curl -N http://127.0.0.1:8180/api/v1/events
@@ -241,10 +244,17 @@ the address once it opens, keeps it until the tab is closed and sends it only
 as `Authorization: Bearer` with its requests to
 `/api/v1/alerts`, `/api/v1/readings` and `/api/v1/events`. It shows the device
 state, the latest values, a chart of each quantity over a chosen span and the
-active alerts, in the phone's language and light or dark mode. With `?ch=0` or
-`?ch=1` after `/` it shows only the modules on that I²C channel. Each open
+active alerts, in the phone's language and light or dark mode. With
+`?metrics=temperature,humidity` after `/` it shows only those values. Each open
 page holds one of the 6 event streams of the read-only token. The traffic is
 plain HTTP: use it on a network you trust.
+
+With *Dashboard without token* (`api.public_dashboard`) on, a link without
+`#t=` works too: the page sends its requests without `Authorization`, and the
+server answers them as for the read-only token, but only when the `Host` is
+an IP address, a `.local` name or a computer name without a domain, so DNS
+rebinding from a web page cannot reach them. Otherwise, and without the
+setting, they get 401 and the page asks for the link from the NFC Tag.
 
 ## MCP server
 

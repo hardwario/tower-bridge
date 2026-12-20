@@ -162,7 +162,8 @@ All optional and off by default:
   ```
 
 - A **dashboard for phones** at `/`: live values and charts, read-only, in
-  the phone's browser ([docs/api.md](docs/api.md#dashboard-for-phones))
+  the phone's browser, all values or chosen ones, optionally without a token
+  ([docs/api.md](docs/api.md#dashboard-for-phones))
 
 ### Command line
 
