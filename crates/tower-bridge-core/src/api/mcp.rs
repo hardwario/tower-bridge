@@ -848,6 +848,7 @@ impl McpServer {
                         "module": s.module.name(),
                         "sensor": s.sensor,
                         "i2c_address": format!("0x{:02X}", s.address),
+                        "address_collision": s.address_collision,
                     })
                 })
                 .collect();
