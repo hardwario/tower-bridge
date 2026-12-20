@@ -104,6 +104,9 @@ export const de: Messages = {
     updateTitle: "Update verfügbar: {version}",
     updateBody:
       "Eine neue Version von TOWER Bridge steht zum Download bereit. Einstellungen und Verlauf bleiben erhalten.",
+    collisionTitle: "Zwei Geräte an einer I²C-Adresse",
+    collisionBody:
+      "{module} {sensor} an Adresse {address} auf I²C-Kanal {channel} liefert verfälschte Werte: An derselben Adresse antwortet ein weiteres Gerät, zum Beispiel ein Lux Meter Tag oder Barometer Tag neben einem Climate Module. Stecken Sie den Tag auf I²C-Kanal {other} um.",
   },
   overview: {
     waiting: "Warten auf die erste Messung",

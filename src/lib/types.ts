@@ -84,6 +84,8 @@ export interface SensorSource {
   address: number;
   /** "sht20-40" for a further sensor. */
   sensor_id?: string;
+  /** Its readings look like two devices answering at its address. */
+  address_collision?: boolean;
 }
 
 export interface AlertRule {

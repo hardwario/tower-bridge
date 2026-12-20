@@ -12,6 +12,7 @@
 //                   &co2=1|warming (a CO2 Module and a VOC-LP Tag on channel 0; warming: no values yet, their cards wait)
 //                   &gps=fix|nofix (a GPS Module)
 //                   &further=1 (a Temperature Tag and a Humidity Tag next to the Climate Module on channel 0)
+//                   &collision=1 (the Climate Module's OPT3001 at 0x44 looks like two devices at one address)
 //                   &notify=blocked (macOS has the app's notifications turned off: "Send test" says so)
 //                   &update=available|checking|failed|unchecked (the update check; up to date by default)
 //                   &bridge=remote (two remote bridges, following Sklad at raspberrypi.local)

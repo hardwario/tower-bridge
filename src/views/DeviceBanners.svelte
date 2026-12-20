@@ -7,6 +7,7 @@
   import Rich from "../lib/components/Rich.svelte";
   import { fill, t } from "../lib/i18n/index.svelte";
   import { live } from "../lib/live.svelte";
+  import { collisionText, sourcesOf } from "../lib/source";
 
   const d = $derived(live.device);
   const linux = $derived(live.app?.os === "linux");
@@ -33,6 +34,16 @@
     }
   }
   const update = $derived(live.update.available);
+  const collisions = $derived(
+    sourcesOf(d)
+      .filter(
+        (s, i, all) =>
+          s.address_collision &&
+          all.findIndex((x) => x.address_collision && x.channel === s.channel && x.address === s.address) === i,
+      )
+      .map(collisionText)
+      .join(" "),
+  );
   const udev =
     `printf '%s\\n' ${rule('KERNEL=="hidraw*"')} ${rule('SUBSYSTEM=="i2c-dev"')}` +
     " | sudo tee /etc/udev/rules.d/70-hardwario-tower-bridge.rules > /dev/null" +
@@ -122,6 +133,8 @@
       </button>
     {/snippet}
   </Banner>
+{:else if collisions}
+  <Banner kind="warning" title={b.collisionTitle}>{collisions}</Banner>
 {/if}
 
 <style>

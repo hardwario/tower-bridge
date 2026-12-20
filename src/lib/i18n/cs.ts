@@ -105,6 +105,9 @@ export const cs: Messages = {
       "Bridge Module je připojen, ale neodpovídá Climate Module ani žádný senzorový tag. Zkontrolujte, zda jsou pevně zasunuté.",
     updateTitle: "Dostupná aktualizace: {version}",
     updateBody: "Nová verze TOWER Bridge je připravena ke stažení. Nastavení a historie zůstanou zachovány.",
+    collisionTitle: "Dvě zařízení na jedné adrese I²C",
+    collisionBody:
+      "{module} {sensor} na adrese {address} na kanálu I²C {channel} dává poškozené hodnoty: na stejné adrese odpovídá ještě jiné zařízení, například Lux Meter Tag nebo Barometer Tag vedle Climate Module. Přesuňte tag na kanál I²C {other}.",
   },
   overview: {
     waiting: "Čekám na první měření",
