@@ -205,7 +205,7 @@ Běží vždy jen jedno z nich, protože Bridge Module může používat jen jed
 - **Vzdálený bridge nepovoluje změny:** zastavte tam `run`, spusťte `tower-bridge-cli config set api.allow_control true` a `run` znovu spusťte.
 - **Chybí oprávnění (Linux):** nainstalujte [pravidlo udev](#install) a zařízení znovu připojte.
 - **Senzory nenalezeny:** zkontrolujte, že jsou moduly a tagy dobře zasunuté, a stiskněte **Hledat znovu**. Kanály I²C nechte na „Automaticky“, nebo nastavte kanál, ke kterému jsou připojeny.
-- **Dvě zařízení na jedné adrese I²C:** Lux Meter Tag nebo Barometer Tag na stejném kanálu jako Climate Module používá adresu senzoru modulu a oba dávají špatné hodnoty. Připojte tag na druhý kanál. Humidity Tag a Temperature Tag mohou zůstat vedle Climate Module R2.
+- **Dvě zařízení na jedné adrese I²C:** Lux Meter Tag nebo Barometer Tag na stejném kanálu jako Climate Module používá adresu senzoru modulu a oba dávají špatné hodnoty. Připojte tag na druhý kanál. Humidity Tag a Temperature Tag mohou zůstat vedle Climate Module R2. Do minuty od připojení (u tagu přidaného za běhu do 10 minut) aplikace upozorní bannerem **Dvě zařízení na jedné adrese I²C**, který uvede senzor a kanál, na který tag přesunout.
 - **Stav relé je neznámý:** přepněte relé jednou pomocí Aktivovat TRUE nebo Aktivovat FALSE.
 - **Oznámení nechodí:** povolte oznámení pro TOWER Bridge v nastavení systému a použijte **Odeslat** u položky Zkušební oznámení.
 

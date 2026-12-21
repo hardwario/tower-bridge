@@ -137,6 +137,151 @@ enum Slot {
     Ready,
 }
 
+const LOW_BITS_RECENT: usize = 32;
+const LOW_BITS_VARIETY: usize = 12;
+const LOW_BITS_STEP: u8 = 3;
+const LOW_BITS_SUSPECT: u8 = 72;
+const LOW_BITS_CLEAR: u8 = 48;
+const LOW_BITS_MAX: u8 = 80;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct LowBits {
+    recent: [u32; LOW_BITS_RECENT],
+    len: usize,
+    next: usize,
+    score: u8,
+    suspect: bool,
+}
+
+impl LowBits {
+    fn push(&mut self, raw: u32) -> bool {
+        let last = (self.next + LOW_BITS_RECENT - 1) % LOW_BITS_RECENT;
+        if self.len > 0 && self.recent[last] == raw {
+            return self.suspect;
+        }
+        self.recent[self.next] = raw;
+        self.next = (self.next + 1) % LOW_BITS_RECENT;
+        self.len = (self.len + 1).min(LOW_BITS_RECENT);
+        let varied = self.len == LOW_BITS_RECENT && {
+            let mut sorted = self.recent;
+            sorted.sort_unstable();
+            1 + sorted.windows(2).filter(|w| w[0] != w[1]).count() >= LOW_BITS_VARIETY
+        };
+        self.score = if varied && raw & 0b111 == 0 {
+            self.score.saturating_add(LOW_BITS_STEP).min(LOW_BITS_MAX)
+        } else {
+            self.score.saturating_sub(1)
+        };
+        if self.score >= LOW_BITS_SUSPECT {
+            self.suspect = true;
+        } else if self.score <= LOW_BITS_CLEAR {
+            self.suspect = false;
+        }
+        self.suspect
+    }
+}
+
+const BURST_EVERY: Duration = Duration::from_secs(600);
+const OPT3001_BURST: u16 = 30;
+const MPL3115A2_BURST: u16 = 300;
+const OPT3001_QUIET_PAIR: u8 = 3;
+
+// With both limits between two result codes a lone OPT3001 always sets a flag, two ANDed none.
+#[derive(Clone, Copy, Debug, Default)]
+struct Burst {
+    next: Duration,
+    left: u16,
+    exponent: u8,
+    // In half codes of the range below `exponent`, so never equal to a result.
+    limit: u16,
+    step: i16,
+    quiet: u8,
+    // High and low flag seen in this burst.
+    crossed: (bool, bool),
+    suspect: bool,
+}
+
+impl Burst {
+    fn later(self, now: Duration) -> Burst {
+        Burst {
+            next: now + BURST_EVERY,
+            suspect: self.suspect,
+            ..Burst::default()
+        }
+    }
+
+    fn step(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        clock: &dyn Clock,
+        kind: SensorKind,
+        addr: u8,
+    ) -> Result<Option<u32>, SensorError> {
+        let opt = kind == SensorKind::Opt3001;
+        let mut raw = None;
+        if self.left == 0 {
+            self.left = if opt { OPT3001_BURST } else { MPL3115A2_BURST };
+            self.quiet = 0;
+            self.crossed = (false, false);
+            if opt {
+                let v = opt3001::fetch_raw(bus, addr)?;
+                let hundredths = u32::from(v & 0x0FFF) << (v >> 12);
+                let Some(exponent) = (1..=11u8).find(|&e| hundredths >> e < 2048) else {
+                    *self = self.later(clock.now());
+                    return Ok(None);
+                };
+                self.exponent = exponent;
+                self.limit = (2 * (hundredths >> exponent) + 1) as u16;
+                self.step = 0;
+            }
+        } else {
+            self.left -= 1;
+            if opt {
+                match opt3001::limit_flags(bus, addr, self.exponent)? {
+                    Some((true, false)) => {
+                        self.crossed.0 = true;
+                        self.step = (self.step * 2).clamp(2, 2048);
+                    }
+                    Some((false, true)) => {
+                        self.crossed.1 = true;
+                        self.step = (self.step * 2).clamp(-2048, -2);
+                    }
+                    Some((false, false)) => {
+                        self.quiet += 1;
+                        self.step = 0;
+                    }
+                    _ => {}
+                }
+                self.limit = (i32::from(self.limit) + i32::from(self.step)).clamp(1, 4095) as u16;
+            } else {
+                raw = Some((mpl3115a2::fetch(bus)?.0 * 4.0).round() as u32);
+            }
+            if self.left == 0 {
+                if opt {
+                    if self.quiet >= OPT3001_QUIET_PAIR {
+                        self.suspect = true;
+                    } else if self.quiet == 0 && self.crossed == (true, true) {
+                        self.suspect = false;
+                    }
+                    opt3001::set_limits(bus, addr, opt3001::NO_LIMITS.0, opt3001::NO_LIMITS.1)?;
+                }
+                *self = self.later(clock.now());
+                return Ok(raw);
+            }
+        }
+        if opt {
+            let limit = u16::from(self.exponent - 1) << 12 | self.limit;
+            opt3001::set_limits(bus, addr, limit, limit)?;
+            opt3001::trigger_fast(bus, addr, self.exponent)?;
+            self.next = clock.now() + opt3001::FAST_CONVERSION_TIME;
+        } else {
+            mpl3115a2::trigger_fast(bus)?;
+            self.next = clock.now() + mpl3115a2::FAST_CONVERSION_TIME;
+        }
+        Ok(raw)
+    }
+}
+
 /// One sensor part on a channel.
 #[derive(Clone, Copy, Debug)]
 struct Part {
@@ -146,6 +291,8 @@ struct Part {
     fails: u8,
     /// 7-bit I2C address it answered at.
     addr: u8,
+    low_bits: LowBits,
+    burst: Burst,
 }
 
 impl Part {
@@ -155,6 +302,14 @@ impl Part {
 
     fn ready(self) -> bool {
         self.slot == Slot::Ready
+    }
+
+    fn bursts(self) -> bool {
+        self.ready() && matches!(self.kind, SensorKind::Opt3001 | SensorKind::Mpl3115a2)
+    }
+
+    fn suspect(self) -> bool {
+        self.low_bits.suspect || self.burst.suspect
     }
 
     fn id(self) -> String {
@@ -167,8 +322,18 @@ impl Part {
             slot,
             fails: 0,
             addr,
+            low_bits: LowBits::default(),
+            burst: Burst::default(),
         }
     }
+}
+
+fn collision_ended(channel: u8, part: &Part) {
+    info!(
+        "I2C channel {channel}: {} at 0x{:02X} no longer looks garbled",
+        part.kind.name(),
+        part.addr
+    );
 }
 
 /// A part that fails this many measurements in a row is taken as unplugged;
@@ -528,6 +693,7 @@ impl ChannelSensors {
                     sensor: part.kind.name().into(),
                     address: part.addr,
                     sensor_id: further.then(|| part.id()),
+                    address_collision: part.suspect(),
                 }
             })
             .chain(self.co2.is_some().then(|| SensorSource {
@@ -537,6 +703,7 @@ impl ChannelSensors {
                 sensor: "LP8".into(),
                 address: co2::UART,
                 sensor_id: None,
+                address_collision: false,
             }))
             .chain(self.voc.iter().flat_map(|v| {
                 let spec = v.chip().spec();
@@ -547,14 +714,52 @@ impl ChannelSensors {
                     sensor: spec.name.into(),
                     address: sgp::ADDR,
                     sensor_id: None,
+                    address_collision: false,
                 })
             }))
             .collect()
     }
 
-    /// Measure TVOC when due (the channel must be selected); `climate` is
-    /// this channel's temperature and humidity, for compensation.
+    /// Measure TVOC and run burst steps when due (the channel must be
+    /// selected); `climate` is this channel's temperature and humidity, for
+    /// compensation.
     fn service(
+        &mut self,
+        bus: &mut dyn I2cBus,
+        clock: &dyn Clock,
+        climate: Option<(f64, f64)>,
+    ) -> Result<(), BusError> {
+        self.service_voc(bus, clock, climate)?;
+        for i in 0..self.parts.len() {
+            let part = self.parts[i];
+            if !part.bursts() || part.burst.next > clock.now() {
+                continue;
+            }
+            let was = part.suspect();
+            let mut burst = part.burst;
+            match burst.step(bus, clock, part.kind, part.addr) {
+                Ok(raw) => {
+                    self.parts[i].burst = burst;
+                    if let Some(raw) = raw {
+                        self.parts[i].low_bits.push(raw);
+                    }
+                }
+                Err(SensorError::Bus(e)) if e.is_fatal() => return Err(e),
+                Err(e) => {
+                    debug!(
+                        "{} on channel {}: burst failed: {e}",
+                        part.kind.name(),
+                        self.channel
+                    );
+                    self.parts[i].burst = burst.later(clock.now());
+                }
+            }
+            self.note_collision(i, was);
+        }
+        Ok(())
+    }
+
+    fn service_voc(
         &mut self,
         bus: &mut dyn I2cBus,
         clock: &dyn Clock,
@@ -571,9 +776,30 @@ impl ChannelSensors {
         Ok(())
     }
 
-    /// The TVOC slot could not be served.
+    fn next_service(&self) -> Option<Duration> {
+        let bursts = self
+            .parts
+            .iter()
+            .filter(|p| p.bursts())
+            .map(|p| p.burst.next);
+        self.voc
+            .as_ref()
+            .map(Sgp::next)
+            .into_iter()
+            .chain(bursts)
+            .min()
+    }
+
+    /// The jobs due could not be served.
     fn missed(&mut self, now: Duration) {
-        if let Some(voc) = self.voc.as_mut() {
+        for part in self
+            .parts
+            .iter_mut()
+            .filter(|p| p.bursts() && p.burst.next <= now)
+        {
+            part.burst = part.burst.later(now);
+        }
+        if let Some(voc) = self.voc.as_mut().filter(|v| v.due(now)) {
             voc.missed(now);
             if voc.gone() {
                 let module = voc.chip().spec().module.name();
@@ -586,6 +812,35 @@ impl ChannelSensors {
     /// A measurement of part `i` succeeded: its failures in a row start over.
     fn measured(&mut self, i: usize) {
         self.parts[i].fails = 0;
+    }
+
+    fn watch_low_bits(&mut self, i: usize, raw: u32) {
+        let was = self.parts[i].suspect();
+        self.parts[i].low_bits.push(raw);
+        self.note_collision(i, was);
+    }
+
+    fn note_collision(&mut self, i: usize, was: bool) {
+        let channel = self.channel;
+        let part = &self.parts[i];
+        if part.suspect() == was {
+            return;
+        }
+        if was {
+            collision_ended(channel, part);
+        } else {
+            warn!(
+                "I2C channel {channel}: {} at 0x{:02X} gives garbled data; another device answers at its address (move the tag to the other channel)",
+                part.kind.name(),
+                part.addr
+            );
+        }
+    }
+
+    fn end_collisions(&self) {
+        for part in self.parts.iter().filter(|p| p.suspect()) {
+            collision_ended(self.channel, part);
+        }
     }
 
     /// Sort out a part's result: failures are recorded and the part is set
@@ -609,6 +864,9 @@ impl ChannelSensors {
                 part.fails = part.fails.saturating_add(1);
                 if part.fails >= PART_GIVE_UP {
                     info!("{} on channel {channel} stopped answering", kind.name());
+                    if part.suspect() {
+                        collision_ended(channel, part);
+                    }
                     part.slot = Slot::Absent;
                 } else {
                     part.slot = Slot::Uninit;
@@ -794,6 +1052,8 @@ impl ChannelSensors {
                     if let Some(t) = self.check(errors, i, r)? {
                         self.measured(i);
                         measured[i].temperature = Some(t);
+                        // The 12-bit register: steps of 0.0625 °C.
+                        self.watch_low_bits(i, ((t / 0.0625).round() as i32 & 0x0FFF) as u32);
                     }
                 }
                 SensorKind::Sht20 => {
@@ -856,6 +1116,8 @@ impl ChannelSensors {
                             )))
                         }
                     })
+                    // The 20-bit register: quarters of a pascal.
+                    .map(|p| (p, Some((p * 4.0).round() as u32)))
                 } else {
                     poll_ready(
                         clock,
@@ -863,11 +1125,22 @@ impl ChannelSensors {
                         READY_POLL_COUNT,
                         READY_POLL,
                     )
-                    .and_then(|()| opt3001::fetch(bus, addr))
+                    .and_then(|()| opt3001::fetch_raw(bus, addr))
+                    // The mantissa; in the dark it is too small to tell.
+                    .map(|raw| {
+                        let mantissa = raw & 0x0FFF;
+                        (
+                            opt3001::lux(raw),
+                            (mantissa >= 64).then_some(u32::from(mantissa)),
+                        )
+                    })
                 };
-                if let Some(v) = self.check(errors, i, r)? {
+                if let Some((v, raw)) = self.check(errors, i, r)? {
                     self.measured(i);
                     measured[i].set(kind.metrics()[0], Some(v));
+                    if let Some(raw) = raw {
+                        self.watch_low_bits(i, raw);
+                    }
                 }
             }
         }
@@ -908,7 +1181,7 @@ impl ChannelSensors {
         }
         self.voc = voc.take();
         if on_channel {
-            self.service(bus, clock, climate)?;
+            self.service_voc(bus, clock, climate)?;
         }
         let now = clock.now();
         values.co2 = self.co2.as_ref().and_then(|c| c.value(now, CO2_MAX_AGE));
@@ -985,15 +1258,15 @@ impl Sensors {
     pub fn next_service(&self) -> Option<Duration> {
         self.channels
             .iter()
-            .filter_map(|c| c.voc.as_ref().map(Sgp::next))
+            .filter_map(ChannelSensors::next_service)
             .min()
     }
 
-    /// Measure TVOC on the channels where it is due (between cycles).
+    /// Measure TVOC and run burst steps where due (between cycles).
     pub fn service(&mut self, bus: &mut dyn I2cBus, clock: &dyn Clock) -> Result<(), BusError> {
         let now = clock.now();
         for i in 0..self.channels.len() {
-            if !self.channels[i].voc.as_ref().is_some_and(|v| v.due(now)) {
+            if !self.channels[i].next_service().is_some_and(|t| t <= now) {
                 continue;
             }
             let channel = self.channels[i].channel;
@@ -1024,6 +1297,9 @@ impl Sensors {
     /// over. Running CO2 and VOC modules are kept aside and taken over when
     /// they are found again: they kept their power on the same bridge.
     pub fn forget(&mut self) {
+        self.channels
+            .iter()
+            .for_each(ChannelSensors::end_collisions);
         self.spares = self
             .channels
             .drain(..)
@@ -1043,6 +1319,10 @@ impl Sensors {
 
     /// Forget the parts on one channel, e.g. after it stopped answering.
     pub fn drop_channel(&mut self, channel: u8) {
+        self.channels
+            .iter()
+            .filter(|c| c.channel == channel)
+            .for_each(ChannelSensors::end_collisions);
         self.channels.retain(|c| c.channel != channel);
     }
 
@@ -2368,6 +2648,244 @@ mod tests {
             .find(|c| c.0 == [0x20, 0x1E])
             .and_then(|c| c.1);
         assert_eq!(restored, Some(0x8123));
+        Ok(())
+    }
+
+    struct Noise(u64);
+
+    impl Noise {
+        fn next(&mut self) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 16) as u32
+        }
+    }
+
+    fn anded(noise: &mut Noise, span: u32) -> u32 {
+        (390_000 + noise.next() % span) & (390_010 + noise.next() % span)
+    }
+
+    #[test]
+    fn low_bits_tell_two_ands_from_one_sensor() {
+        let mut noise = Noise(0x9E37_79B9_7F4A_7C15);
+        let mut lone = LowBits::default();
+        for i in 0..2000u32 {
+            let raw = 390_000 + i / 4 + noise.next() % 24;
+            assert!(!lone.push(raw), "a lone sensor was suspected at {i}");
+        }
+        let mut steady = LowBits::default();
+        for i in 0..500u32 {
+            assert!(!steady.push(392 + i % 2));
+            assert_eq!(steady.score, 0);
+        }
+        let mut pair = LowBits::default();
+        let mut since = None;
+        for i in 0..3000u32 {
+            let suspect = pair.push(anded(&mut noise, 64));
+            if suspect && since.is_none() {
+                since = Some(i);
+            }
+            assert!(since.is_none() || suspect, "dropped out at {i}");
+        }
+        assert!(since.is_some_and(|i| (60..300).contains(&i)), "{since:?}");
+        let cleared = (0..200u32).find(|_| !pair.push(390_000 + noise.next() % 64));
+        assert!(cleared.is_some_and(|i| i < 100), "{cleared:?}");
+    }
+
+    #[test]
+    fn low_bits_of_a_lone_sensor_stay_quiet() {
+        for seed in 1..=4u64 {
+            let mut noise = Noise(0x9E37_79B9_7F4A_7C15 ^ (seed * 0x0123_4567_89AB_CDEF));
+            let mut drifting = LowBits::default();
+            let mut aligned = LowBits::default();
+            let mut highest = 0;
+            for i in 0..130_000u32 {
+                let wobble = noise.next();
+                assert!(
+                    !drifting.push(390_000 + i / 50 + wobble % 64),
+                    "seed {seed}"
+                );
+                assert!(!aligned.push(392_000 + (wobble >> 8) % 17), "seed {seed}");
+                highest = highest.max(drifting.score).max(aligned.score);
+            }
+            assert!(
+                highest < LOW_BITS_SUSPECT - 12,
+                "seed {seed}: too close, {highest}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_light_sensors_at_one_address_are_reported() -> Result<(), BusError> {
+        use crate::bus::mock::SimCollision;
+        let module = env();
+        let tag: SharedEnv = Arc::new(Mutex::new(Values::default()));
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, module.clone());
+        bus.attach(
+            0,
+            0x44,
+            Box::new(SimCollision {
+                a: Box::new(SimOpt3001::new(module.clone())),
+                b: Box::new(SimOpt3001::new(tag.clone())),
+            }),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let mut noise = Noise(0x2545_F491_4F6C_DD1D);
+        for _ in 0..400 {
+            if let (Ok(mut m), Ok(mut t)) = (module.lock(), tag.lock()) {
+                m.illuminance = Some(400.0 + f64::from(noise.next() % 6000) / 100.0);
+                t.illuminance = Some(420.0 + f64::from(noise.next() % 6000) / 100.0);
+            }
+            sensors.measure(&mut bus, &clock)?;
+        }
+        assert_eq!(flagged(&sensors), [(Metric::Illuminance, 0x44)]);
+        Ok(())
+    }
+
+    fn flagged(sensors: &Sensors) -> Vec<(Metric, u8)> {
+        sensors
+            .sources()
+            .iter()
+            .filter(|s| s.address_collision)
+            .map(|s| (s.metric, s.address))
+            .collect()
+    }
+
+    fn serve_for(
+        sensors: &mut Sensors,
+        bus: &mut MockBus,
+        clock: &MockClock,
+        span: Duration,
+        mut vary: impl FnMut(),
+    ) -> Result<(), BusError> {
+        let end = clock.now() + span;
+        while let Some(next) = sensors.next_service().filter(|&t| t < end) {
+            clock.sleep_until(next);
+            vary();
+            sensors.service(bus, clock)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_burst_reports_two_light_sensors_and_their_parting() -> Result<(), BusError> {
+        use crate::bus::mock::SimCollision;
+        let module = env();
+        let tag = env();
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, module.clone());
+        bus.attach(
+            0,
+            0x44,
+            Box::new(SimCollision {
+                a: Box::new(SimOpt3001::new(module.clone())),
+                b: Box::new(SimOpt3001::new(tag.clone())),
+            }),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        sensors.measure(&mut bus, &clock)?;
+        let mut noise = Noise(0x2545_F491_4F6C_DD1D);
+        let mut vary = || {
+            if let (Ok(mut m), Ok(mut t)) = (module.lock(), tag.lock()) {
+                m.illuminance = Some(500.0 + f64::from(noise.next() % 100) / 100.0);
+                t.illuminance = Some(530.0 + f64::from(noise.next() % 100) / 100.0);
+            }
+        };
+        serve_for(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(30),
+            &mut vary,
+        )?;
+        assert_eq!(flagged(&sensors), [(Metric::Illuminance, 0x44)]);
+        for shared in [&module, &tag] {
+            if let Ok(mut v) = shared.lock() {
+                v.illuminance = Some(0.0);
+            }
+        }
+        serve_for(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            BURST_EVERY + Duration::from_secs(30),
+            || {},
+        )?;
+        assert_eq!(flagged(&sensors), [(Metric::Illuminance, 0x44)]);
+        bus.attach(0, 0x44, Box::new(SimOpt3001::new(module.clone())));
+        serve_for(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            BURST_EVERY + Duration::from_secs(30),
+            vary,
+        )?;
+        assert_eq!(flagged(&sensors), []);
+        Ok(())
+    }
+
+    #[test]
+    fn a_burst_reports_two_barometers() -> Result<(), BusError> {
+        use crate::bus::mock::{SimCollision, SimMpl3115a2};
+        let module = env();
+        let tag = env();
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, module.clone());
+        bus.attach(
+            0,
+            0x60,
+            Box::new(SimCollision {
+                a: Box::new(SimMpl3115a2::new(module.clone())),
+                b: Box::new(SimMpl3115a2::new(tag.clone())),
+            }),
+        );
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        sensors.measure(&mut bus, &clock)?;
+        let mut noise = Noise(0xD1B5_4A32_D192_ED03);
+        serve_for(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            Duration::from_secs(60),
+            || {
+                if let (Ok(mut m), Ok(mut t)) = (module.lock(), tag.lock()) {
+                    m.pressure = Some(98_000.0 + f64::from(noise.next() % 400) / 4.0);
+                    t.pressure = Some(98_040.0 + f64::from(noise.next() % 400) / 4.0);
+                }
+            },
+        )?;
+        assert_eq!(flagged(&sensors), [(Metric::Pressure, 0x60)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_lone_climate_module_with_changing_values_raises_no_warning() -> Result<(), BusError> {
+        let module = env();
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, module.clone());
+        bus.attach(0, 0x48, Box::new(SimTmp112::new(module.clone())));
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Channel0);
+        sensors.detect(&mut bus, &clock)?;
+        let mut noise = Noise(0xD1B5_4A32_D192_ED03);
+        for i in 0..400u32 {
+            if let Ok(mut m) = module.lock() {
+                m.temperature =
+                    Some(22.0 + f64::from(i) / 100.0 + f64::from(noise.next() % 50) / 100.0);
+                m.illuminance = Some(300.0 + f64::from(noise.next() % 30_000) / 100.0);
+                m.pressure = Some(97_700.0 + f64::from(noise.next() % 400) / 4.0);
+            }
+            sensors.measure(&mut bus, &clock)?;
+            let sources = sensors.sources();
+            assert!(
+                sources.iter().all(|s| !s.address_collision),
+                "cycle {i}: {sources:?}"
+            );
+        }
         Ok(())
     }
 }

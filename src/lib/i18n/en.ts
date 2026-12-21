@@ -100,6 +100,9 @@ export const en = {
       "The Bridge Module is connected, but neither a Climate Module nor a sensor tag answers. Check that they are firmly plugged in.",
     updateTitle: "Update available: {version}",
     updateBody: "A new version of TOWER Bridge is ready to download. Settings and history are kept.",
+    collisionTitle: "Two devices at one I²C address",
+    collisionBody:
+      "{module} {sensor} at {address} on I²C channel {channel} gives garbled values: another device answers at the same address, such as a Lux Meter Tag or Barometer Tag next to a Climate Module. Move the tag to I²C channel {other}.",
   },
   overview: {
     waiting: "Waiting for the first measurement",

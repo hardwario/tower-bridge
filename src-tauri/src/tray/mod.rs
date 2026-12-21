@@ -677,6 +677,7 @@ mod tests {
             sensor: "X".into(),
             address: 0x40,
             sensor_id: sensor_id.map(str::to_string),
+            address_collision: false,
         }
     }
 

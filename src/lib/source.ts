@@ -56,6 +56,16 @@ export function sourceText(s: Source): string {
 export const sourcesOf = (device: DeviceState): SensorSource[] =>
   device.status === "ready" ? (device.sources ?? []) : [];
 
+export function collisionText(s: SensorSource): string {
+  return fill(t().banners.collisionBody, {
+    module: MODULE_NAMES[s.module] ?? s.module,
+    sensor: s.sensor,
+    address: hexAddress(s.address),
+    channel: s.channel,
+    other: s.channel === 0 ? 1 : 0,
+  });
+}
+
 function sourceOf(device: DeviceState, metric: Metric, channel: number, sensorId: string | null) {
   return sourcesOf(device).find(
     (x) => x.metric === metric && x.channel === channel && (x.sensor_id ?? null) === sensorId,

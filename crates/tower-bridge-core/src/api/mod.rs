@@ -293,6 +293,7 @@ pub(crate) mod testing {
                     sensor: sensor.into(),
                     address,
                     sensor_id: None,
+                    address_collision: false,
                 })
                 .collect(),
             }

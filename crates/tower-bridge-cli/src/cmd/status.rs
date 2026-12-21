@@ -151,6 +151,22 @@ pub fn print_snapshot(out: Out, snap: &Snapshot, via: &str) {
                 );
             }
         }
+        for x in sources
+            .iter()
+            .filter(|x| x.channel == channel && x.address_collision)
+        {
+            line(
+                out,
+                "  Warning",
+                &s.warn(&format!(
+                    "{} {} at 0x{:02X} on I²C channel {channel} gives garbled values: another device answers at the same address, such as a Lux Meter Tag or Barometer Tag next to a Climate Module. Move the tag to I²C channel {}.",
+                    output::product(x.module),
+                    x.sensor,
+                    x.address,
+                    if channel == 0 { 1 } else { 0 }
+                )),
+            );
+        }
     }
     if let Some(r) = snap.relay {
         line(

@@ -11,6 +11,7 @@ use std::time::Duration;
 use super::{BusError, Clock, I2cBus};
 use crate::model::{Backend, ClimateRevision, DeviceInfo, Values};
 use crate::sensors::crc::crc8;
+use crate::sensors::opt3001;
 use crate::sensors::sgp::Chip;
 use crate::unsupported;
 
@@ -857,11 +858,12 @@ impl SimDevice for SimTmp112 {
     }
 }
 
-/// OPT3001 with config and result registers.
+/// OPT3001 with config, result and limit registers.
 pub struct SimOpt3001 {
     env: SharedEnv,
     pointer: u8,
     config: [u8; 2],
+    limits: [u16; 2],
 }
 
 impl SimOpt3001 {
@@ -870,7 +872,20 @@ impl SimOpt3001 {
             env,
             pointer: 0,
             config: [0xC8, 0x10],
+            limits: [0x0000, 0xBFFF],
         }
+    }
+
+    fn result(&self, range: u8) -> u16 {
+        let lux = env_value(&self.env, |v| v.illuminance, 300.0).max(0.0);
+        let mut e = 0u16;
+        let mut m = lux / 0.01;
+        let fixed = (range < 0xC).then_some(u16::from(range));
+        while fixed.map_or(m > 4095.0 && e < 11, |r| e < r) {
+            m /= 2.0;
+            e += 1;
+        }
+        (e << 12) | (m.round().min(4095.0) as u16)
     }
 }
 
@@ -878,11 +893,17 @@ impl SimDevice for SimOpt3001 {
     fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
         let (&ptr, rest) = data.split_first().ok_or(BusError::DataNack)?;
         self.pointer = ptr;
+        if let (0x02 | 0x03, [hi, lo]) = (ptr, rest) {
+            self.limits[usize::from(ptr - 0x02)] = u16::from_be_bytes([*hi, *lo]);
+        }
         if ptr == 0x01 && rest.len() == 2 {
             let single_shot = rest[0] & 0x06 == 0x02;
             self.config = if single_shot {
                 // Conversion done: back to shutdown, conversion-ready set.
-                [rest[0] & !0x06, rest[1] | 0x80]
+                let lux = opt3001::lux(self.result(rest[0] >> 4));
+                let high = u8::from(lux > opt3001::lux(self.limits[1])) << 6;
+                let low = u8::from(lux < opt3001::lux(self.limits[0])) << 5;
+                [rest[0] & !0x06, rest[1] | 0x80 | high | low]
             } else {
                 [rest[0], rest[1] & !0x80]
             };
@@ -892,18 +913,11 @@ impl SimDevice for SimOpt3001 {
 
     fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
         match self.pointer {
-            0x00 => {
-                let lux = env_value(&self.env, |v| v.illuminance, 300.0).max(0.0);
-                let mut e = 0u16;
-                let mut m = lux / 0.01;
-                while m > 4095.0 && e < 11 {
-                    m /= 2.0;
-                    e += 1;
-                }
-                let raw = (e << 12) | (m.round().min(4095.0) as u16);
-                copy_out(buf, &raw.to_be_bytes());
+            0x00 => copy_out(buf, &self.result(self.config[0] >> 4).to_be_bytes()),
+            0x01 => {
+                copy_out(buf, &self.config);
+                self.config[1] &= !0x60;
             }
-            0x01 => copy_out(buf, &self.config),
             0x7E => copy_out(buf, &[0x54, 0x49]),
             0x7F => copy_out(buf, &[0x30, 0x01]),
             _ => copy_out(buf, &[0, 0]),
@@ -975,6 +989,38 @@ impl SimDevice for SimMpl3115a2 {
             self.status = 0;
         }
         Ok(())
+    }
+}
+
+/// Two devices at one address: both take every write, and the open-drain bus ANDs their answers.
+pub struct SimCollision {
+    pub a: Box<dyn SimDevice>,
+    pub b: Box<dyn SimDevice>,
+}
+
+impl SimDevice for SimCollision {
+    fn write(&mut self, data: &[u8]) -> Result<(), BusError> {
+        let a = self.a.write(data);
+        let b = self.b.write(data);
+        a.or(b)
+    }
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), BusError> {
+        let mut other = vec![0u8; buf.len()];
+        match (self.a.read(buf), self.b.read(&mut other)) {
+            (Ok(()), Ok(())) => {
+                for (x, y) in buf.iter_mut().zip(other) {
+                    *x &= y;
+                }
+                Ok(())
+            }
+            (Ok(()), Err(_)) => Ok(()),
+            (Err(_), Ok(())) => {
+                buf.copy_from_slice(&other);
+                Ok(())
+            }
+            (Err(e), Err(_)) => Err(e),
+        }
     }
 }
 

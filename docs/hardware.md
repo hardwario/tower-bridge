@@ -136,6 +136,38 @@ channel. A Humidity Tag (SHT20 at `0x40`) and a Temperature Tag (TMP112 at
 `0x48` or `0x49`) can share a channel with a Climate Module R2; next to an R1
 they collide with its SHT20 and TMP112, except a Temperature Tag at `0x49`.
 
+The open-drain bus ANDs both answers bit by bit. The app looks for such a
+pair with a burst of fast conversions as soon as an OPT3001 or MPL3115A2 is
+set up (the bridge connected, **Rescan**, a part found) and then every 10
+minutes, between measurements:
+
+- OPT3001: 30 conversions of 100 ms with both limit registers at one value
+  between two result codes. A lone sensor sets the high or the low flag every
+  time; two ANDed set neither once the limit lies between their results, and
+  the limit follows the flags until it does. Three conversions without a flag
+  report the pair; a burst without one that saw both flags ends the warning.
+  About 5 s.
+- MPL3115A2: 300 conversions without oversampling, whose noise each sensor
+  has of its own, go to the lowest-bits check below. About 20 s.
+
+The lowest-bits check also watches every measured raw reading of the parts
+without a checksum: the OPT3001 mantissa, the MPL3115A2 pressure and the
+TMP112 temperature. Their three lowest bits are all zero in (3/4)³ = 42 % of
+two ANDed readings instead of one in eight. Only readings that differ from the
+previous one count, and only while the last 32 of them hold at least 12
+different values; a pair shows after about 150 such readings.
+
+A pair is thus reported within a minute of connecting, and a tag added next to
+a running module within 10 minutes: the source gets `address_collision` with
+the next measurement, the app shows a banner, `status` a `Warning` line and the
+log a warning, each advising to move the tag to the other channel. The warning
+ends with the next burst after the tag was moved, which for the OPT3001 needs
+light, and at once on **Rescan**. Not reported: an SHT20 pair at `0x40` (parts
+with a checksum are not watched), an OPT3001 at `0x45` next to an SHT30 (the
+light sensor is not looked for at an address an SHT30 holds), an OPT3001 pair
+in the dark or above about 42 000 lx, and a TMP112 pair whose reading stays
+steady (a Temperature Tag has no burst).
+
 Some tags collide with a Climate Module on one channel: a Humidity Tag with an
 HDC2080 at `0x40` with the SHT20 of a Climate Module R1 or of another Humidity
 Tag (move it to `0x41` or to the other channel), and a Humidity Tag with an

@@ -328,6 +328,9 @@ pub struct SensorSource {
     /// the metric on this channel. The first part has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensor_id: Option<String>,
+    /// Its readings look like two devices answering at its address.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub address_collision: bool,
 }
 
 /// The modules on each channel, in channel order, without repeats.
@@ -458,6 +461,7 @@ pub(crate) mod tests {
             sensor: "X".into(),
             address: 0,
             sensor_id: sensor_id.map(str::to_string),
+            address_collision: false,
         }
     }
 

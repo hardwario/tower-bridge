@@ -22,6 +22,7 @@ pub const STATUS_PDR: u8 = 0x04;
 pub const RESET_TIME: Duration = Duration::from_millis(1000);
 /// Conversion time at oversampling 128.
 pub const CONVERSION_TIME: Duration = Duration::from_millis(550);
+pub const FAST_CONVERSION_TIME: Duration = Duration::from_millis(10);
 
 /// Software reset. The device does not acknowledge the write while it
 /// resets, so errors are ignored.
@@ -42,6 +43,11 @@ pub fn configure(bus: &mut dyn I2cBus) -> Result<(), BusError> {
 
 pub fn trigger(bus: &mut dyn I2cBus) -> Result<(), BusError> {
     bus.write(ADDR, &[REG_CTRL_REG1, CTRL_BAROMETER | CTRL_ONE_SHOT])
+}
+
+/// One-shot conversion without oversampling.
+pub fn trigger_fast(bus: &mut dyn I2cBus) -> Result<(), BusError> {
+    bus.write(ADDR, &[REG_CTRL_REG1, CTRL_ONE_SHOT])
 }
 
 pub fn is_ready(bus: &mut dyn I2cBus) -> Result<bool, BusError> {

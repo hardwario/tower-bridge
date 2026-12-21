@@ -24,6 +24,7 @@ fn source(metric: Metric, channel: u8, module: ModuleKind) -> SensorSource {
         sensor: "SHT30".into(),
         address: 0x45,
         sensor_id: None,
+        address_collision: false,
     }
 }
 

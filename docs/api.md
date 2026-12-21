@@ -105,7 +105,10 @@ alerts carry their `channel`. A further sensor of a quantity the channel
 already measures (a Humidity Tag next to a Climate Module) has a series of its
 own: its readings, sources and alerts also carry a `sensor_id`, the part and
 its I²C address in hex (`sht20-40`, `tmp112-48`, `opt3001-45`). The channel's
-own series has none.
+own series has none. A source whose readings look like two devices answering
+at its address (a Lux Meter Tag next to a Climate Module on one channel) has
+`"address_collision": true`, in `/api/v1/status` and in MCP `get_device_status`
+(where `/api/v1/status` leaves the field out when it is false).
 
 | Method | Path | Description |
 |---|---|---|

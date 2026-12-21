@@ -510,7 +510,8 @@ impl Worker {
         Ok(())
     }
 
-    /// Between measurements: TVOC every 30 s, the GPS position every 5 s.
+    /// Between measurements: TVOC every 30 s, the GPS position every 5 s, and
+    /// bursts of fast OPT3001 and MPL3115A2 conversions every 10 minutes.
     /// Every job served moves its next time on, also when it fails; `Err`
     /// is a lost bridge.
     fn serve_background(&mut self, s: &mut Session<'_>) -> Result<(), BusError> {

@@ -48,6 +48,7 @@ const LABELS = [
   "settings.mqtt.allowControl",
   "settings.api.allowControl",
   "banners.noModuleTitle",
+  "banners.collisionTitle",
   "settings.mqtt.host",
   "settings.bridge.add",
   "settings.bridge.name",

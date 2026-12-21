@@ -22,6 +22,7 @@ const HUMIDITY_TAG = {
 const WARMING = params.get("co2") === "warming";
 const AIR = params.get("co2") === "1" || WARMING;
 const FURTHER = params.get("further") === "1" ? ["tmp112-48", "sht20-40"] : [];
+const COLLISION = params.get("collision") === "1";
 export const LINES: { channel: number; sensorId: string | null }[] = [
   ...CHANNELS.map((channel) => ({ channel, sensorId: null })),
   ...FURTHER.map((sensorId) => ({ channel: 0, sensorId })),
@@ -138,6 +139,7 @@ export const SOURCES: SensorSource[] = [
     module: "climate_module_r2",
     sensor: "OPT3001",
     address: 0x44,
+    address_collision: COLLISION,
   },
   {
     metric: "pressure",

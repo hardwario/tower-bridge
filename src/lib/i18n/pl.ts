@@ -107,6 +107,9 @@ export const pl: Messages = {
       "Bridge Module jest podłączony, ale nie odpowiada ani Climate Module, ani żaden tag czujnika. Sprawdź, czy są dobrze wsunięte.",
     updateTitle: "Dostępna aktualizacja: {version}",
     updateBody: "Nowa wersja TOWER Bridge jest gotowa do pobrania. Ustawienia i historia zostaną zachowane.",
+    collisionTitle: "Dwa urządzenia pod jednym adresem I²C",
+    collisionBody:
+      "{module} {sensor} pod adresem {address} na kanale I²C {channel} podaje zniekształcone wartości: pod tym samym adresem odpowiada jeszcze inne urządzenie, na przykład Lux Meter Tag lub Barometer Tag obok Climate Module. Przełóż tag na kanał I²C {other}.",
   },
   overview: {
     waiting: "Oczekiwanie na pierwszy pomiar",
