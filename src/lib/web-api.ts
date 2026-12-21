@@ -4,19 +4,19 @@ export class HttpError extends Error {
   }
 }
 
-async function get(path: string, token: string, signal?: AbortSignal): Promise<Response> {
-  const r = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, signal });
+async function get(path: string, token: string | null, signal?: AbortSignal): Promise<Response> {
+  const r = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal });
   if (!r.ok) throw new HttpError(r.status);
   return r;
 }
 
-export async function getJson<T>(path: string, token: string, signal?: AbortSignal): Promise<T> {
+export async function getJson<T>(path: string, token: string | null, signal?: AbortSignal): Promise<T> {
   return (await get(path, token, signal)).json();
 }
 
 /** Reads `/api/v1/events` until the stream ends; throws when nothing arrived for 35 s (the server comments every 15 s). */
 export async function streamEvents(
-  token: string,
+  token: string | null,
   onEvent: (event: string, data: unknown) => void,
   signal: AbortSignal,
 ): Promise<void> {

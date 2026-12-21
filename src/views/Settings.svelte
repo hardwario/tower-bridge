@@ -601,6 +601,13 @@
         value={s.api.read_token}
         onnew={() => live.save((x) => (x.api.read_token = newToken().slice(0, 16)))}
       />
+      <Field label={st.api.publicDashboard} hint={st.api.publicDashboardHint}>
+        <Toggle
+          checked={s.api.public_dashboard}
+          label={st.api.publicDashboard}
+          onchange={(v) => live.save((x) => (x.api.public_dashboard = v))}
+        />
+      </Field>
       {#if s.api.enabled && snippets}
         <div class="topics">
           <CopyBlock label="REST" text={snippets.curl} />

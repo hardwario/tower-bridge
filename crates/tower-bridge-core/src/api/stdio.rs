@@ -54,6 +54,7 @@ impl ApiBackend for OfflineBackend {
             read_token: String::new(),
             allow_control: self.allow_control,
             mcp: true,
+            public_dashboard: false,
         }
     }
     fn device(&self) -> DeviceState {
@@ -286,6 +287,7 @@ mod tests {
             read_token: String::new(),
             allow_control: false,
             mcp: true,
+            public_dashboard: false,
         }));
         let server = ApiServer::start(
             "127.0.0.1:0".parse().map_err(std::io::Error::other)?,

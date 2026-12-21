@@ -208,6 +208,7 @@ impl ApiBackend for Backend {
                     read_token: s.api.read_token.clone(),
                     allow_control: s.api.allow_control,
                     mcp: s.api.mcp,
+                    public_dashboard: s.api.public_dashboard,
                 }
             }
             None => Policy {
@@ -215,6 +216,7 @@ impl ApiBackend for Backend {
                 read_token: String::new(),
                 allow_control: false,
                 mcp: false,
+                public_dashboard: false,
             },
         }
     }
@@ -330,10 +332,11 @@ impl ApiBackend for Backend {
     fn dashboard_link(
         &self,
         host: Option<String>,
-        channel: Option<u8>,
+        metrics: &[Metric],
+        token: bool,
     ) -> Result<String, ApiError> {
         self.state()?
-            .dashboard_link(host.as_deref(), channel)
+            .dashboard_link(host.as_deref(), metrics, token)
             .map_err(ApiError::BadRequest)
     }
 

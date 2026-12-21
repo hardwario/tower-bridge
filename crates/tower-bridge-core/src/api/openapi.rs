@@ -194,17 +194,19 @@ pub fn document(info: &ApiInfo) -> Value {
                         "503": unavailable.clone() })) }
             },
             "/api/v1/nfc/dashboard": { "post": {
-                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/?ch={channel}#t={read-only token}",
+                "summary": "Write the link to the phone dashboard to the NFC Tag: http://{host}:{port}/?metrics={metrics}#t={read-only token}",
                 "description": format!("{control} The API server must allow network access. Without a host, the address \
     of the interface this computer reaches the network through is used."),
                 "requestBody": { "content": { "application/json": { "schema": {
-                    "type": "object",
+                    "type": "object", "additionalProperties": false,
                     "properties": { "host": { "type": "string",
                         "description": "A host name or an IPv4 address, without scheme or port" },
-                        "channel": { "type": "integer", "enum": [0, 1],
-                            "description": "Show only this I²C channel; all channels when left out" } } } } } },
+                        "metrics": { "type": "array", "items": metric_param["schema"].clone(),
+                            "description": "Show only these values; all when left out" },
+                        "token": { "type": "boolean", "default": true,
+                            "description": "Put the read-only token in the link; false needs public_dashboard" } } } } } },
                 "responses": guarded(json!({ "200": { "description": "What the tag holds afterwards" },
-                    "400": { "description": "Network access is off, the host is not an address alone, the channel is not 0 or 1, or this computer has no network address", "content": error["content"].clone() },
+                    "400": { "description": "Network access is off, a link without a token while public_dashboard is off, the host is not an address alone, a link without a token for a host that is not an IP address, a .local name or a name without a dot, an unknown value or field, or this computer has no network address", "content": error["content"].clone() },
                     "404": { "description": "No NFC Tag connected (code no_nfc)", "content": error["content"].clone() },
                     "500": { "description": "Writing to the tag failed", "content": error["content"].clone() },
                     "503": unavailable.clone() })) } },

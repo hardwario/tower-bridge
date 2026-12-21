@@ -1,5 +1,5 @@
-//! Request authorisation: bearer token, or loopback-only access protected
-//! against DNS rebinding (Host and Origin must be loopback names).
+//! Request authorisation: bearer token, or tokenless access protected against
+//! DNS rebinding (loopback names, or local names for the public dashboard).
 
 use axum::http::{HeaderMap, StatusCode, header};
 
@@ -9,7 +9,7 @@ use super::Policy;
 pub(crate) enum Access {
     /// Valid bearer token.
     Token,
-    /// Valid read-only token.
+    /// Valid read-only token, or the public dashboard.
     ReadOnly,
     /// Unauthenticated local request.
     Local,
@@ -51,6 +51,14 @@ fn is_loopback_origin(origin: &str) -> bool {
                 .is_ok_and(|ip| ip.is_loopback()))
 }
 
+// Never an internet domain, which DNS rebinding needs.
+pub fn is_local_name(host: &str) -> bool {
+    let h = strip_port(host.trim()).to_ascii_lowercase();
+    h.parse::<std::net::IpAddr>().is_ok()
+        || h.ends_with(".local")
+        || (!h.is_empty() && !h.contains('.'))
+}
+
 pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -84,7 +92,11 @@ pub(crate) fn check(headers: &HeaderMap, policy: &Policy, lan: bool) -> Access {
         };
     }
     if lan {
-        return Access::Denied(StatusCode::UNAUTHORIZED, "access token required");
+        return if policy.public_dashboard && get(header::HOST).is_some_and(is_local_name) {
+            Access::ReadOnly
+        } else {
+            Access::Denied(StatusCode::UNAUTHORIZED, "access token required")
+        };
     }
     if !get(header::HOST).is_some_and(is_loopback_host) {
         return Access::Denied(StatusCode::FORBIDDEN, "requests must address localhost");
@@ -122,6 +134,7 @@ mod tests {
             read_token: String::new(),
             allow_control: false,
             mcp: true,
+            public_dashboard: false,
         }
     }
 
@@ -203,6 +216,26 @@ mod tests {
             check(&none, &p, true),
             Access::Denied(StatusCode::UNAUTHORIZED, _)
         ));
+        let public = Policy {
+            public_dashboard: true,
+            ..policy()
+        };
+        assert_eq!(check(&none, &public, true), Access::ReadOnly);
+        assert!(matches!(
+            check(&bad, &public, true),
+            Access::Denied(StatusCode::UNAUTHORIZED, _)
+        ));
+        let local = headers(&[(header::HOST, "127.0.0.1:8180")]);
+        assert_eq!(check(&local, &public, false), Access::Local);
+        for (host, ok) in [
+            ("[fe80::1]:8180", true),
+            ("bridge.local:8180", true),
+            ("bridge", true),
+            ("evil.example.com:8180", false),
+        ] {
+            let h = headers(&[(header::HOST, host)]);
+            assert_eq!(check(&h, &public, true) == Access::ReadOnly, ok, "{host}");
+        }
         let empty = Policy {
             token: String::new(),
             ..policy()

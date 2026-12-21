@@ -3,7 +3,7 @@
   import { fill, t } from "../i18n/index.svelte";
   import { live } from "../live.svelte";
   import { nfcSource } from "../source";
-  import type { NfcInfo } from "../types";
+  import { METRICS, type Metric, type NfcInfo } from "../types";
   import DragHandle from "./DragHandle.svelte";
   import Icon from "./Icon.svelte";
   import SourceInfo from "./SourceInfo.svelte";
@@ -69,7 +69,16 @@
   let lan = $state<string | null>(null);
   void api.lanAddress().then((a) => (lan = a));
   let host = $state("");
-  let channel = $state<number | null>(null);
+  let only = $state(false);
+  let chosen = $state<Metric[]>([]);
+  let useToken = $state(true);
+  const measured = $derived(
+    METRICS.filter((x) => live.device.status === "ready" && live.device.sources.some((s) => s.metric === x)),
+  );
+  const selected = $derived(only ? chosen.filter((x) => measured.includes(x)) : []);
+  // A remote bridge's setting is unknown here; its API refuses if needed.
+  const publicOk = $derived(remote || !!live.settings?.api.public_dashboard);
+  const token = $derived(useToken || !publicOk);
   let linkBusy = $state(false);
   let linkError = $state<string | null>(null);
   let linkWritten = $state(false);
@@ -90,7 +99,7 @@
     linkBusy = true;
     linkError = null;
     try {
-      live.nfc = await api.writeDashboardLink(host, channel);
+      live.nfc = await api.writeDashboardLink(host, selected, token);
       linkWritten = true;
       clearTimeout(linkTimer);
       linkTimer = setTimeout(() => (linkWritten = false), 3000);
@@ -163,19 +172,42 @@
       }}
       disabled={linkBusy}
     />
-    <select class="select" aria-label={t().settings.channel} bind:value={channel} disabled={linkBusy}>
-      <option value={null}>{m.dashboardAll}</option>
-      {#each [0, 1] as n (n)}
-        <option value={n}>{fill(t().overview.i2cChannel, { n })}</option>
-      {/each}
-    </select>
-    <button class="btn" type="submit" disabled={linkBusy || !apiReady} aria-busy={linkBusy}>
+    <button
+      class="btn"
+      type="submit"
+      disabled={linkBusy || !apiReady || (only && selected.length === 0)}
+      aria-busy={linkBusy}
+    >
       <Icon name={linkBusy ? "loader" : "nfc"} size={14} />
       {linkBusy ? m.writing : m.writeDashboard}
     </button>
   </form>
   {#if remote}<p class="detail">{m.dashboardRemoteHint}</p>
   {:else if lan}<p class="detail">{fill(m.dashboardHostHint, { address: lan })}</p>{/if}
+  <div class="choice">
+    <span class="muted">{m.dashboardShows}</span>
+    <select class="select" aria-label={m.dashboardShows} bind:value={only} disabled={linkBusy}>
+      <option value={false}>{m.dashboardAllValues}</option>
+      <option value={true}>{m.dashboardSelected}</option>
+    </select>
+    {#if only}
+      {#each measured as x (x)}
+        <label><input type="checkbox" value={x} bind:group={chosen} disabled={linkBusy} /> {t().metrics[x]}</label>
+      {/each}
+    {/if}
+  </div>
+  <div class="choice">
+    <label
+      ><input
+        type="checkbox"
+        checked={token}
+        onchange={(e) => (useToken = e.currentTarget.checked)}
+        disabled={linkBusy || !publicOk}
+      />
+      {m.useToken}</label
+    >
+  </div>
+  {#if !publicOk}<p class="detail">{m.dashboardTokenHint}</p>{/if}
   <p class="detail" class:error={!!linkError} class:ok={linkWritten && !linkError} role="status">
     {#if linkError}<Icon name="warning" size={14} /> {linkError}{:else if linkWritten}<Icon name="check" size={14} />
       {m.written}{:else}{apiReady ? m.dashboardHint : m.dashboardNeedsApi}{/if}
@@ -226,6 +258,22 @@
   }
   .write .btn {
     flex-shrink: 0;
+  }
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  .choice label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .choice input {
+    accent-color: var(--accent);
   }
   .detail {
     display: flex;

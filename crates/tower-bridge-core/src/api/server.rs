@@ -459,6 +459,7 @@ mod tests {
             read_token: "read".into(),
             allow_control: false,
             mcp: true,
+            public_dashboard: false,
         }
     }
 
@@ -702,13 +703,15 @@ mod tests {
                 .as_str()
                 .is_some_and(|u| u.starts_with("http://"))
         );
-        let r = dashboard(br#"{"channel":1}"#)?;
+        let r = dashboard(br#"{"metrics":["temperature","co2"],"token":false}"#)?;
         assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
         assert!(
             json_body(&r)["url"]
                 .as_str()
-                .is_some_and(|u| u.contains("/?ch=1#t="))
+                .is_some_and(|u| u.ends_with("/?metrics=temperature,co2"))
         );
+        assert_eq!(dashboard(br#"{"channel":1}"#)?.status, 400);
+        assert_eq!(dashboard(br#"{"metrics":["warmth"]}"#)?.status, 400);
 
         if let Ok(mut n) = backend.nfc.lock() {
             *n = None;
@@ -922,7 +925,7 @@ mod tests {
         let backend = Arc::new(FakeBackend::new(open_policy()));
         let server = match ApiServer::start(
             "0.0.0.0:0".parse().map_err(std::io::Error::other)?,
-            backend,
+            backend.clone(),
             None,
         ) {
             Ok(s) => s,
@@ -961,6 +964,30 @@ mod tests {
                 .is_some_and(|c| c.starts_with("default-src 'self'"))
         );
         let r = request(addr, "GET", "/nothing", &[], b"", Duration::from_secs(5))?;
+        assert_eq!(r.status, 401);
+        let readings = |addr| {
+            request(
+                addr,
+                "GET",
+                "/api/v1/readings",
+                &[],
+                b"",
+                Duration::from_secs(5),
+            )
+        };
+        assert_eq!(readings(addr)?.status, 401);
+        if let Ok(mut p) = backend.policy.lock() {
+            p.public_dashboard = true;
+        }
+        assert_eq!(readings(addr)?.status, 200);
+        let r = request(
+            addr,
+            "GET",
+            "/api/v1/status",
+            &[],
+            b"",
+            Duration::from_secs(5),
+        )?;
         assert_eq!(r.status, 401);
         Ok(())
     }
@@ -1073,6 +1100,7 @@ mod tests {
             read_token: "read".into(),
             allow_control: false,
             mcp: false,
+            public_dashboard: false,
         })?;
         let addr = server.local_addr();
         // Says nothing: closed after the idle timeout.
@@ -1214,6 +1242,7 @@ mod tests {
             read_token: "read".into(),
             allow_control: false,
             mcp: false,
+            public_dashboard: false,
         })?;
         let mut s = std::net::TcpStream::connect(server.local_addr())?;
         s.set_read_timeout(Some(Duration::from_secs(5)))?;
@@ -1238,6 +1267,36 @@ mod tests {
                 "{name} in {text}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_tokenless_stream_ends_when_the_public_dashboard_is_turned_off() -> std::io::Result<()> {
+        use std::io::Write;
+        let backend = Arc::new(FakeBackend::new(Policy {
+            public_dashboard: true,
+            ..open_policy()
+        }));
+        let Ok(server) = ApiServer::start(
+            "0.0.0.0:0".parse().map_err(std::io::Error::other)?,
+            backend.clone(),
+            None,
+        ) else {
+            return Ok(()); // no permission to bind all interfaces in this environment
+        };
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", server.local_addr().port()))?;
+        s.set_read_timeout(Some(Duration::from_secs(5)))?;
+        s.write_all(b"GET /api/v1/events HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+        let text = read_until(&mut s, |t| has_event(t, "snapshot"))?;
+        assert!(text.starts_with("HTTP/1.1 200"), "{text}");
+        assert!(!text.contains("\"relay\":"), "{text}");
+        if let Ok(mut p) = backend.policy.lock() {
+            p.public_dashboard = false;
+        }
+        let _ = backend
+            .events
+            .send(crate::api::ApiEvent::Alerts(Vec::new()));
+        read_until(&mut s, |t| t.starts_with("0\r\n\r\n"))?;
         Ok(())
     }
 

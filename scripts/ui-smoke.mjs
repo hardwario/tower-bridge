@@ -18,7 +18,8 @@ import { createServer } from "vite";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * [query, steps, page]; a step is ["click" | "hover", selector], ["tab", name] or
+ * [query, steps, page]; a step is ["click" | "hover", selector], ["tab", name],
+ * ["select", selector] (its second option) or
  * ["drawn", canvas selector] (waits until the canvas shows more than a few colours).
  * The page is preview.html unless given; the query may end with a #fragment.
  */
@@ -154,6 +155,13 @@ CASES.push([
 CASES.push(["lang=cs&nfc=url&theme=dark", []]);
 CASES.push(["lang=pl&nfc=unformatted", []]);
 CASES.push(["lang=cs&bridge=remote&nfc=url", [["click", ".card.nfc form:nth-of-type(2) button"]]]);
+CASES.push([
+  "lang=de&nfc=url",
+  [
+    ["select", ".card.nfc .choice select"],
+    ["click", ".card.nfc .choice input"],
+  ],
+]);
 for (const mqtt of ["off", "connecting", "no_host"]) CASES.push([`lang=de&mqtt=${mqtt}`, [["tab", "settings"]]]);
 // A newer version: the Dashboard banner's Download, About with Check now, and the banner closed.
 CASES.push([
@@ -167,13 +175,14 @@ CASES.push([
   ],
 ]);
 for (const update of ["checking", "failed", "unchecked"]) CASES.push([`lang=de&update=${update}`, [["tab", "settings"]]]);
-// The phone dashboard: live, no bridge, further sensors, a replaced link, one I²C channel, a channel that does not exist.
+// The phone dashboard: live, no bridge, further sensors, a replaced link, one value, a value it does not know, no token.
 CASES.push(["#t=preview", [["hover", "article.metric .u-over"]], "dashboard.html"]);
 CASES.push(["state=not_found#t=preview", [], "dashboard.html"]);
 CASES.push(["further=1#t=preview", [], "dashboard.html"]);
 CASES.push(["#t=invalid", [], "dashboard.html"]);
-CASES.push(["ch=1#t=preview", [], "dashboard.html"]);
-CASES.push(["ch=9#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=temperature#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=nonsense#t=preview", [], "dashboard.html"]);
+CASES.push(["metrics=temperature,humidity", [], "dashboard.html"]);
 
 const server = await createServer({
   root: ROOT,
@@ -234,7 +243,8 @@ try {
     // The phone dashboard's status line names the modules of every channel it shows.
     const pill = phone ? await page.evaluate(() => document.querySelector("header .pill")?.textContent ?? "") : "";
     if (query === "#t=preview" && !pill.includes("Humidity Tag")) problems.push("the status line misses channel 1");
-    if (query === "ch=1#t=preview" && pill.includes("Climate Module")) problems.push("the status line shows channel 0");
+    const cards = phone ? await page.evaluate(() => document.querySelectorAll("article.metric").length) : 0;
+    if (query === "metrics=temperature#t=preview" && cards !== 1) problems.push(`${cards} cards for one value`);
     // Several lines in a panel: each colour picker says which line it sets.
     const unnamed = await page.evaluate(
       () =>
@@ -248,6 +258,7 @@ try {
       try {
         if (kind === "tab") await page.click(`nav button[data-tab="${target}"]`);
         else if (kind === "click") await page.locator(target).first().click({ timeout: 2000 });
+        else if (kind === "select") await page.locator(target).first().selectOption({ index: 1 }, { timeout: 2000 });
         else if (kind === "drawn") {
           await page.waitForFunction(
             (sel) => {
