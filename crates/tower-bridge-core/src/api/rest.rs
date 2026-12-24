@@ -718,6 +718,9 @@ struct DashboardLink {
     #[serde(default)]
     metrics: Vec<Metric>,
     token: Option<bool>,
+    /// `tower-bridge-cli` 1.2.0 to 1.2.2 always sends it, `null` for all
+    /// channels.
+    channel: Option<Value>,
 }
 
 async fn write_dashboard_link(
@@ -732,6 +735,11 @@ async fn write_dashboard_link(
     };
     let link: DashboardLink =
         serde_json::from_slice(body).map_err(|e| HttpError::bad_request(e.to_string()))?;
+    if link.channel.is_some() {
+        return Err(HttpError::bad_request(
+            "the link no longer shows one channel; choose its values with 'metrics' (tower-bridge-cli 1.3.0 or later: --metrics) or leave the channel out",
+        ));
+    }
     let url = ctx
         .backend
         .dashboard_link(link.host, &link.metrics, link.token.unwrap_or(true))?;

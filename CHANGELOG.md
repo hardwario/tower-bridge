@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (unreleased)
+
+- Dashboard link on the NFC Tag, with different versions side by side:
+  - `nfc write-dashboard` of `tower-bridge-cli` 1.2.0 to 1.2.2 works with a
+    newer running TOWER Bridge again. Only its `--channel` is refused, with a
+    message that says what to use instead.
+  - Next to a running 1.2.0 to 1.2.2, `--metrics` and `--no-token` were
+    ignored: the tag got a link with every value and the read-only token,
+    although the command reported success. The command, and the desktop app
+    following such a remote bridge, now writes nothing and says that the other
+    side needs an update.
+
 ## 1.3.0 (2026-12-24)
 
 - **MQTT, changed topics:** a further sensor of a quantity on a channel now

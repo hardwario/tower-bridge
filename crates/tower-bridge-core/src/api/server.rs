@@ -710,7 +710,14 @@ mod tests {
                 .as_str()
                 .is_some_and(|u| u.ends_with("/?metrics=temperature,co2"))
         );
-        assert_eq!(dashboard(br#"{"channel":1}"#)?.status, 400);
+        // tower-bridge-cli 1.2.0 to 1.2.2: no channel is all of them, but one
+        // channel is not a link this version can write.
+        let r = dashboard(br#"{"host":null,"channel":null}"#)?;
+        assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+        let r = dashboard(br#"{"channel":1}"#)?;
+        assert_eq!(r.status, 400);
+        assert!(String::from_utf8_lossy(&r.body).contains("'metrics'"));
+        assert_eq!(dashboard(br#"{"channels":[1]}"#)?.status, 400);
         assert_eq!(dashboard(br#"{"metrics":["warmth"]}"#)?.status, 400);
 
         if let Ok(mut n) = backend.nfc.lock() {

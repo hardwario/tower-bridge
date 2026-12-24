@@ -4,13 +4,15 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Dashboard link between versions, 1.3.1** (asked for on 2026-12-24; branch `fix-dashboard-link-versions`, not released yet). `nfc write-dashboard` of the CLI 1.2.0 to 1.2.2 was refused by 1.3.0 even without `--channel`; `--metrics` and `--no-token` of 1.3.0 were silently ignored by a running 1.2.x, so the tag got the token anyway (also from the desktop app following such a remote bridge). Checked with the released macOS binaries of 1.2.0, 1.2.2 and 1.3.0 against a simulated instance; every other everyday command works between 1.2.2 and 1.3.0 in both directions. Not tried on hardware.
+
 **Release 1.3.0: numbered MQTT topics, fifth review** (asked for on 2026-12-24; merged from pull request #67 with CI green on all platforms, tagged v1.3.0 on 2026-12-24, built, signed and notarized after the user's approval of the `signing` environment, published at the user's request on 2026-12-24 with `gh release edit --tag` (https://github.com/hardwario/tower-bridge/releases/tag/v1.3.0), the latest release; all 21 files, the 10 checksums match GitHub's digests, and `asks_github` reads it. Open: submit its two Windows exes to AVG and Avast, docs/release.md step 5). Everything on `main` since 1.2.2 (#61, #62, #64, #65) and:
 
 - A further sensor's MQTT topic ends in a number (`tower/humidity/0/1`), as the user decided on 2026-12-04 and again on 2026-12-24, instead of the sensor ID of 1.2.0 to 1.2.2; the old retained topics are cleared at the first start. Checked against a local mosquitto with the simulated bridge: the old topics go, a number moves to the next sensor when a Temperature Tag drops out.
 - With an MPL3115A2 on both I²C channels (a Climate Module on one, a Barometer Tag on the other) the address check's bursts kept the acquisition thread busy, at the start and every 10 minutes: relay commands, API calls and the shutdown waited until they ended (`Worker::wait`; only on `main` since #65, never in a release).
 - A remote bridge of a newer version that reports a module this version does not know (`modules`, new in #61), or an alert of a metric it does not know, broke the whole connection: such entries are now skipped, as the sources already were (`model::known_entries`).
 
-Not tried on hardware: the numbered topics, the bursts with an MPL3115A2 on both channels. Seen and left alone: a dashboard link written through a remote bridge of version 1.2.2 or older ignores the chosen values and "without a token", so the tag gets the read-only token anyway.
+Not tried on hardware: the numbered topics, the bursts with an MPL3115A2 on both channels.
 
 **LCD Module and Sensor Module, not supported** (issue #47): both are found by reads only and listed as not supported on the TOWER Bridge Module card, in the sidebar, in `tower-bridge-cli status` and in `modules` of the API and MCP. The user tried it on 2026-12-15 with an LCD Module and a Sensor Module on channel 0 and no sensors: the card, the sidebar, `status` and `--json` list both as not supported, neither module changes, an unplugged LCD Module goes within a minute and Rescan finds it again. Not tried: a long run, a module on channel 1.
 
