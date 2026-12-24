@@ -361,7 +361,7 @@ impl From<RemoteError> for AcqError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -379,10 +379,21 @@ mod tests {
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut s) = stream else { return };
-                let mut raw = vec![0; 4096];
-                let n = s.read(&mut raw).unwrap_or(0);
-                let head = String::from_utf8_lossy(&raw[..n]).to_string();
-                let asked = head.split(" HTTP").next().unwrap_or_default().to_string();
+                // To the end of the body: closing a socket with unread data
+                // resets the connection on Windows, and the answer is lost.
+                let mut reader = BufReader::new(&s);
+                let mut asked = String::new();
+                let _ = reader.read_line(&mut asked);
+                let asked = asked.split(" HTTP").next().unwrap_or_default().to_string();
+                let mut body = 0;
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    if let Some(n) = line.strip_prefix("Content-Length: ") {
+                        body = n.trim().parse().unwrap_or(0);
+                    }
+                    line.clear();
+                }
+                let _ = reader.read_exact(&mut vec![0; body]);
                 let body = if asked.starts_with("GET") {
                     &status
                 } else {
