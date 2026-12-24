@@ -178,7 +178,7 @@ impl App {
                     self.selected += 1;
                 }
             }
-            KeyCode::Char(c @ ('1' | '2' | '3')) => {
+            KeyCode::Char(c @ '1'..='3') => {
                 let span = match c {
                     '1' => Span::Hour,
                     '2' => Span::Day,
