@@ -52,11 +52,18 @@ pub enum RemoteError {
     Certificate(tls::Untrusted),
     #[error(transparent)]
     NotTls(tls::NotTls),
+    /// Versions 1.2.x ignore the choice of values and the missing token.
+    #[error(
+        "TOWER Bridge {0} is running there and writes the dashboard link only with every value and the token; nothing was written, update it to 1.3.0 or later"
+    )]
+    OldDashboardLink(String),
 }
 
 /// What `/api/v1/status` says.
 #[derive(Debug, Deserialize)]
 pub struct Status {
+    #[serde(default)]
+    pub version: String,
     pub device: DeviceState,
     pub relay: Option<RelayInfo>,
     #[serde(default)]
@@ -280,12 +287,20 @@ impl Client {
     }
 
     /// Write a link to the phone dashboard of the bridge that answers here.
+    /// An instance that would ignore `metrics` or `token` writes nothing: the
+    /// tag would give away a token the user chose to leave out.
     pub fn write_dashboard_link(
         &self,
         host: Option<&str>,
         metrics: &[Metric],
         token: bool,
     ) -> Result<NfcInfo, RemoteError> {
+        if !metrics.is_empty() || !token {
+            let version = self.status()?.version;
+            if version.starts_with("1.2.") {
+                return Err(RemoteError::OldDashboardLink(version));
+            }
+        }
         self.call(
             "POST",
             "/api/v1/nfc/dashboard",
@@ -338,6 +353,85 @@ impl From<RemoteError> for AcqError {
             RemoteError::Status { status: 403, .. } => AcqError::ControlDisabled,
             RemoteError::Status { message, .. } => AcqError::Bus(message),
             RemoteError::Invalid(e) => AcqError::Bus(e.to_string()),
+            e @ RemoteError::OldDashboardLink(_) => AcqError::Bus(e.to_string()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// An instance of `version` that answers every request; returns its
+    /// address and the methods and paths it was asked for.
+    fn instance(version: &str) -> io::Result<(String, crossbeam_channel::Receiver<String>)> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?.to_string();
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let status = json!({ "version": version, "device": { "status": "searching" },
+            "relay": null, "sample_interval_ms": 10_000, "active_alerts": [] });
+        let nfc = json!({ "channel": 0, "address": 8, "part": "NT3H2111", "url": null,
+            "formatted": true });
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut s) = stream else { return };
+                // To the end of the body: closing a socket with unread data
+                // resets the connection on Windows, and the answer is lost.
+                let mut reader = BufReader::new(&s);
+                let mut asked = String::new();
+                let _ = reader.read_line(&mut asked);
+                let asked = asked.split(" HTTP").next().unwrap_or_default().to_string();
+                let mut body = 0;
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    if let Some(n) = line.strip_prefix("Content-Length: ") {
+                        body = n.trim().parse().unwrap_or(0);
+                    }
+                    line.clear();
+                }
+                let _ = reader.read_exact(&mut vec![0; body]);
+                let body = if asked.starts_with("GET") {
+                    &status
+                } else {
+                    &nfc
+                }
+                .to_string();
+                let _ = tx.send(asked);
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        Ok((address, rx))
+    }
+
+    #[test]
+    fn a_dashboard_link_an_old_instance_cannot_write_is_not_written() -> TestResult {
+        let (address, asked) = instance("1.2.2")?;
+        let old = Client::new(address, "", None);
+        for (metrics, token) in [(&[][..], false), (&[Metric::Temperature][..], true)] {
+            let r = old.write_dashboard_link(None, metrics, token);
+            assert!(matches!(&r, Err(RemoteError::OldDashboardLink(v)) if v == "1.2.2"));
+        }
+        // Every value with the token is what it writes anyway.
+        old.write_dashboard_link(None, &[], true)?;
+        let asked: Vec<_> = asked.try_iter().collect();
+        assert_eq!(
+            asked,
+            [
+                "GET /api/v1/status",
+                "GET /api/v1/status",
+                "POST /api/v1/nfc/dashboard"
+            ]
+        );
+        let (address, _asked) = instance("1.3.0")?;
+        Client::new(address, "", None).write_dashboard_link(None, &[Metric::Co2], false)?;
+        Ok(())
     }
 }

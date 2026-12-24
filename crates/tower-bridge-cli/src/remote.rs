@@ -82,6 +82,11 @@ impl Remote {
             RemoteError::Invalid(e) => {
                 anyhow::anyhow!("cannot read the answer of {}: {e}", self.holder)
             }
+            RemoteError::OldDashboardLink(_) => crate::failure(
+                exit::ERROR,
+                e.to_string(),
+                Some("or leave out --metrics and --no-token"),
+            ),
             RemoteError::Certificate(_) | RemoteError::NotTls(_) => anyhow::anyhow!(e),
         })
     }
