@@ -31,7 +31,7 @@
 - Remote bridge: **Write dashboard link** writes the link of the bridge the
   app follows.
 - Local API: `POST /api/v1/nfc/dashboard` refuses fields it does not know.
-  `nfc write-dashboard` of `tower-bridge-cli` 1.2.1 and 1.2.2 still sends the
+  `nfc write-dashboard` of `tower-bridge-cli` 1.2.0 to 1.2.2 still sends the
   channel and is refused, so update the command line tool with the app.
 - Local API: every response carries security headers
   (`X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy`),
