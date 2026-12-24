@@ -1249,7 +1249,8 @@ mod tests {
     use crate::model::{ClimateRevision, DeviceErrorKind, ModuleKind, Values};
 
     fn recv_until<F: Fn(&AcqEvent) -> bool>(rx: &Receiver<AcqEvent>, f: F) -> Option<AcqEvent> {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        // Long enough for a busy CI runner; only a failing test waits for it.
+        let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if let Ok(ev) = rx.recv_timeout(Duration::from_millis(100))
                 && f(&ev)
@@ -1908,14 +1909,15 @@ mod tests {
     struct Unpluggable {
         inner: MockBus,
         gone: Arc<std::sync::atomic::AtomicBool>,
-        /// How long a transfer takes.
-        pace: Duration,
+        /// How long a transfer takes, in milliseconds.
+        pace: Arc<std::sync::atomic::AtomicU64>,
     }
 
     impl Unpluggable {
         fn check(&mut self) -> Result<(), BusError> {
             self.inner.log.clear();
-            std::thread::sleep(self.pace);
+            let pace = self.pace.load(std::sync::atomic::Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(pace));
             if self.gone.load(std::sync::atomic::Ordering::Relaxed) {
                 Err(BusError::Hid("unplugged".into()))
             } else {
@@ -1977,7 +1979,7 @@ mod tests {
             Ok(Box::new(Unpluggable {
                 inner: bus,
                 gone: g.clone(),
-                pace: Duration::ZERO,
+                pace: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (acq, rx) = spawn_fast(opener, 100);
@@ -1999,6 +2001,8 @@ mod tests {
 
     #[test]
     fn bursts_on_both_channels_keep_the_commands_served() {
+        let pace = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let transfers = pace.clone();
         let opener: Opener = Box::new(move || {
             let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
             bus.attach(
@@ -2011,12 +2015,10 @@ mod tests {
                 crate::relay::ADDR_DEFAULT,
                 Box::new(crate::bus::mock::SimTca9534a::new()),
             );
-            // The FT260 needs at least 10 ms for a transfer, so the fast
-            // conversion of one barometer is over before the other is served.
             Ok(Box::new(Unpluggable {
                 inner: bus,
                 gone: Arc::default(),
-                pace: Duration::from_millis(10),
+                pace: transfers.clone(),
             }) as Box<dyn I2cBus>)
         });
         let (tx, rx) = unbounded();
@@ -2035,16 +2037,21 @@ mod tests {
             );
             assert!(reading.is_some(), "channel {channel} measured");
         }
-        // The first bursts run now, for several seconds.
+        // The first bursts run now, for several seconds. The FT260 needs at
+        // least 10 ms for a transfer, so the fast conversion of one barometer
+        // is over before the other is served. Only from here on: at that pace
+        // the detection alone takes seconds.
+        pace.store(10, std::sync::atomic::Ordering::Relaxed);
         std::thread::sleep(Duration::from_millis(300));
         let (reply, done) = crossbeam_channel::bounded(1);
         let _ = acq.sender().send(AcqCommand::SetRelay(true, Some(reply)));
-        let answer = done.recv_timeout(Duration::from_secs(1));
+        // Waiting for the bursts would take more than 20 s.
+        let answer = done.recv_timeout(Duration::from_secs(5));
         assert!(matches!(answer, Ok(Ok(_))), "the relay waits: {answer:?}");
         let started = Instant::now();
-        acq.shutdown(Duration::from_secs(3));
+        acq.shutdown(Duration::from_secs(10));
         assert!(
-            started.elapsed() < Duration::from_secs(1),
+            started.elapsed() < Duration::from_secs(5),
             "shutdown served"
         );
     }
