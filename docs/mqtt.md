@@ -63,23 +63,31 @@ Module on the same channel keeps them.
 A channel can carry more than one sensor of a quantity, for example a
 Humidity Tag next to a Climate Module R2 on channel 0. The channel's topic
 keeps the value of its first sensor, here the Climate Module's; each further
-sensor publishes one level down, under its sensor ID (part and address):
+sensor publishes one level down, numbered from 1 for each quantity:
 
 | Topic | Payload | Sensor |
 |---|---|---|
 | `tower/temperature/0` | `22.81` | Climate Module R2 (SHT30 at 0x45) |
-| `tower/temperature/0/tmp112-48` | `23.40` | Temperature Tag (TMP112 at 0x48) |
-| `tower/temperature/0/sht20-40` | `22.42` | Humidity Tag (SHT20 at 0x40) |
-| `tower/humidity/0/sht20-40` | `44.1` | Humidity Tag (SHT20 at 0x40) |
+| `tower/temperature/0/1` | `23.40` | Temperature Tag (TMP112 at 0x48) |
+| `tower/temperature/0/2` | `22.42` | Humidity Tag (SHT20 at 0x40) |
+| `tower/humidity/0/1` | `44.1` | Humidity Tag (SHT20 at 0x40) |
 
-A further sensor's topic does not change when other sensors are plugged in or
-removed. The sensor behind the channel's topic stays the same while it is
-plugged in; when it is unplugged, the first remaining sensor in the order
-SHT30, TMP112, SHT20, HDC2080, HTS221, OPT3001, MPL3115A2 takes over.
-A topic no longer published is cleared.
+The numbers follow the order SHT30, TMP112, SHT20, HDC2080, HTS221, OPT3001,
+MPL3115A2, then the address, so they move when a sensor earlier in that order
+is plugged in or removed: without the Temperature Tag above, the Humidity
+Tag's temperature moves to `tower/temperature/0/1`. A topic whose number moved
+to another sensor is cleared and gets that sensor's value at once. The sensor
+behind the channel's topic stays the same while it is plugged in; when it is
+unplugged, the first remaining sensor in the same order takes over. A topic no
+longer published is cleared.
 
-Useful subscriptions: `tower/temperature/+` gets every temperature,
-`tower/+/1` everything on channel 1.
+Versions 1.2.0 to 1.2.2 named a further sensor by its sensor ID instead
+(`tower/humidity/0/sht20-40`); those topics are cleared at the first start of a
+newer version.
+
+Useful subscriptions: `tower/temperature/+` gets the temperature of each
+channel, `tower/temperature/#` those of further sensors too, and `tower/+/1`
+every quantity on channel 1.
 
 Payloads are plain numbers. Temperature is always published in °C regardless of
 the display unit. The prefix may have several levels, e.g. `home/office/tower`.

@@ -14,7 +14,7 @@ use tower_bridge_core::acquisition::{AcqCommand, AcqEvent, Acquisition, Reply};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRules};
 use tower_bridge_core::api::read_line;
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading};
+use tower_bridge_core::model::{DeviceErrorKind, DeviceState, Reading, known_entries};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tracing::warn;
@@ -39,6 +39,7 @@ pub struct RemoteSettings {
 struct Snapshot {
     device: DeviceState,
     readings: Vec<Reading>,
+    #[serde(deserialize_with = "known_entries")]
     active_alerts: Vec<ActiveAlert>,
     relay: Option<RelayInfo>,
     nfc: Option<NfcInfo>,
@@ -258,8 +259,16 @@ impl Follower {
             "relay" => self.send(AcqEvent::Relay(serde_json::from_str(data)?)),
             "nfc" => self.send(AcqEvent::Nfc(serde_json::from_str(data)?)),
             "gps" => self.send(AcqEvent::Gps(serde_json::from_str(data)?)),
-            "alerts" => self.hub(HubMsg::RemoteAlerts(serde_json::from_str(data)?)),
-            "alert" => self.hub(HubMsg::RemoteAlert(serde_json::from_str(data)?)),
+            "alerts" => {
+                let mut json = serde_json::Deserializer::from_str(data);
+                self.hub(HubMsg::RemoteAlerts(known_entries(&mut json)?));
+            }
+            // One of a metric this build does not know is skipped, as in `known_entries`.
+            "alert" => {
+                if let Ok(alert) = serde_json::from_str(data) {
+                    self.hub(HubMsg::RemoteAlert(alert));
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -311,6 +320,33 @@ mod tests {
     fn has_data(service: &Service) -> Result<bool, Box<dyn std::error::Error>> {
         let conn = store::open_reader(&service.paths.db_file())?;
         Ok(store::data_range(&conn)?.is_some())
+    }
+
+    #[test]
+    fn alerts_of_unknown_metrics_do_not_end_the_stream() -> TestResult {
+        let (_stop_tx, stop) = crossbeam_channel::bounded(0);
+        let (events, received) = crossbeam_channel::unbounded();
+        let follower = Follower {
+            client: Client::new("127.0.0.1:1", "", None),
+            events,
+            state: Weak::new(),
+            socket: Arc::default(),
+            stop,
+        };
+        let alert = |metric: &str| {
+            serde_json::json!({ "metric": metric, "channel": 0, "bound": "high", "kind": "triggered",
+                "since": 0, "ts": 0, "threshold": 1.0, "value": 2.0, "notify": true })
+        };
+        let alerts = serde_json::json!([alert("radon"), alert("co2")]);
+        let snapshot = serde_json::json!({ "device": { "status": "searching" }, "readings": [],
+            "active_alerts": alerts, "relay": null, "nfc": null, "gps": null });
+        let known: Snapshot = serde_json::from_value(snapshot.clone())?;
+        assert_eq!(known.active_alerts.len(), 1);
+        follower.dispatch("snapshot", &snapshot.to_string())?;
+        assert!(matches!(received.try_recv()?, AcqEvent::Device(_)));
+        follower.dispatch("alerts", &alerts.to_string())?;
+        follower.dispatch("alert", &alert("radon").to_string())?;
+        Ok(())
     }
 
     #[test]

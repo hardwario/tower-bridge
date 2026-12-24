@@ -20,9 +20,9 @@
 //! tower/status           online | offline (also the client's last will)
 //! ```
 //!
-//! A further sensor of a metric on the same channel gets one more level, its
-//! sensor ID (part and address, `tower/humidity/0/sht20-40`), so its topic
-//! stays the same when another sensor comes or goes.
+//! A further sensor of a metric on the same channel gets one more level,
+//! numbered from 1 in the order of the sources (`tower/humidity/0/1`). The
+//! number moves when a sensor before it comes or goes.
 //!
 //! Commands for the Relay Module are accepted on (messages with the retain
 //! flag are ignored, so a stored command never fires later):
@@ -33,7 +33,7 @@
 //!                        {"state": false, "duration_ms": 2000}
 //! ```
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -471,17 +471,17 @@ impl Publisher {
     }
 
     /// Remember the sources measured now and clear the retained values of the
-    /// others (a sensor or module gone).
-    pub fn retain_sources(&mut self, sources: &[SensorSource]) -> Result<(), MqttError> {
+    /// others (a sensor or module gone). A further sensor's number may move to
+    /// another sensor: its topic is cleared too, and the values in `latest`
+    /// go out under the new numbers at once, not only after the next cycle.
+    pub fn retain_sources(
+        &mut self,
+        sources: &[SensorSource],
+        latest: &[Reading],
+    ) -> Result<(), MqttError> {
+        let before = owners(&self.prefix, &self.sources);
+        let now = owners(&self.prefix, sources);
         self.sources = sources.to_vec();
-        let mut measured = HashSet::new();
-        for s in sources {
-            let level = level(s.channel, s.sensor_id.as_deref());
-            measured.insert(format!("{}/{}/{level}", self.prefix, s.metric.as_str()));
-            if s.metric == Metric::Pressure {
-                measured.insert(format!("{}/altitude/{level}", self.prefix));
-            }
-        }
         let stem = format!("{}/", self.prefix);
         self.clear(|topic| {
             let Some(name) = topic
@@ -491,8 +491,15 @@ impl Publisher {
                 return false;
             };
             let reading = name == "altitude" || Metric::ALL.iter().any(|m| m.as_str() == name);
-            reading && !measured.contains(topic)
-        })
+            let owner = now.get(topic);
+            reading && (owner.is_none() || before.get(topic).is_some_and(|b| Some(b) != owner))
+        })?;
+        if before != now {
+            for r in latest.iter().filter(|r| r.sensor_id.is_some()) {
+                self.publish_reading(r)?;
+            }
+        }
+        Ok(())
     }
 
     /// Relay state as a retained message: `true`, `false` or `null` when
@@ -537,7 +544,7 @@ impl Publisher {
     }
 
     pub fn publish_reading(&mut self, reading: &Reading) -> Result<(), MqttError> {
-        for (topic, payload) in topics(&self.prefix, reading) {
+        for (topic, payload) in topics(&self.prefix, reading, &self.sources) {
             self.publish(topic, payload)?;
         }
         Ok(())
@@ -568,17 +575,45 @@ pub fn sanitize_prefix(prefix: &str) -> String {
     }
 }
 
-/// The topic levels after the metric: the channel, and a further sensor's ID.
-fn level(channel: u8, sensor_id: Option<&str>) -> String {
-    match sensor_id {
-        Some(id) => format!("{channel}/{id}"),
-        None => channel.to_string(),
+/// The topic levels after the metric: the channel, and a further sensor's
+/// number among the further sensors of `metric` there, from 1. `None` for one
+/// not among `sources`.
+fn level(
+    sources: &[SensorSource],
+    metric: Metric,
+    channel: u8,
+    sensor_id: Option<&str>,
+) -> Option<String> {
+    let Some(id) = sensor_id else {
+        return Some(channel.to_string());
+    };
+    let n = sources
+        .iter()
+        .filter(|s| s.metric == metric && s.channel == channel)
+        .filter_map(|s| s.sensor_id.as_deref())
+        .position(|s| s == id)?;
+    Some(format!("{channel}/{}", n + 1))
+}
+
+/// The topic of every value measured, with the further sensor behind it.
+fn owners(prefix: &str, sources: &[SensorSource]) -> HashMap<String, Option<String>> {
+    let mut out = HashMap::new();
+    for s in sources {
+        let Some(level) = level(sources, s.metric, s.channel, s.sensor_id.as_deref()) else {
+            continue;
+        };
+        let altitude = (s.metric == Metric::Pressure).then_some("altitude");
+        for name in std::iter::once(s.metric.as_str()).chain(altitude) {
+            out.insert(format!("{prefix}/{name}/{level}"), s.sensor_id.clone());
+        }
     }
+    out
 }
 
 /// Topic/payload pairs for a reading of one channel (missing values are
-/// skipped, since an empty retained payload would clear the topic).
-pub fn topics(prefix: &str, r: &Reading) -> Vec<(String, String)> {
+/// skipped, since an empty retained payload would clear the topic). `sources`
+/// number the further sensors.
+pub fn topics(prefix: &str, r: &Reading, sources: &[SensorSource]) -> Vec<(String, String)> {
     let v = &r.values;
     [
         (
@@ -611,8 +646,8 @@ pub fn topics(prefix: &str, r: &Reading) -> Vec<(String, String)> {
         (Metric::Eco2, "eco2", v.eco2.map(|c| format!("{c:.0}"))),
     ]
     .into_iter()
-    .filter_map(|(_, name, payload)| {
-        let level = level(r.channel, r.sensor_id.as_deref());
+    .filter_map(|(metric, name, payload)| {
+        let level = level(sources, metric, r.channel, r.sensor_id.as_deref())?;
         payload.map(|p| (format!("{prefix}/{name}/{level}"), p))
     })
     .collect()
@@ -647,7 +682,7 @@ mod tests {
             altitude: Some(312.44),
         };
         assert_eq!(
-            topics("tower", &r),
+            topics("tower", &r, &[]),
             vec![
                 ("tower/temperature/1".to_string(), "23.46".to_string()),
                 ("tower/humidity/1".to_string(), "45.2".to_string()),
@@ -731,36 +766,68 @@ mod tests {
             ModuleKind::TemperatureTag,
             None,
         )];
-        p.retain_sources(&thermometer)?;
+        p.retain_sources(&thermometer, &[])?;
         let mut cleared = link.take();
         cleared.sort();
         assert_eq!(cleared, vec!["t/altitude/1=", "t/pressure/1="]);
-        p.retain_sources(&thermometer)?;
+        p.retain_sources(&thermometer, &[])?;
         assert!(link.take().is_empty(), "cleared once");
-        let tag = |id| source(Metric::Temperature, 0, ModuleKind::TemperatureTag, id);
-        let thermometers = [tag(None), tag(Some("tmp112-48")), tag(Some("sht20-40"))];
-        p.retain_sources(&thermometers)?;
-        p.publish_reading(&Reading {
-            sensor_id: Some("sht20-40".into()),
-            values: Values {
-                temperature: Some(21.5),
-                ..Default::default()
-            },
-            altitude: None,
-            ..reading(0)
-        })?;
-        assert_eq!(link.take(), vec!["t/temperature/0/sht20-40=21.50"]);
-        // Another further sensor going away leaves this one's topic alone.
-        p.retain_sources(&[thermometers[0].clone(), thermometers[2].clone()])?;
-        assert!(link.take().is_empty());
-        p.retain_sources(&thermometers[..1])?;
-        assert_eq!(link.take(), vec!["t/temperature/0/sht20-40="]);
         p.publish_reading(&reading(0))?;
         link.take();
         p.clear_all()?;
         let mut cleared = link.take();
         cleared.sort();
         assert_eq!(cleared, vec!["t/altitude/0=", "t/pressure/0=", "t/status="]);
+        Ok(())
+    }
+
+    #[test]
+    fn further_sensors_are_numbered_and_numbers_move() -> Result<(), MqttError> {
+        let (mut p, link) = fake("t");
+        let tag = |id| source(Metric::Temperature, 0, ModuleKind::TemperatureTag, id);
+        let further = |id: &str, t| Reading {
+            sensor_id: Some(id.into()),
+            values: Values {
+                temperature: Some(t),
+                ..Default::default()
+            },
+            altitude: None,
+            ..reading(0)
+        };
+        let (a, b) = (further("tmp112-48", 20.0), further("sht20-40", 21.5));
+        // Not among the sources yet: published once it is.
+        p.publish_reading(&a)?;
+        assert!(link.take().is_empty());
+        let sources = [tag(None), tag(Some("tmp112-48")), tag(Some("sht20-40"))];
+        let latest = [a, b];
+        p.retain_sources(&sources, &latest)?;
+        assert_eq!(
+            link.take(),
+            vec!["t/temperature/0/1=20.00", "t/temperature/0/2=21.50"]
+        );
+        p.retain_sources(&sources, &latest)?;
+        assert!(link.take().is_empty(), "nothing moved");
+        // The first one leaves: its number is the other's now, and must not
+        // keep the value of the sensor that left.
+        let left = [sources[0].clone(), sources[2].clone()];
+        p.retain_sources(&left, &latest[1..])?;
+        let mut sent = link.take();
+        assert_eq!(sent.pop().as_deref(), Some("t/temperature/0/1=21.50"));
+        sent.sort();
+        assert_eq!(sent, vec!["t/temperature/0/1=", "t/temperature/0/2="]);
+        p.retain_sources(&sources[..1], &[])?;
+        assert_eq!(link.take(), vec!["t/temperature/0/1="]);
+        // A barometer's altitude is numbered with it.
+        let barometer = |id| source(Metric::Pressure, 0, ModuleKind::BarometerTag, id);
+        p.retain_sources(&[barometer(None), barometer(Some("mpl3115a2-60"))], &[])?;
+        p.publish_reading(&Reading {
+            sensor_id: Some("mpl3115a2-60".into()),
+            ..reading(0)
+        })?;
+        assert_eq!(
+            link.take(),
+            vec!["t/pressure/0/1=100000.00", "t/altitude/0/1=110.0"]
+        );
         Ok(())
     }
 
@@ -794,18 +861,21 @@ mod tests {
         let file = dir.path().join("mqtt-topics.json");
         std::fs::write(
             &file,
-            r#"["t/temperature/1","t/relay/0","other/temperature/0"]"#,
+            r#"["t/temperature/1","t/relay/0","other/temperature/0","t/temperature/0/sht20-40"]"#,
         )?;
         let link = FakeLink::default();
         let mut p = Publisher::new(Box::new(link.clone()), "t".into(), Some(file.clone()));
-        p.retain_sources(&[source(
-            Metric::Temperature,
-            0,
-            ModuleKind::TemperatureTag,
-            None,
-        )])?;
+        let tag = |id| source(Metric::Temperature, 0, ModuleKind::TemperatureTag, id);
+        p.retain_sources(&[tag(None), tag(Some("sht20-40"))], &[])?;
+        let mut cleared = link.take();
+        cleared.sort();
+        // Versions 1.2.0 to 1.2.2 named a further sensor in its topic.
+        assert_eq!(
+            cleared,
+            vec!["t/temperature/0/sht20-40=", "t/temperature/1="]
+        );
         p.publish_relay(None)?;
-        assert_eq!(link.take(), vec!["t/temperature/1=", "t/relay/0="]);
+        assert_eq!(link.take(), vec!["t/relay/0="]);
         let left: Vec<String> = serde_json::from_slice(&std::fs::read(&file)?)?;
         assert!(left.is_empty(), "{left:?}");
         Ok(())

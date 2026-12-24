@@ -314,16 +314,20 @@ impl Hub {
             _ => None,
         };
         if let Some(sources) = sources {
-            self.state.latest.write().retain(|r| {
-                sources
-                    .iter()
-                    .any(|s| s.channel == r.channel && s.sensor_id == r.sensor_id)
-            });
+            let latest = {
+                let mut latest = self.state.latest.write();
+                latest.retain(|r| {
+                    sources
+                        .iter()
+                        .any(|s| s.channel == r.channel && s.sensor_id == r.sensor_id)
+                });
+                latest.clone()
+            };
             if self.engine.retain_sources(sources) {
                 self.publish_active_alerts();
             }
             if let Some(publisher) = self.publisher()
-                && let Err(e) = publisher.retain_sources(sources)
+                && let Err(e) = publisher.retain_sources(sources, &latest)
             {
                 warn!("MQTT publish failed: {e}");
             }
@@ -418,7 +422,7 @@ impl Hub {
         if let Some(publisher) = self.publisher() {
             let mut result = publisher.publish_status(true);
             if let Some(sources) = &sources {
-                result = result.and(publisher.retain_sources(sources));
+                result = result.and(publisher.retain_sources(sources, &[]));
             }
             for r in &latest {
                 result = result.and(publisher.publish_reading(r));

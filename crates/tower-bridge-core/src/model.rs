@@ -216,7 +216,7 @@ pub struct DeviceInfo {
     /// read, and the FT260 has no serial number to tell them apart.
     #[serde(default = "one")]
     pub bridges_connected: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_entries")]
     pub modules: Vec<ModuleInfo>,
 }
 
@@ -291,24 +291,29 @@ pub enum DeviceState {
         device: DeviceInfo,
         /// Which sensor provides each value on each channel, ordered by
         /// channel and metric.
-        #[serde(deserialize_with = "known_sources")]
+        #[serde(deserialize_with = "known_entries")]
         sources: Vec<SensorSource>,
     },
 }
 
-// A newer bridge may report modules and metrics this build does not know.
-fn known_sources<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<SensorSource>, D::Error> {
+/// The entries of a list this build knows: a newer bridge may report modules
+/// and metrics it does not, and one of them must not cost the rest.
+pub fn known_entries<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
     #[derive(Deserialize)]
     #[serde(untagged)]
-    enum Entry {
-        Known(SensorSource),
+    enum Entry<T> {
+        Known(T),
         Unknown(IgnoredAny),
     }
-    let entries = Vec::<Entry>::deserialize(d)?;
+    let entries = Vec::<Entry<T>>::deserialize(d)?;
     Ok(entries
         .into_iter()
         .filter_map(|e| match e {
-            Entry::Known(s) => Some(s),
+            Entry::Known(t) => Some(t),
             Entry::Unknown(_) => None,
         })
         .collect())
@@ -501,14 +506,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn device_state_skips_unknown_sources() -> Result<(), serde_json::Error> {
+    fn device_state_skips_unknown_sources_and_modules() -> Result<(), serde_json::Error> {
         let known = source(Metric::Temperature, 0, ModuleKind::HumidityTag, None);
         let s: DeviceState = serde_json::from_value(serde_json::json!({
             "status": "ready",
-            "device": {"backend": "hid", "serial": "", "path": "", "chip": null},
+            "device": {"backend": "hid", "serial": "", "path": "", "chip": null, "modules": [
+                {"module": "humidity_tag", "channel": 0, "supported": true},
+                {"module": "new_tag", "channel": 1, "supported": true},
+            ]},
             "sources": [known, {"metric": "voc", "channel": 1, "module": "new_tag", "sensor": "X", "address": 0}],
         }))?;
-        assert!(matches!(s, DeviceState::Ready { sources, .. } if sources == [known]));
+        let modules = [ModuleInfo::new(ModuleKind::HumidityTag, 0)];
+        assert!(matches!(s, DeviceState::Ready { device, sources }
+            if sources == [known] && device.modules == modules));
         Ok(())
     }
 

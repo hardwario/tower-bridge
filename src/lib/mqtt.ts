@@ -23,8 +23,9 @@ const ORDER: (Metric | "altitude")[] = ["temperature", "humidity", "illuminance"
 
 /**
  * The topics published now, with their units: each measured value on its
- * channel (altitude where there is pressure), a further sensor's one level down
- * (`tower/humidity/0/sht20-40`), the relay and the app's status.
+ * channel (altitude where there is pressure), a further sensor's one level down,
+ * numbered from 1 in the order of the sources as in the backend
+ * (`tower/humidity/0/1`), the relay and the app's status.
  */
 export function mqttTopics(
   prefix: string,
@@ -42,7 +43,7 @@ export function mqttTopics(
     for (const m of ORDER) if (measured.has(m)) rows.push([`${p}/${m}/${c}`, UNITS[m]]);
     for (const m of ORDER) {
       const further = here.filter((s) => s.sensor_id && s.metric === (m === "altitude" ? "pressure" : m));
-      for (const f of further) rows.push([`${p}/${m}/${c}/${f.sensor_id}`, UNITS[m]]);
+      further.forEach((_, i) => rows.push([`${p}/${m}/${c}/${i + 1}`, UNITS[m]]));
     }
   }
   if (relay) rows.push([`${p}/relay/${relay.channel}`, "true | false | null"]);
