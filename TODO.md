@@ -4,6 +4,14 @@ Work in progress and open items, kept current so anyone (person or agent) can pi
 
 ## In progress
 
+**Release 1.3.0: numbered MQTT topics, fifth review** (asked for on 2026-12-24; branch `release-1.3.0`, not released yet). Everything on `main` since 1.2.2 (#61, #62, #64, #65) and:
+
+- A further sensor's MQTT topic ends in a number (`tower/humidity/0/1`), as the user decided on 2026-12-04 and again on 2026-12-24, instead of the sensor ID of 1.2.0 to 1.2.2; the old retained topics are cleared at the first start. Checked against a local mosquitto with the simulated bridge: the old topics go, a number moves to the next sensor when a Temperature Tag drops out.
+- With an MPL3115A2 on both I²C channels (a Climate Module on one, a Barometer Tag on the other) the address check's bursts kept the acquisition thread busy, at the start and every 10 minutes: relay commands, API calls and the shutdown waited until they ended (`Worker::wait`; only on `main` since #65, never in a release).
+- A remote bridge of a newer version that reports a module this version does not know (`modules`, new in #61), or an alert of a metric it does not know, broke the whole connection: such entries are now skipped, as the sources already were (`model::known_entries`).
+
+Not tried on hardware: the numbered topics, the bursts with an MPL3115A2 on both channels. Seen and left alone: a dashboard link written through a remote bridge of version 1.2.2 or older ignores the chosen values and "without a token", so the tag gets the read-only token anyway.
+
 **LCD Module and Sensor Module, not supported** (issue #47): both are found by reads only and listed as not supported on the TOWER Bridge Module card, in the sidebar, in `tower-bridge-cli status` and in `modules` of the API and MCP. The user tried it on 2026-12-15 with an LCD Module and a Sensor Module on channel 0 and no sensors: the card, the sidebar, `status` and `--json` list both as not supported, neither module changes, an unplugged LCD Module goes within a minute and Rescan finds it again. Not tried: a long run, a module on channel 1.
 
 **False 71.7 °C from the Humidity Tag, 1.2.2** (asked for on 2026-12-15; merged from pull request #57 with CI green on all platforms, tagged v1.2.2 on 2026-12-15, built, signed and notarized after the approval of the `signing` environment, published at the user's request on 2026-12-15 with `gh release edit --tag` (https://github.com/hardwario/tower-bridge/releases/tag/v1.2.2), the latest release; all 21 files, the 10 checksums match GitHub's digests, and `asks_github` reads it. Open: submit its two Windows exes to AVG and Avast, docs/release.md step 5). At 21:08:20 UTC the user's SHT20 (Humidity Tag next to a Temperature Tag, channel 0) read 71.69 °C once between 26.71 °C readings, in the cycle where the log shows `ft260: I2C transfer failed (timeout), resetting controller and retrying`; the alert triggered and recovered at once. Cause and fix in AGENTS.md (2026-12-15, plain reads). Done: the FT260 no longer repeats a plain read, the NFC block read repeats address and read, tests for both (the FT260 one returns 71.69 °C with the old code). At the user's request the bad sample and its two alert entries were deleted from the user's database on 2026-12-15, and that hour's summary recomputed (the app kept running; a backup was taken first). Not tried on hardware: how often the FT260 times out (once in this day's log).
@@ -16,7 +24,6 @@ The user tried it with a simulated Raspberry Pi: a Debian 12 virtual machine und
 
 Open:
 
-- When the read-only token and this change meet: `/api/v1/events` must give the read-only token only `snapshot` without `relay`, `nfc` and `gps`, and the events `reading`, `device` and `alerts`, with a test in `server.rs`.
 - A remote source whose command waits for an unreachable bridge stops only when that call ends (up to 20 s); its late events then reach the next source.
 - A save sent at the moment the remote bridge first answers can send this computer's alert limits to it.
 - Events from a remote bridge are not throttled: a faulty or hostile one can flood the app with readings and notifications.

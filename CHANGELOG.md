@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+
+- **MQTT, changed topics:** a further sensor of a quantity on a channel now
+  publishes under a number, `tower/humidity/0/1`, instead of the sensor ID of
+  versions 1.2.0 to 1.2.2 (`tower/humidity/0/sht20-40`), so no topic names
+  hardware. Subscriptions and automations that use the old topics need the new
+  ones; the old retained topics are cleared at the first start. The channel's
+  own topics (`tower/humidity/0`) do not change (see
+  [docs/mqtt.md](docs/mqtt.md)).
+- Two devices at one I²C address: a Lux Meter Tag or a Barometer Tag on the
+  same channel as a Climate Module makes both read wrong values that look
+  plausible. The Dashboard, `tower-bridge-cli status`, the log and the API
+  (`address_collision`) now warn about it and name the channel to move the tag
+  to (see [docs/hardware.md](docs/hardware.md)).
+- The TOWER LCD Module and the TOWER Sensor Module are found and shown as not
+  supported, on the TOWER Bridge Module card, in the sidebar, in
+  `tower-bridge-cli status` and in `modules` of the API and MCP, instead of
+  being ignored without a word.
+- Dashboard for phones: the link chooses the values to show
+  (`/?metrics=temperature,humidity`) instead of an I²C channel, on the NFC
+  card, in the API (`metrics`) and in the CLI (`--metrics`). A tag written
+  with a channel shows all values.
+- Dashboard for phones: the setting **Dashboard without token**
+  (`api.public_dashboard`, off by default) lets devices on the network open it
+  without a token, and the link may then leave the token out (`--no-token`).
+- Dashboard for phones: it is at `/` (links to `/d` keep working), new
+  read-only tokens have 16 characters, so the link is shorter, and its status
+  line lists the modules of every channel.
+- Remote bridge: **Write dashboard link** writes the link of the bridge the
+  app follows.
+- Local API: `POST /api/v1/nfc/dashboard` refuses fields it does not know.
+  `nfc write-dashboard` of `tower-bridge-cli` 1.2.1 and 1.2.2 still sends the
+  channel and is refused, so update the command line tool with the app.
+- Local API: every response carries security headers
+  (`X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy`),
+  and one address gets at most 2 event streams with the read-only token.
+- Remote bridge: a module or a metric that a newer version on the other
+  computer reports and this one does not know no longer breaks the connection.
+
 ## 1.2.2 (2026-12-15)
 
 - A reading taken while the TOWER Bridge Module recovered from an I²C timeout

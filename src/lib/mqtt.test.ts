@@ -35,6 +35,32 @@ describe("MQTT topics", () => {
     expect(topics[0][1]).toBe("°C");
   });
 
+  it("numbers further sensors per quantity, altitude with its pressure", () => {
+    const further = (metric: SensorSource["metric"], sensor_id: string) => ({ ...src(metric, 0), sensor_id });
+    const topics = mqttTopics(
+      "tower",
+      [
+        src("temperature", 0),
+        further("temperature", "tmp112-48"),
+        further("temperature", "sht20-40"),
+        src("humidity", 0),
+        further("humidity", "sht20-40"),
+        further("pressure", "mpl3115a2-60"),
+      ],
+      null,
+    );
+    expect(topics.map(([t]) => t)).toEqual([
+      "tower/temperature/0",
+      "tower/humidity/0",
+      "tower/temperature/0/1",
+      "tower/temperature/0/2",
+      "tower/humidity/0/1",
+      "tower/pressure/0/1",
+      "tower/altitude/0/1",
+      "tower/status",
+    ]);
+  });
+
   it("is empty without sensors or relay", () => {
     expect(mqttTopics("tower", [], null)).toEqual([]);
   });

@@ -1137,12 +1137,13 @@ impl Worker {
                 .map(|due| now + due.saturating_sub(self.clock.now()));
             if let (Some(due), Some(s)) = (background, target.as_mut())
                 && due <= now
+                && let Err(e) = self.serve_background(s)
             {
-                if let Err(e) = self.serve_background(s) {
-                    return Flow::Lost(e);
-                }
-                continue;
+                return Flow::Lost(e);
             }
+            // After a background job this only looks for a command: the next
+            // job may be due already (bursts on both channels), and the
+            // commands must not wait for the last of them.
             let until = [pulse_due, background]
                 .into_iter()
                 .flatten()
@@ -1248,7 +1249,8 @@ mod tests {
     use crate::model::{ClimateRevision, DeviceErrorKind, ModuleKind, Values};
 
     fn recv_until<F: Fn(&AcqEvent) -> bool>(rx: &Receiver<AcqEvent>, f: F) -> Option<AcqEvent> {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        // Long enough for a busy CI runner; only a failing test waits for it.
+        let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if let Ok(ev) = rx.recv_timeout(Duration::from_millis(100))
                 && f(&ev)
@@ -1907,11 +1909,15 @@ mod tests {
     struct Unpluggable {
         inner: MockBus,
         gone: Arc<std::sync::atomic::AtomicBool>,
+        /// How long a transfer takes, in milliseconds.
+        pace: Arc<std::sync::atomic::AtomicU64>,
     }
 
     impl Unpluggable {
         fn check(&mut self) -> Result<(), BusError> {
             self.inner.log.clear();
+            let pace = self.pace.load(std::sync::atomic::Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(pace));
             if self.gone.load(std::sync::atomic::Ordering::Relaxed) {
                 Err(BusError::Hid("unplugged".into()))
             } else {
@@ -1973,6 +1979,7 @@ mod tests {
             Ok(Box::new(Unpluggable {
                 inner: bus,
                 gone: g.clone(),
+                pace: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (acq, rx) = spawn_fast(opener, 100);
@@ -1988,6 +1995,63 @@ mod tests {
         acq.shutdown(Duration::from_secs(2));
         assert!(
             started.elapsed() < Duration::from_secs(1),
+            "shutdown served"
+        );
+    }
+
+    #[test]
+    fn bursts_on_both_channels_keep_the_commands_served() {
+        let pace = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let transfers = pace.clone();
+        let opener: Opener = Box::new(move || {
+            let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+            bus.attach(
+                1,
+                crate::sensors::mpl3115a2::ADDR,
+                Box::new(crate::bus::mock::SimMpl3115a2::new(Arc::default())),
+            );
+            bus.attach(
+                1,
+                crate::relay::ADDR_DEFAULT,
+                Box::new(crate::bus::mock::SimTca9534a::new()),
+            );
+            Ok(Box::new(Unpluggable {
+                inner: bus,
+                gone: Arc::default(),
+                pace: transfers.clone(),
+            }) as Box<dyn I2cBus>)
+        });
+        let (tx, rx) = unbounded();
+        let config = AcqConfig {
+            interval: Duration::from_secs(3600),
+            ..AcqConfig::default()
+        };
+        let acq = match Acquisition::spawn(config, opener, Box::new(SystemClock::new()), tx) {
+            Ok(a) => a,
+            Err(e) => panic!("spawn failed: {e}"),
+        };
+        for channel in [0, 1] {
+            let reading = recv_until(
+                &rx,
+                |e| matches!(e, AcqEvent::Reading(r) if r.channel == channel),
+            );
+            assert!(reading.is_some(), "channel {channel} measured");
+        }
+        // The first bursts run now, for several seconds. The FT260 needs at
+        // least 10 ms for a transfer, so the fast conversion of one barometer
+        // is over before the other is served. Only from here on: at that pace
+        // the detection alone takes seconds.
+        pace.store(10, std::sync::atomic::Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(300));
+        let (reply, done) = crossbeam_channel::bounded(1);
+        let _ = acq.sender().send(AcqCommand::SetRelay(true, Some(reply)));
+        // Waiting for the bursts would take more than 20 s.
+        let answer = done.recv_timeout(Duration::from_secs(5));
+        assert!(matches!(answer, Ok(Ok(_))), "the relay waits: {answer:?}");
+        let started = Instant::now();
+        acq.shutdown(Duration::from_secs(10));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
             "shutdown served"
         );
     }
