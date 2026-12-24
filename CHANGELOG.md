@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 (unreleased)
+## 1.3.1 (2026-12-24)
 
 - Dashboard link on the NFC Tag, with different versions side by side:
   - `nfc write-dashboard` of `tower-bridge-cli` 1.2.0 to 1.2.2 works with a
