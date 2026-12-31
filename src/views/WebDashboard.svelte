@@ -9,7 +9,7 @@
   import { fill, t } from "../lib/i18n/index.svelte";
   import { mergeReading, pruneLatest } from "../lib/live.svelte";
   import { chartStyle } from "../lib/palette";
-  import { SPANS, type Span } from "../lib/time";
+  import { SPANS, isDue, type Span } from "../lib/time";
   import {
     METRICS,
     type ActiveAlert,
@@ -126,7 +126,7 @@
       case "reading": {
         latest = mergeReading(latest, data as Reading);
         const conf = SPANS.find((s) => s.key === span) ?? SPANS[2];
-        if (!group.hovering && Date.now() - lastFetch >= conf.refreshMs) load();
+        if (!group.hovering && isDue(lastFetch, conf.refreshMs)) load();
         break;
       }
       case "device":

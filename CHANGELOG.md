@@ -5,7 +5,8 @@
 - Relay pulses:
   - A pulse switches back also when the TOWER Relay Module does not answer at
     that moment (a bad contact): it is tried again every second. Until now
-    the relay could stay switched over.
+    the relay could stay switched over. The same for a pulse that fails
+    halfway through its start.
   - A command that fails while a pulse runs no longer cancels the pulse's
     switch back.
   - Stopping the program during a measurement ends a running pulse at once.
@@ -27,8 +28,8 @@
   setting keeps its state.
 - Dashboard: after a failed load the charts are loaded again with the next
   reading; a zoomed chart shows new readings; a failed save of the settings no
-  longer discards a change made after it; the values go on after the clock was
-  set back.
+  longer discards a change made after it; values and charts go on after the
+  clock was set back.
 - Dashboard for phones: no old values while the bridge is disconnected, and
   changed alert limits show without reopening the page.
 - Settings: a new interval or I²C channel chosen while switching between
@@ -37,8 +38,9 @@
 - MQTT: a retained value cleared just as the connection dropped is cleared
   again after reconnecting.
 - Local API: a client that does not read its answers no longer holds a
-  connection for ever; 64 of them blocked the server. Requests from other web
-  sites' pages are refused also when they carry no `Origin`. Errors are JSON
+  connection for ever; 64 of them blocked the server. A request that a browser
+  marks as sent by another web site's page is refused also when it carries no
+  `Origin`. Errors are JSON
   also for a wrong method, a bad path or a body that is too large, and a URL
   too long for the NFC Tag gives 400 instead of 500.
 - Remote bridge and command line: an alert or a module that a newer version on

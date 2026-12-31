@@ -17,7 +17,7 @@
   import { theme } from "../lib/theme.svelte";
   import { channelLabel, moduleLines, sourcesOf } from "../lib/source";
   import { METRICS, OPTIONAL_METRICS, type History, type Metric } from "../lib/types";
-  import { SPANS, type Span } from "../lib/time";
+  import { SPANS, isDue, type Span } from "../lib/time";
   import DeviceBanners from "./DeviceBanners.svelte";
 
   const SPAN_KEY = "tower-bridge.overview.span";
@@ -79,7 +79,7 @@
   $effect(() => {
     void live.tick;
     const conf = SPANS.find((s) => s.key === span) ?? SPANS[2];
-    if (!group.hovering && Date.now() - lastFetch >= conf.refreshMs) load();
+    if (!group.hovering && isDue(lastFetch, conf.refreshMs)) load();
   });
 
   const unit = $derived(live.settings?.temperature_unit ?? "celsius");

@@ -631,10 +631,13 @@ impl Settings {
         }
         let text = serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?;
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        // Never through a link someone left at this name (`create_new`): root
+        // may write here, and gives the file away.
+        options.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let write = || {
+            let _ = std::fs::remove_file(&tmp);
             let mut file = options.open(&tmp)?;
             #[cfg(unix)]
             keep_owner(&file, path);

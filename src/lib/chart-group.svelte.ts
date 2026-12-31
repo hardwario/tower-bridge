@@ -141,8 +141,9 @@ export function zoomDetail(group: ChartGroup, maxPoints: number, base: () => His
   let seq = 0;
   let shown = 0;
   let lastFetch = 0;
-  /** When the load shown was sent. */
+  /** When the load shown was sent, and the end of the base history then. */
   let loadedAt = 0;
+  let loadedFor = 0;
 
   $effect(() => {
     const z = group.zoom;
@@ -156,7 +157,8 @@ export function zoomDetail(group: ChartGroup, maxPoints: number, base: () => His
     const span = z[1] - z[0];
     // Still well covered by what is loaded: nothing to do.
     const d = detail;
-    const behind = d !== null && d.to > loadedAt && refreshed > loadedAt + 1;
+    // Compared with that base, not with the clock, which may be set back.
+    const behind = d !== null && d.to > loadedAt && refreshed !== loadedFor;
     if (
       d &&
       !behind &&
@@ -169,7 +171,7 @@ export function zoomDetail(group: ChartGroup, maxPoints: number, base: () => His
     // A margin on both sides keeps lines running to the edges and covers further panning.
     const pad = span / 2;
     // At most about five loads a second while dragging.
-    const wait = Math.max(0, 200 - (Date.now() - lastFetch));
+    const wait = Math.min(200, Math.max(0, 200 - (Date.now() - lastFetch)));
     const timer = setTimeout(async () => {
       const sent = (lastFetch = Date.now());
       const mine = ++seq;
@@ -180,6 +182,7 @@ export function zoomDetail(group: ChartGroup, maxPoints: number, base: () => His
         if (mine > shown) {
           shown = mine;
           loadedAt = sent;
+          loadedFor = refreshed;
           detail = h;
         }
       } catch (e) {

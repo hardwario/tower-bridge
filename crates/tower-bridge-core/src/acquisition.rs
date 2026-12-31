@@ -705,12 +705,11 @@ impl Worker {
             Some(p) if running == Some(target) => p.back,
             _ => !target,
         };
-        if !(running == Some(target) && current == Some(target))
-            && let Err(e) = self.switch_relay(bus, relay, target)
-        {
-            // The contacts may have moved before the error came: switch a
-            // relay in a known state back to it (a running pulse does so).
-            if self.pulse.is_none() && relay.is_some() && current == Some(back) {
+        if !(running == Some(target) && current == Some(target)) {
+            // The contacts may move before an error comes: a relay in a known
+            // state is switched back to it then (a running pulse does so).
+            // Set before switching, which forgets a relay without a pulse.
+            if self.pulse.is_none() && current == Some(back) {
                 self.pulse = Some(PendingPulse {
                     due: Instant::now(),
                     until: SystemTime::now(),
@@ -718,7 +717,7 @@ impl Worker {
                     retries: 0,
                 });
             }
-            return Err(e);
+            self.switch_relay(bus, relay, target)?;
         }
         // Timed from the moment the relay has switched (switching may first
         // wait for the coil capacitor to recharge).
@@ -841,8 +840,10 @@ impl Worker {
                 used |= self.relay_command(bus, relay, cmd);
             }
             // The stop waits for the end of the cycle, and the program only a
-            // few seconds for the stop: end a running pulse now.
-            if self.pulse.is_some()
+            // few seconds for the stop: end a running pulse now. Tried again
+            // every second, as ever, not in every slice: a bad contact would
+            // use up all attempts at once.
+            if self.pulse.is_some_and(|p| p.retries == 0)
                 && self
                     .deferred
                     .iter()
@@ -1973,8 +1974,9 @@ mod tests {
         gone: Arc<std::sync::atomic::AtomicBool>,
         /// How long a transfer takes, in milliseconds.
         pace: Arc<std::sync::atomic::AtomicU64>,
-        /// No module acknowledges its address.
-        nack: Arc<std::sync::atomic::AtomicBool>,
+        /// Which transfer from now on is the first that no module
+        /// acknowledges; 0 for none.
+        nack: Arc<std::sync::atomic::AtomicU64>,
     }
 
     impl Unpluggable {
@@ -1984,10 +1986,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(pace));
             if self.gone.load(std::sync::atomic::Ordering::Relaxed) {
                 Err(BusError::Hid("unplugged".into()))
-            } else if self.nack.load(std::sync::atomic::Ordering::Relaxed) {
-                Err(BusError::AddrNack)
             } else {
-                Ok(())
+                match self.nack.load(std::sync::atomic::Ordering::Relaxed) {
+                    0 => Ok(()),
+                    1 => Err(BusError::AddrNack),
+                    n => {
+                        self.nack.store(n - 1, std::sync::atomic::Ordering::Relaxed);
+                        Ok(())
+                    }
+                }
             }
         }
     }
@@ -2071,9 +2078,9 @@ mod tests {
         Worker,
         Unpluggable,
         Option<RelayModule>,
-        Arc<std::sync::atomic::AtomicBool>,
+        Arc<std::sync::atomic::AtomicU64>,
     ) {
-        let nack = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let nack = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let mut inner = MockBus::new();
         inner.attach(
             0,
@@ -2121,17 +2128,17 @@ mod tests {
         let r = w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE);
         assert!(r.is_ok(), "{r:?}");
         // A bad contact at the very end of the pulse.
-        nack.store(true, Relaxed);
+        nack.store(1, Relaxed);
         w.finish_pulse(&mut bus, &mut relay);
         assert!(w.pulse.is_some_and(|p| p.retries == 1), "{:?}", w.pulse);
-        nack.store(false, Relaxed);
+        nack.store(0, Relaxed);
         w.finish_pulse(&mut bus, &mut relay);
         assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
 
         // A module that is gone for good is given up after the last attempt.
         let r = w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE);
         assert!(r.is_ok(), "{r:?}");
-        nack.store(true, Relaxed);
+        nack.store(1, Relaxed);
         for _ in 0..=PULSE_RETRIES {
             assert!(relay.is_some());
             w.finish_pulse(&mut bus, &mut relay);
@@ -2146,7 +2153,7 @@ mod tests {
         let minute = Duration::from_secs(60);
         let r = w.start_pulse(&mut bus, &mut relay, None, minute);
         assert!(r.is_ok(), "{r:?}");
-        nack.store(true, Relaxed);
+        nack.store(1, Relaxed);
         for cmd in [
             AcqCommand::SetRelay(true, None),
             AcqCommand::PulseRelay {
@@ -2158,7 +2165,7 @@ mod tests {
             w.relay_command(&mut bus, &mut relay, cmd);
             assert!(w.pulse.is_some_and(|p| p.back), "still switches back");
         }
-        nack.store(false, Relaxed);
+        nack.store(0, Relaxed);
         w.relay_command(&mut bus, &mut relay, AcqCommand::SetRelay(true, None));
         assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
     }
@@ -2174,6 +2181,46 @@ mod tests {
         assert!(w.measure_idle(&mut bus, &mut relay, until));
         assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
         assert_eq!(w.deferred.len(), 1, "the stop itself waits");
+    }
+
+    #[test]
+    fn a_bad_contact_during_a_stop_does_not_use_up_the_attempts() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+        let hour = Duration::from_secs(3600);
+        let r = w.start_pulse(&mut bus, &mut relay, None, hour);
+        assert!(r.is_ok(), "{r:?}");
+        w.deferred.push_back(AcqCommand::Shutdown);
+        nack.store(1, Relaxed);
+        let until = w.clock.now() + Duration::from_secs(1);
+        w.measure_idle(&mut bus, &mut relay, until);
+        assert!(w.pulse.is_some_and(|p| p.retries == 1), "{:?}", w.pulse);
+        // The contact is back when the cycle ends and the worker closes.
+        nack.store(0, Relaxed);
+        w.finish_pulse(&mut bus, &mut relay);
+        assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+    }
+
+    #[test]
+    fn a_pulse_that_fails_to_start_switches_back() {
+        use std::sync::atomic::Ordering::Relaxed;
+        // The contact goes bad at every transfer of the start in turn, also
+        // after the one that drives the coil.
+        let mut failed = 0;
+        for n in 1..20 {
+            let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+            nack.store(n, Relaxed);
+            if w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE).is_ok() {
+                break;
+            }
+            failed += 1;
+            assert!(relay.is_some(), "transfer {n}");
+            assert!(w.pulse.is_some_and(|p| p.back && p.left().is_zero()));
+            nack.store(0, Relaxed);
+            w.finish_pulse(&mut bus, &mut relay);
+            assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+        }
+        assert!((3..19).contains(&failed), "{failed}");
     }
 
     #[test]
