@@ -22,10 +22,10 @@ const NOT_YET: &str = "(made at the first start)";
 fn current(file: &std::path::Path) -> Result<(Value, Option<String>)> {
     let (settings, problem) = Settings::read_checked(file);
     if let Some(problem) = &problem {
-        eprintln!(
+        crate::note(format_args!(
             "warning: {} has problems, some values are defaults: {problem}",
             file.display()
-        );
+        ));
     }
     let mut v = serde_json::to_value(settings)?;
     if !file.exists() {

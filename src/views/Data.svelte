@@ -11,7 +11,7 @@
   import { excelDateTimeFormat, fmtDateTime, fmtDuration, fmtValue } from "../lib/format";
   import { fill, plural, t } from "../lib/i18n/index.svelte";
   import { live } from "../lib/live.svelte";
-  import { SPANS, fromLocalInput, toLocalInput, type Span } from "../lib/time";
+  import { SPANS, fromLocalInput, isDue, toLocalInput, type Span } from "../lib/time";
   import { channelLabel, furtherSensors, metricChannels } from "../lib/source";
   import { METRICS, type ExportResult, type History } from "../lib/types";
   import { unitLabel } from "../lib/units";
@@ -59,9 +59,11 @@
       history = h;
       error = null;
     } catch (e) {
+      if (mine !== loads) return;
       error = errorMessage(e);
+      lastFetch = 0; // tried again with the next reading
     } finally {
-      loading = false;
+      if (mine === loads) loading = false;
     }
   }
 
@@ -74,7 +76,7 @@
   $effect(() => {
     void live.tick;
     const span = SPANS.find((s) => s.key === range);
-    if (span && Date.now() - lastFetch >= span.refreshMs) load();
+    if (span && isDue(lastFetch, span.refreshMs)) load();
   });
 
   let stop: (() => void) | null = null;

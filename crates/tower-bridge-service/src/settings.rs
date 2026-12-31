@@ -631,16 +631,43 @@ impl Settings {
         }
         let text = serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?;
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        // Never through a link someone left at this name (`create_new`): root
+        // may write here, and gives the file away.
+        options.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&tmp)?;
-        file.write_all(text.as_bytes())?;
-        // Without it, a power cut right after the rename can leave an empty
-        // file, and the next start would fall back to the defaults.
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, path)
+        let write = || {
+            let _ = std::fs::remove_file(&tmp);
+            let mut file = options.open(&tmp)?;
+            #[cfg(unix)]
+            keep_owner(&file, path);
+            file.write_all(text.as_bytes())?;
+            // Without it, a power cut right after the rename can leave an empty
+            // file, and the next start would fall back to the defaults.
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&tmp, path)
+        };
+        let result = write();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result
+    }
+}
+
+/// Give the new settings file to the owner of the old one, or of its folder:
+/// after `config set` as root (`sudo`), the service's user could not read its
+/// settings and would start with the defaults. Fails for anyone but root,
+/// who then owns both anyway.
+#[cfg(unix)]
+fn keep_owner(file: &std::fs::File, path: &Path) {
+    use std::os::unix::fs::{MetadataExt, fchown};
+    let old = std::fs::metadata(path)
+        .ok()
+        .or_else(|| std::fs::metadata(path.parent()?).ok());
+    if let Some(old) = old {
+        let _ = fchown(file, Some(old.uid()), Some(old.gid()));
     }
 }
 
@@ -1291,6 +1318,17 @@ mod tests {
         assert!(v["mqtt"].get("mode").is_none(), "{text}");
         assert!(!text.contains("interval_s"), "{text}");
         assert!(!text.contains("\"color\""), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_copy_behind() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        // A folder in the file's place: the rename fails.
+        let file = dir.path().join("settings.json");
+        std::fs::create_dir(&file)?;
+        assert!(Settings::default().save(&file).is_err());
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
         Ok(())
     }
 

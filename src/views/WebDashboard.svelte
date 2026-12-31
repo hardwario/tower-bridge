@@ -9,7 +9,7 @@
   import { fill, t } from "../lib/i18n/index.svelte";
   import { mergeReading, pruneLatest } from "../lib/live.svelte";
   import { chartStyle } from "../lib/palette";
-  import { SPANS, type Span } from "../lib/time";
+  import { SPANS, isDue, type Span } from "../lib/time";
   import {
     METRICS,
     type ActiveAlert,
@@ -58,9 +58,11 @@
       .filter((r) => METRICS.some((m) => shows(m) && r[m] != null))
       .reduce<number | null>((m, r) => (m === null || r.ts > m ? r.ts : m), null),
   );
+  // Without the bridge there are no current values, as in the app.
+  const current = $derived(device.status === "ready" ? latest : []);
   const cards = $derived(
     METRICS.filter(shows)
-      .map((m) => ({ m, lines: panelLines(device, m, history, history, latest, group.zoom) }))
+      .map((m) => ({ m, lines: panelLines(device, m, history, history, current, group.zoom) }))
       .filter((c) => c.lines.length > 0),
   );
 
@@ -82,13 +84,18 @@
     lastFetch = now;
     const mine = ++loads;
     try {
-      const h = await getJson<History>(`/api/v1/readings?from=${now - conf.ms}&to=${now + 1}&max_points=240`, token);
+      const [h, alerts] = await Promise.all([
+        getJson<History>(`/api/v1/readings?from=${now - conf.ms}&to=${now + 1}&max_points=240`, token),
+        getJson<{ rules: AlertRules }>("/api/v1/alerts", token), // the limits may have changed
+      ]);
       if (mine !== loads) return;
       history = h;
+      rules = alerts.rules;
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(null, h);
       group.loaded = dataExtent(h);
     } catch (e) {
+      if (mine === loads) lastFetch = 0; // tried again with the next reading
       if (!unauthorized(e)) console.error(e);
     }
   }
@@ -119,7 +126,7 @@
       case "reading": {
         latest = mergeReading(latest, data as Reading);
         const conf = SPANS.find((s) => s.key === span) ?? SPANS[2];
-        if (!group.hovering && Date.now() - lastFetch >= conf.refreshMs) load();
+        if (!group.hovering && isDue(lastFetch, conf.refreshMs)) load();
         break;
       }
       case "device":

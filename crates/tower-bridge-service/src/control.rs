@@ -23,24 +23,28 @@ impl ServiceState {
         &self,
         change: impl FnOnce(&mut Settings),
     ) -> std::io::Result<Arc<Settings>> {
+        let Ok(saved) = self.try_update_settings(|s| {
+            change(s);
+            Ok::<(), std::convert::Infallible>(())
+        });
+        saved
+    }
+
+    /// Change part of the current settings, or nothing when `change` fails.
+    pub fn try_update_settings<E>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<(), E>,
+    ) -> Result<std::io::Result<Arc<Settings>>, E> {
         let _guard = self.settings_lock.lock();
         let mut s = (*self.settings()).clone();
-        change(&mut s);
-        self.apply_locked(s)
+        change(&mut s)?;
+        Ok(self.apply_locked(s))
     }
 
     fn apply_locked(&self, new: Settings) -> std::io::Result<Arc<Settings>> {
         let new = Arc::new(new.validated());
         new.save(&self.paths.settings_file())?;
         let old = std::mem::replace(&mut *self.settings.write(), new.clone());
-        if old.sample_interval_ms != new.sample_interval_ms {
-            let _ = self.send(AcqCommand::SetInterval(Duration::from_millis(
-                new.sample_interval_ms,
-            )));
-        }
-        if old.i2c_channel != new.i2c_channel {
-            let _ = self.send(AcqCommand::SetChannel(new.i2c_channel));
-        }
         let _ = self.hub_tx.send(HubMsg::SettingsChanged {
             old: old.clone(),
             new: new.clone(),
@@ -93,7 +97,7 @@ impl ServiceState {
         Ok(self.shown_settings())
     }
 
-    fn send(&self, cmd: AcqCommand) -> Result<(), AcqError> {
+    pub(crate) fn send(&self, cmd: AcqCommand) -> Result<(), AcqError> {
         match &*self.source.lock() {
             Some((acq, _)) => acq
                 .sender()
@@ -223,6 +227,30 @@ impl ServiceState {
 }
 
 /// Carry out relay commands received over MQTT, when allowed.
+/// A burst (a looping automation) switches once: the last command waiting for
+/// the relay's channel wins, as with the other ways in. Those for a channel
+/// without a relay are ignored and must not take its place.
+fn last_for_channel(
+    commands: impl Iterator<Item = MqttCommand>,
+    relay_channel: Option<u8>,
+) -> Option<MqttCommand> {
+    let mut last: Option<MqttCommand> = None;
+    for cmd in commands {
+        if relay_channel != Some(cmd.channel()) {
+            warn_rarely(&format!(
+                "ignored MQTT relay command: no Relay Module on I2C channel {}",
+                cmd.channel()
+            ));
+            continue;
+        }
+        last = Some(match &last {
+            Some(replaced) => cmd.replace(replaced),
+            None => cmd,
+        });
+    }
+    last
+}
+
 pub(crate) fn spawn_mqtt_commands(
     state: Arc<ServiceState>,
     rx: Receiver<MqttCommand>,
@@ -230,25 +258,17 @@ pub(crate) fn spawn_mqtt_commands(
     std::thread::Builder::new()
         .name("mqtt-commands".into())
         .spawn(move || {
-            while let Ok(mut cmd) = rx.recv() {
-                // A burst (a looping automation) switches once: the last
-                // command waiting wins, as with the other ways in.
-                while let Ok(next) = rx.try_recv() {
-                    cmd = next;
-                }
+            while let Ok(cmd) = rx.recv() {
                 let mqtt = state.settings().mqtt.clone();
                 if !(mqtt.enabled && mqtt.allow_control) {
                     warn_rarely("ignored MQTT relay command: relay control over MQTT is off");
                     continue;
                 }
                 let relay_channel = state.relay.read().map(|r| r.channel);
-                if relay_channel != Some(cmd.channel()) {
-                    warn_rarely(&format!(
-                        "ignored MQTT relay command: no Relay Module on I2C channel {}",
-                        cmd.channel()
-                    ));
+                let waiting = std::iter::once(cmd).chain(rx.try_iter());
+                let Some(cmd) = last_for_channel(waiting, relay_channel) else {
                     continue;
-                }
+                };
                 let result = match cmd {
                     MqttCommand::SetRelay { state: on, .. } => state.set_relay(on),
                     MqttCommand::PulseRelay {
@@ -263,4 +283,32 @@ pub(crate) fn spawn_mqtt_commands(
             }
         })
         .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn a_command_for_a_channel_without_a_relay_replaces_none() {
+        let set = |channel, state| MqttCommand::SetRelay { channel, state };
+        let pulse = |state| MqttCommand::PulseRelay {
+            channel: 0,
+            state,
+            duration: Some(Duration::from_secs(1)),
+        };
+        let last = |commands: &[MqttCommand]| last_for_channel(commands.iter().cloned(), Some(0));
+        assert_eq!(last(&[set(0, true), set(1, false)]), Some(set(0, true)));
+        assert_eq!(last(&[set(0, true), set(0, false)]), Some(set(0, false)));
+        assert_eq!(last(&[set(1, true)]), None);
+        // The set never runs, so the pulse goes the way it would have after it.
+        assert_eq!(last(&[set(0, true), pulse(None)]), Some(pulse(Some(false))));
+        assert_eq!(
+            last(&[set(0, true), pulse(Some(true))]),
+            Some(pulse(Some(true)))
+        );
+        assert_eq!(last_for_channel([set(0, true)].into_iter(), None), None);
+    }
 }

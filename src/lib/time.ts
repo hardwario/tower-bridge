@@ -13,6 +13,11 @@ export const SPANS: { key: Span; ms: number; refreshMs: number }[] = [
   { key: "365d", ms: 365 * DAY, refreshMs: 3_600_000 },
 ];
 
+/** Whether a load from `last` is `ms` old, or from the future (the clock was set back). */
+export function isDue(last: number, ms: number, now = Date.now()): boolean {
+  return now < last || now - last >= ms;
+}
+
 export function startOfDay(ts = Date.now()): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);

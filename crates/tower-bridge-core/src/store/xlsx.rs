@@ -272,17 +272,17 @@ pub fn write_xlsx(
     let mut part = path.as_os_str().to_owned();
     part.push(".part");
     let part = std::path::PathBuf::from(part);
-    match workbook.save(&part) {
-        Ok(()) => {
-            std::fs::rename(&part, path)?;
-            progress(n, total);
-            Ok(n)
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&part);
-            Err(xlsx_err(e))
-        }
+    let result = workbook
+        .save(&part)
+        .map_err(xlsx_err)
+        // Fails on Windows while Excel has the old file open.
+        .and_then(|()| Ok(std::fs::rename(&part, path)?));
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
     }
+    progress(n, total);
+    Ok(n)
 }
 
 #[cfg(test)]

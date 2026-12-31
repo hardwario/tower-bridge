@@ -13,7 +13,7 @@ use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
 use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
 use tower_bridge_core::api::{Body, read_body, send, tls};
 use tower_bridge_core::gps::GpsInfo;
-use tower_bridge_core::model::{DeviceState, Metric, Reading};
+use tower_bridge_core::model::{DeviceState, Metric, Reading, known_entries};
 use tower_bridge_core::nfc::NfcInfo;
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{AlertLogEntry, History};
@@ -71,6 +71,7 @@ pub struct Status {
     #[serde(default)]
     pub mqtt: Option<MqttState>,
     pub sample_interval_ms: u64,
+    #[serde(deserialize_with = "known_entries")]
     pub active_alerts: Vec<ActiveAlert>,
 }
 
@@ -409,6 +410,35 @@ mod tests {
             }
         });
         Ok((address, rx))
+    }
+
+    #[test]
+    fn metrics_and_modules_of_a_newer_instance_do_not_fail_the_answer() -> TestResult {
+        let alert = |metric: &str| {
+            json!({ "metric": metric, "channel": 0, "bound": "high", "value": 1.0,
+                "threshold": 0.5, "since": 0 })
+        };
+        let status: Status = serde_json::from_value(json!({
+            "version": "9.0.0",
+            "device": { "status": "searching" },
+            "relay": null,
+            "sample_interval_ms": 10_000,
+            "active_alerts": [alert("temperature"), alert("radiation")],
+        }))?;
+        assert_eq!(status.active_alerts.len(), 1);
+        let source = |module: &str| {
+            json!({ "metric": "temperature", "channel": 0, "module": module, "sensor": "TMP112",
+                "address": 0x48 })
+        };
+        let found: RescanOutcome = serde_json::from_value(json!({
+            "status": "found",
+            "sources": [source("temperature_tag"), source("module_of_2030")],
+        }))?;
+        let RescanOutcome::Found { sources } = found else {
+            panic!("{found:?}");
+        };
+        assert_eq!(sources.len(), 1);
+        Ok(())
     }
 
     #[test]

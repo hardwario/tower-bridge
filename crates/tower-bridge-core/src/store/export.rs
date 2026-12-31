@@ -169,16 +169,15 @@ pub fn write_atomically<T, E: From<std::io::Error>>(
     let mut part = path.as_os_str().to_owned();
     part.push(".part");
     let part = std::path::PathBuf::from(part);
-    match File::create(&part).map_err(E::from).and_then(write) {
-        Ok(v) => {
-            std::fs::rename(&part, path)?;
-            Ok(v)
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&part);
-            Err(e)
-        }
+    let result = File::create(&part)
+        .map_err(E::from)
+        .and_then(write)
+        // Fails on Windows while another program has the old file open.
+        .and_then(|v| Ok(std::fs::rename(&part, path).map(|()| v)?));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
     }
+    result
 }
 
 #[cfg(test)]

@@ -125,11 +125,11 @@ pub fn export(ctx: &Ctx, args: &ExportArgs) -> Result<()> {
         .output
         .as_ref()
         .map_or("stdout".to_string(), |p| p.display().to_string());
-    eprintln!(
+    crate::note(format_args!(
         "{rows} readings from {} to {} written to {to_where}.",
         output::time(from),
         output::time(to)
-    );
+    ));
     Ok(())
 }
 

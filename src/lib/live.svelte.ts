@@ -125,7 +125,7 @@ class Live {
     if (!fresh.has("api")) this.api = s.api;
     if (!fresh.has("alerts")) this.activeAlerts = s.active_alerts;
     if (!fresh.has("update") && s.update) this.update = s.update;
-    for (const r of s.latest ?? []) this.pushReading(r);
+    for (const r of s.latest ?? []) this.pushReading(r, true);
     this.ready = true;
   }
 
@@ -156,9 +156,9 @@ class Live {
     }
   }
 
-  private pushReading(r: Reading) {
+  private pushReading(r: Reading, snapshot = false) {
     if (this.switching) return;
-    const merged = mergeReading(this.latest, r);
+    const merged = mergeReading(this.latest, r, snapshot);
     if (merged === this.latest) return;
     this.latest = merged;
     this.tick++;
@@ -167,8 +167,8 @@ class Live {
   /**
    * Persist settings: shown at once, saved one after another. Each save
    * sends what the page shows then, so quick changes in a row all arrive;
-   * only the reply to the last one replaces the page's settings. A failed
-   * save puts back what the backend has and says why.
+   * only the reply to the last one replaces the page's settings. When the
+   * last one fails, the page puts back what the backend has and says why.
    */
   async save(mutate: (s: Settings) => void): Promise<void> {
     if (!this.settings) return;
@@ -185,6 +185,8 @@ class Live {
         if (this.pending === 1) this.setSettings(this.held ?? saved);
       } catch (e) {
         this.saveError = errorMessage(e);
+        // The next save sends this change again, with the later one.
+        if (this.pending > 1) return;
         try {
           this.setSettings((await api.snapshot()).settings);
         } catch {
@@ -219,10 +221,15 @@ class Live {
   }
 }
 
-export function mergeReading(latest: Reading[], r: Reading): Reading[] {
+/**
+ * The latest readings with `r` in place. Readings come in order, also when the
+ * clock was set back; only those of the start `snapshot` may be older than what
+ * is here.
+ */
+export function mergeReading(latest: Reading[], r: Reading, snapshot = false): Reading[] {
   const same = (x: Reading) => x.channel === r.channel && x.sensor_id === r.sensor_id;
   const known = latest.find(same);
-  if (known && known.ts > r.ts) return latest; // an older reading (the snapshot's) arrived late
+  if (snapshot && known && known.ts > r.ts) return latest;
   return [...latest.filter((x) => !same(x)), r].sort(
     (a, b) => a.channel - b.channel || (a.sensor_id ?? "").localeCompare(b.sensor_id ?? ""),
   );

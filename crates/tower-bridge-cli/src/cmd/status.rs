@@ -1,6 +1,6 @@
 //! `status`, `identify` and `rescan`.
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,11 +25,11 @@ pub fn session(ctx: &Ctx) -> Result<(Access, Snapshot)> {
     // The first measurement takes a few seconds; say so in a terminal.
     let note = matches!(access, Access::Local(_)) && std::io::stderr().is_terminal();
     if note {
-        eprint!("Measuring…");
+        let _ = write!(std::io::stderr(), "Measuring…");
     }
     let snap = access.settle(SETTLE);
     if note {
-        eprint!("\r\x1b[K");
+        let _ = write!(std::io::stderr(), "\r\x1b[K");
     }
     Ok((access, snap?))
 }

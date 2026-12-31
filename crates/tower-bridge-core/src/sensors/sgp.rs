@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::{debug, info, warn};
 
 use super::crc::crc8;
-use crate::bus::{BusError, Clock, I2cBus};
+use crate::bus::{BusError, Clock, I2cBus, Taken};
 use crate::model::{Metric, ModuleKind};
 
 pub const ADDR: u8 = 0x58;
@@ -141,7 +141,7 @@ pub struct Sgp {
     baseline_at: Duration,
     /// Clock time of the start.
     started: Duration,
-    value: Option<(f64, Option<f64>, Duration)>,
+    value: Option<(f64, Option<f64>, Taken)>,
     failures: u8,
     store: Option<PathBuf>,
 }
@@ -227,13 +227,13 @@ impl Sgp {
 
     pub fn value(&self, now: Duration, max_age: Duration) -> Option<f64> {
         self.value
-            .filter(|(_, _, at)| now.saturating_sub(*at) <= max_age)
+            .filter(|(_, _, at)| at.within(now, max_age))
             .map(|(tvoc, _, _)| tvoc)
     }
 
     pub fn eco2(&self, now: Duration, max_age: Duration) -> Option<f64> {
         self.value
-            .filter(|(_, _, at)| now.saturating_sub(*at) <= max_age)
+            .filter(|(_, _, at)| at.within(now, max_age))
             .and_then(|(_, eco2, _)| eco2)
     }
 
@@ -260,7 +260,7 @@ impl Sgp {
                 let preheating = clock.now().saturating_sub(self.started) < spec.preheat;
                 let sample = sample.filter(|(tvoc, _)| !(preheating && *tvoc == 0.0));
                 if let Some((tvoc, eco2)) = sample {
-                    self.value = Some((tvoc, eco2, clock.now()));
+                    self.value = Some((tvoc, eco2, Taken::now(clock)));
                 }
                 if clock.now() >= self.baseline_at {
                     self.baseline_at = clock.now() + BASELINE_EVERY;

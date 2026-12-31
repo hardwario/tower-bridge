@@ -8,10 +8,10 @@ use tower_bridge_core::nfc::{MAX_URL, NfcInfo, with_scheme};
 use tower_bridge_core::relay::RelayInfo;
 
 use super::status::{gps_summary, relay_text, session};
-use super::{Out, line};
+use super::{Out, line, unless_reader_left};
 use crate::access::{Access, Ctx, device_failure};
 use crate::cli::{NfcAction, RelayAction, RelayState};
-use crate::{exit, output};
+use crate::{exit, note, output};
 
 fn print_relay(out: Out, r: &RelayInfo) -> Result<()> {
     if out.json {
@@ -56,14 +56,17 @@ pub fn relay(ctx: &Ctx, out: Out, action: Option<RelayAction>) -> Result<()> {
             Some(RelayAction::False) => Some(access.set_relay(false)?),
             Some(RelayAction::Pulse { state, ms }) => {
                 let info = access.pulse_relay(state.map(|s| s == RelayState::True), ms)?;
-                print_relay(out, &info)?;
+                // Waits for the end of the pulse also when nobody reads this.
+                let printed = print_relay(out, &info);
                 // The service here switches the relay back: it must run
                 // until the pulse ends. Ctrl+C ends the pulse now, so the
                 // relay is never left switched over.
                 if let (Access::Local(_), Some(until)) = (&access, info.pulse_until) {
                     let left = until - tower_bridge_core::acquisition::unix_ms();
                     if left > 0 {
-                        eprintln!("Waiting for the pulse to end; Ctrl+C ends it now.");
+                        note(format_args!(
+                            "Waiting for the pulse to end; Ctrl+C ends it now."
+                        ));
                         let stop = crate::stop::receiver();
                         let wait = Duration::from_millis(left.unsigned_abs() + 400);
                         if stop.recv_timeout(wait).is_ok() {
@@ -84,7 +87,7 @@ pub fn relay(ctx: &Ctx, out: Out, action: Option<RelayAction>) -> Result<()> {
                         }
                     }
                 }
-                return Ok(());
+                return printed;
             }
         };
         match info {
@@ -93,7 +96,7 @@ pub fn relay(ctx: &Ctx, out: Out, action: Option<RelayAction>) -> Result<()> {
         }
     })();
     access.close();
-    result
+    unless_reader_left(result)
 }
 
 pub fn gps(ctx: &Ctx, out: Out) -> Result<()> {
@@ -216,7 +219,9 @@ pub fn nfc(ctx: &Ctx, out: Out, action: Option<NfcAction>) -> Result<()> {
     })();
     access.close();
     if result.is_ok() && action.is_some() && !out.json {
-        eprintln!("Written; phones open it when they touch the tag.");
+        note(format_args!(
+            "Written; phones open it when they touch the tag."
+        ));
     }
     result
 }

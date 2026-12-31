@@ -62,9 +62,18 @@ pub fn failure(code: u8, message: impl Into<String>, hint: Option<&str>) -> anyh
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
-    // `watch` ends cleanly on a closed pipe (`watch | head`) to release the
-    // bridge; everything else dies quietly on SIGPIPE, as Unix tools do.
-    if !matches!(cli.command, Some(cli::Command::Watch { .. })) {
+    // These go on or end cleanly on a closed pipe (`watch | head`, `run 2>&1
+    // | tee`), to release the bridge and switch a relay pulse back; everything
+    // else dies quietly on SIGPIPE, as Unix tools do.
+    if !matches!(
+        cli.command,
+        None | Some(
+            cli::Command::Dashboard
+                | cli::Command::Run
+                | cli::Command::Watch { .. }
+                | cli::Command::Relay { .. }
+        )
+    ) {
         restore_sigpipe();
     }
     match cmd::run(cli) {
@@ -74,15 +83,19 @@ fn main() -> ExitCode {
                 Some(f) => (f.code, f.hint.clone()),
                 None => (exit::ERROR, None),
             };
-            // Not `eprintln!`: it panics when stderr is a terminal that is gone.
-            let mut stderr = std::io::stderr();
-            let _ = writeln!(stderr, "error: {e:#}");
+            note(format_args!("error: {e:#}"));
             if let Some(hint) = hint {
-                let _ = writeln!(stderr, "hint: {hint}");
+                note(format_args!("hint: {hint}"));
             }
             ExitCode::from(code)
         }
     }
+}
+
+/// A line on stderr. Not `eprintln!`: it panics when nobody reads stderr any
+/// more (a closed pipe, a terminal that is gone).
+pub fn note(text: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
 
 /// Rust ignores SIGPIPE, which turns a closed pipe (`tower-bridge-cli watch |
@@ -117,5 +130,7 @@ pub fn init_logging(verbose: u8, service: bool) {
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none())
         .with_target(false)
+        // It would report a closed stderr with `eprintln!`, which panics.
+        .log_internal_errors(false)
         .try_init();
 }

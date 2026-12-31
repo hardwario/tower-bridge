@@ -127,9 +127,11 @@ export function panBounds(range: { first: number; last: number } | null, h: Hist
  * Loads the zoomed or panned window at full resolution, so zooming reveals
  * detail and panning reaches data outside the selected span. Call during
  * component initialisation; `view(base)` returns the loaded data while it
- * overlaps the window, otherwise the base history.
+ * overlaps the window, otherwise the base history. `base` is the history of the
+ * selected span: when it was loaded again, a window that reaches the present
+ * has new readings too.
  */
-export function zoomDetail(group: ChartGroup, maxPoints: number) {
+export function zoomDetail(group: ChartGroup, maxPoints: number, base: () => History | null) {
   // Replaced whole, never changed in place: no deep reactivity needed.
   let detail = $state.raw<History | null>(null);
   // Loads are numbered as they are sent. An answer is shown unless a later
@@ -139,9 +141,13 @@ export function zoomDetail(group: ChartGroup, maxPoints: number) {
   let seq = 0;
   let shown = 0;
   let lastFetch = 0;
+  /** When the load shown was sent, and the end of the base history then. */
+  let loadedAt = 0;
+  let loadedFor = 0;
 
   $effect(() => {
     const z = group.zoom;
+    const refreshed = base()?.to ?? 0;
     if (!z) {
       // Answers still under way are no longer wanted.
       shown = ++seq;
@@ -151,15 +157,23 @@ export function zoomDetail(group: ChartGroup, maxPoints: number) {
     const span = z[1] - z[0];
     // Still well covered by what is loaded: nothing to do.
     const d = detail;
-    if (d && d.from / 1000 <= z[0] - span * 0.2 && d.to / 1000 >= z[1] + span * 0.2 && d.to - d.from < span * 4000) {
+    // Compared with that base, not with the clock, which may be set back.
+    const behind = d !== null && d.to > loadedAt && refreshed !== loadedFor;
+    if (
+      d &&
+      !behind &&
+      d.from / 1000 <= z[0] - span * 0.2 &&
+      d.to / 1000 >= z[1] + span * 0.2 &&
+      d.to - d.from < span * 4000
+    ) {
       return;
     }
     // A margin on both sides keeps lines running to the edges and covers further panning.
     const pad = span / 2;
     // At most about five loads a second while dragging.
-    const wait = Math.max(0, 200 - (Date.now() - lastFetch));
+    const wait = Math.min(200, Math.max(0, 200 - (Date.now() - lastFetch)));
     const timer = setTimeout(async () => {
-      lastFetch = Date.now();
+      const sent = (lastFetch = Date.now());
       const mine = ++seq;
       try {
         const from = Math.floor((z[0] - pad) * 1000);
@@ -167,6 +181,8 @@ export function zoomDetail(group: ChartGroup, maxPoints: number) {
         const h = await api.history(from, to, maxPoints * 2);
         if (mine > shown) {
           shown = mine;
+          loadedAt = sent;
+          loadedFor = refreshed;
           detail = h;
         }
       } catch (e) {

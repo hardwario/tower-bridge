@@ -227,8 +227,9 @@ would overwrite the change.
 
 `tower-bridge-cli run` records the history, checks the alert limits, publishes
 to MQTT and serves the API, as the settings say. It logs to stderr. It stops
-on Ctrl+C, SIGTERM or SIGHUP: it saves the sensors' state, sends MQTT
-`offline` and switches the LED off. Configure it before the first start, for
+on Ctrl+C, SIGTERM or SIGHUP: it switches a running relay pulse back, saves
+the sensors' state, sends MQTT `offline` and switches the LED off. It goes on
+when the program that reads its log ends (`run 2>&1 | tee log`). Configure it before the first start, for
 example:
 
 ```sh

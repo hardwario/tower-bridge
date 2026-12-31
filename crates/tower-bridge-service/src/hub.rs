@@ -8,7 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select, tick};
-use tower_bridge_core::acquisition::AcqEvent;
+use tower_bridge_core::acquisition::{AcqCommand, AcqEvent};
 use tower_bridge_core::alerts::{ActiveAlert, AlertEngine, AlertEvent};
 use tower_bridge_core::api::ApiEvent;
 use tower_bridge_core::gps::GpsInfo;
@@ -420,7 +420,8 @@ impl Hub {
             _ => None,
         };
         if let Some(publisher) = self.publisher() {
-            let mut result = publisher.publish_status(true);
+            let mut result = publisher.repeat_clears();
+            result = result.and(publisher.publish_status(true));
             if let Some(sources) = &sources {
                 result = result.and(publisher.retain_sources(sources, &[]));
             }
@@ -573,6 +574,15 @@ impl Hub {
                     warn!("cannot start measuring: {e}");
                 }
             }
+        }
+        // Sent from here, in order with the switch between bridges: a change
+        // made during one reached the old source and was lost.
+        if old.sample_interval_ms != new.sample_interval_ms {
+            let interval = Duration::from_millis(new.sample_interval_ms);
+            let _ = self.state.send(AcqCommand::SetInterval(interval));
+        }
+        if old.i2c_channel != new.i2c_channel {
+            let _ = self.state.send(AcqCommand::SetChannel(new.i2c_channel));
         }
         if old.alerts != new.alerts {
             self.engine.set_rules(new.alerts.clone());

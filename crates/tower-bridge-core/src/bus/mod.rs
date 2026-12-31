@@ -6,7 +6,7 @@ pub mod ft260;
 pub mod linux_i2cdev;
 pub mod mock;
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::model::DeviceInfo;
 
@@ -74,6 +74,32 @@ pub trait I2cBus: Send {
     }
     /// Identity of the opened device.
     fn info(&self) -> &DeviceInfo;
+}
+
+/// When a value was measured, by the monotonic clock and by the wall clock:
+/// the monotonic one stands still while the computer sleeps (on macOS and
+/// Linux), and a value from before the sleep would pass for a fresh one.
+#[derive(Clone, Copy, Debug)]
+pub struct Taken {
+    clock: Duration,
+    wall: SystemTime,
+}
+
+impl Taken {
+    pub fn now(clock: &dyn Clock) -> Self {
+        Self {
+            clock: clock.now(),
+            wall: SystemTime::now(),
+        }
+    }
+
+    /// Whether it is at most `max_age` old at clock time `now`.
+    pub fn within(&self, now: Duration, max_age: Duration) -> bool {
+        let wall = SystemTime::now()
+            .duration_since(self.wall)
+            .unwrap_or_default();
+        now.saturating_sub(self.clock).max(wall) <= max_age
+    }
 }
 
 /// Time source used by the measurement logic, so tests can run without sleeping.

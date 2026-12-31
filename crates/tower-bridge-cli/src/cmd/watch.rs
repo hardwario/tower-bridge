@@ -17,9 +17,9 @@ use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_service::Mode;
 use tower_bridge_service::settings::TemperatureUnit;
 
-use super::Out;
+use super::{Out, unless_reader_left};
 use crate::access::{Access, Ctx, Event, Snapshot, device_failure, events};
-use crate::output;
+use crate::{note, output};
 
 pub fn watch(ctx: &Ctx, out: Out, count: Option<u32>) -> Result<()> {
     let stop = crate::stop::receiver();
@@ -37,21 +37,12 @@ pub fn watch(ctx: &Ctx, out: Out, count: Option<u32>) -> Result<()> {
     let result = match &access {
         Access::Local(_) => follow(&mut printer, &rx, &stop),
         Access::Remote(_) => {
-            eprintln!("Following {}.", access.describe());
+            note(format_args!("Following {}.", access.describe()));
             poll(&access, &mut printer, &stop)
         }
     };
     access.close();
-    // The reader went away (`watch | head`): done, the bridge released.
-    match result {
-        Err(e)
-            if e.downcast_ref::<std::io::Error>()
-                .is_some_and(|io| io.kind() == std::io::ErrorKind::BrokenPipe) =>
-        {
-            Ok(())
-        }
-        other => other,
-    }
+    unless_reader_left(result)
 }
 
 /// Prints what `watch` reports.
@@ -111,7 +102,7 @@ impl Printer {
             writeln!(stdout, "{value}")?;
             stdout.flush()?;
         } else if !text.is_empty() {
-            eprintln!("{text}");
+            note(format_args!("{text}"));
         }
         Ok(())
     }
@@ -155,10 +146,10 @@ impl Printer {
         let fix = g.map(|g| g.fix);
         if self.gps_fix != Some(fix) {
             self.gps_fix = Some(fix);
-            eprintln!(
+            note(format_args!(
                 "GPS: {}",
                 g.map_or("not connected".into(), super::status::gps_summary)
-            );
+            ));
         }
         Ok(())
     }

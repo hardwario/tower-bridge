@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
@@ -110,6 +110,18 @@ impl From<QueryRejection> for HttpError {
     }
 }
 
+impl From<PathRejection> for HttpError {
+    fn from(e: PathRejection) -> Self {
+        Self::new(e.status(), "bad_request", e.body_text())
+    }
+}
+
+impl From<BytesRejection> for HttpError {
+    fn from(e: BytesRejection) -> Self {
+        Self::new(e.status(), "bad_request", e.body_text())
+    }
+}
+
 async fn blocking<T, F>(f: F) -> HttpResult<T>
 where
     T: Send + 'static,
@@ -168,6 +180,7 @@ pub(crate) fn router(ctx: Ctx) -> Router {
                 .delete(mcp_method_not_allowed),
         )
         .fallback(not_found)
+        .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
         // No guard: the page's token is in the address fragment, which browsers never send.
         .route(
@@ -250,6 +263,14 @@ fn require_control(ctx: &Ctx) -> HttpResult<()> {
 
 async fn not_found() -> HttpError {
     HttpError::new(StatusCode::NOT_FOUND, "not_found", "no such endpoint")
+}
+
+async fn method_not_allowed(method: Method) -> HttpError {
+    HttpError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "method_not_allowed",
+        format!("this endpoint does not accept {method}"),
+    )
 }
 
 async fn index(State(ctx): State<Ctx>) -> Json<Value> {
@@ -602,48 +623,62 @@ fn parse_metric(s: &str) -> HttpResult<Metric> {
 
 async fn alert_rule(
     State(ctx): State<Ctx>,
-    Path(metric): Path<String>,
+    metric: Result<Path<String>, PathRejection>,
 ) -> HttpResult<Json<AlertRule>> {
-    let m = parse_metric(&metric)?;
+    let m = parse_metric(&metric?)?;
     Ok(Json(ctx.backend.alert_rules().get(m).clone()))
 }
 
 /// Merge the given fields into the current rule (PUT and PATCH alike).
 async fn update_alert_rule(
     State(ctx): State<Ctx>,
-    Path(metric): Path<String>,
+    metric: Result<Path<String>, PathRejection>,
     patch: Result<Json<Value>, JsonRejection>,
 ) -> HttpResult<Json<AlertRule>> {
     let Json(patch) = patch?;
     require_control(&ctx)?;
-    let m = parse_metric(&metric)?;
+    let m = parse_metric(&metric?)?;
     let Value::Object(fields) = patch else {
         return Err(HttpError::bad_request("expected a JSON object"));
     };
-    let current = ctx.backend.alert_rules().get(m).clone();
-    let mut merged = serde_json::to_value(current).unwrap_or_default();
-    for (k, v) in fields {
-        if !matches!(
+    if let Some(k) = fields.keys().find(|k| {
+        !matches!(
             k.as_str(),
             "enabled" | "min" | "max" | "hysteresis" | "cooldown_ms" | "notify_recovery"
-        ) {
-            return Err(HttpError::bad_request(format!("unknown field: {k}")));
-        }
-        merged[k] = v;
+        )
+    }) {
+        return Err(HttpError::bad_request(format!("unknown field: {k}")));
     }
-    let rule: AlertRule =
-        serde_json::from_value(merged).map_err(|e| HttpError::bad_request(e.to_string()))?;
+    let backend = ctx.backend.clone();
+    let rules = blocking(move || {
+        backend.update_alert_rule(m, &|rule| {
+            *rule = merge_rule(rule, &fields).map_err(ApiError::BadRequest)?;
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(Json(rules.get(m).clone()))
+}
+
+/// `current` with the given fields replaced, when the result makes sense.
+fn merge_rule(
+    current: &AlertRule,
+    fields: &serde_json::Map<String, Value>,
+) -> Result<AlertRule, String> {
+    let mut merged = serde_json::to_value(current).unwrap_or_default();
+    for (k, v) in fields {
+        merged[k] = v.clone();
+    }
+    let rule: AlertRule = serde_json::from_value(merged).map_err(|e| e.to_string())?;
     if rule.hysteresis < 0.0 {
-        return Err(HttpError::bad_request("hysteresis must not be negative"));
+        return Err("hysteresis must not be negative".into());
     }
     if let (Some(lo), Some(hi)) = (rule.min, rule.max)
         && lo >= hi
     {
-        return Err(HttpError::bad_request("min must be lower than max"));
+        return Err("min must be lower than max".into());
     }
-    let backend = ctx.backend.clone();
-    let rules = blocking(move || backend.set_alert_rule(m, rule)).await?;
-    Ok(Json(rules.get(m).clone()))
+    Ok(rule)
 }
 
 // Both wait for the bridge (seconds); off the async runtime, so other
@@ -725,9 +760,10 @@ struct DashboardLink {
 
 async fn write_dashboard_link(
     State(ctx): State<Ctx>,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> HttpResult<Json<crate::nfc::NfcInfo>> {
     require_control(&ctx)?;
+    let body = body?;
     let body: &[u8] = if body.iter().all(u8::is_ascii_whitespace) {
         b"{}"
     } else {
@@ -777,8 +813,12 @@ async fn set_relay(
 }
 
 /// `{"state"?: true | false, "duration_ms"?: number}`; an empty body is fine.
-async fn pulse_relay(State(ctx): State<Ctx>, body: Bytes) -> HttpResult<Json<RelayInfo>> {
+async fn pulse_relay(
+    State(ctx): State<Ctx>,
+    body: Result<Bytes, BytesRejection>,
+) -> HttpResult<Json<RelayInfo>> {
     require_control(&ctx)?;
+    let body = body?;
     let body: Value = if body.iter().all(u8::is_ascii_whitespace) {
         json!({})
     } else {
@@ -954,10 +994,18 @@ async fn mcp_method_not_allowed(State(ctx): State<Ctx>) -> Response {
 /// Calls in one JSON-RPC batch.
 const MAX_BATCH: usize = 32;
 
-async fn mcp_post(State(ctx): State<Ctx>, headers: HeaderMap, body: Bytes) -> Response {
+async fn mcp_post(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
     if !ctx.backend.policy().mcp {
         return not_found().await.into_response();
     }
+    let body = match body {
+        Ok(b) => b,
+        Err(e) => return HttpError::from(e).into_response(),
+    };
     let msg: Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
         Err(e) => {

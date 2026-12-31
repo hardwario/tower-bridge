@@ -16,7 +16,9 @@ use crate::bus::{BusError, Clock, I2cBus, SystemClock};
 use crate::climate::select_channel;
 use crate::climate::{ChannelMode, Sensors};
 use crate::gps::{GpsInfo, GpsModule};
-use crate::model::{self, DeviceInfo, DeviceState, ModuleInfo, ModuleKind, Reading, SensorSource};
+use crate::model::{
+    self, DeviceInfo, DeviceState, ModuleInfo, ModuleKind, Reading, SensorSource, known_entries,
+};
 use crate::nfc::{NfcError, NfcInfo, NfcTag};
 use crate::relay::{MAX_PULSE, MIN_PULSE, RelayInfo, RelayModule};
 
@@ -63,7 +65,10 @@ pub enum AcqError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum RescanOutcome {
-    Found { sources: Vec<SensorSource> },
+    Found {
+        #[serde(deserialize_with = "known_entries")]
+        sources: Vec<SensorSource>,
+    },
     NoModule,
 }
 
@@ -109,6 +114,19 @@ impl AcqCommand {
             AcqCommand::SetRelay(_, reply) | AcqCommand::PulseRelay { reply, .. } => reply.take(),
             _ => None,
         }
+    }
+
+    /// Take the place of `replaced`, a relay command given just before. A
+    /// pulse without a state is the opposite of what that one switches to.
+    fn replace(mut self, replaced: &AcqCommand) -> Self {
+        if let AcqCommand::PulseRelay { state, .. } = &mut self {
+            *state = state.or(match replaced {
+                AcqCommand::SetRelay(s, _) => Some(!s),
+                AcqCommand::PulseRelay { state, .. } => *state,
+                _ => None,
+            });
+        }
+        self
     }
 }
 
@@ -630,8 +648,8 @@ impl Worker {
         Ok(())
     }
 
-    /// Switch the relay and report its state; a relay that stopped
-    /// answering is forgotten.
+    /// Switch the relay for good, which ends a running pulse, and report its
+    /// state. When that fails the pulse goes on and still switches back.
     fn move_relay(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -639,6 +657,7 @@ impl Worker {
         state: bool,
     ) -> Result<RelayInfo, AcqError> {
         self.switch_relay(bus, relay, state)?;
+        self.pulse = None;
         let info = relay
             .as_ref()
             .map(|r| self.relay_info(r))
@@ -647,7 +666,9 @@ impl Worker {
         Ok(info)
     }
 
-    /// One coil pulse; a relay that stopped answering is forgotten.
+    /// One coil pulse. A relay that stopped answering is forgotten, but not
+    /// while a pulse still has to switch it back: after one bad contact
+    /// nothing else would.
     fn switch_relay(
         &mut self,
         bus: &mut dyn I2cBus,
@@ -659,9 +680,8 @@ impl Worker {
             return Err(AcqError::NoRelay);
         };
         module.set(bus, self.clock.as_ref(), state).map_err(|e| {
-            if e == BusError::AddrNack {
+            if e == BusError::AddrNack && self.pulse.is_none() {
                 *relay = None;
-                self.pulse = None;
                 self.emit_relay(None);
             }
             AcqError::Bus(e.to_string())
@@ -686,7 +706,17 @@ impl Worker {
             _ => !target,
         };
         if !(running == Some(target) && current == Some(target)) {
-            self.pulse = None;
+            // The contacts may move before an error comes: a relay in a known
+            // state is switched back to it then (a running pulse does so).
+            // Set before switching, which forgets a relay without a pulse.
+            if self.pulse.is_none() && current == Some(back) {
+                self.pulse = Some(PendingPulse {
+                    due: Instant::now(),
+                    until: SystemTime::now(),
+                    back,
+                    retries: 0,
+                });
+            }
             self.switch_relay(bus, relay, target)?;
         }
         // Timed from the moment the relay has switched (switching may first
@@ -711,11 +741,15 @@ impl Worker {
     /// every second a few times: a latching relay would otherwise stay
     /// switched over for good.
     fn finish_pulse(&mut self, bus: &mut dyn I2cBus, relay: &mut Option<RelayModule>) {
-        let Some(p) = self.pulse.take() else {
+        let Some(p) = self.pulse else {
             return;
         };
+        if p.retries >= PULSE_RETRIES {
+            // The last attempt: a module that does not answer now is gone.
+            self.pulse = None;
+        }
         if let Err(e) = self.move_relay(bus, relay, p.back) {
-            if relay.is_some() && p.retries < PULSE_RETRIES {
+            if self.pulse.is_some() {
                 warn!("relay pulse could not switch back, trying again: {e}");
                 self.pulse = Some(p.retry());
             } else {
@@ -745,7 +779,7 @@ impl Worker {
                 break;
             };
             replaced.extend(cmd.take_relay_reply());
-            cmd = next;
+            cmd = next.replace(&cmd);
         }
         (cmd, replaced)
     }
@@ -768,7 +802,6 @@ impl Worker {
         };
         match cmd {
             AcqCommand::SetRelay(state, reply) => {
-                self.pulse = None;
                 let result = self.move_relay(bus, relay, state);
                 answer(reply, result);
                 true
@@ -806,11 +839,33 @@ impl Worker {
             while let Ok(cmd) = self.rx.try_recv() {
                 used |= self.relay_command(bus, relay, cmd);
             }
+            // The stop waits for the end of the cycle, and the program only a
+            // few seconds for the stop: end a running pulse now. Tried again
+            // every second, as ever, not in every slice: a bad contact would
+            // use up all attempts at once.
+            if self.pulse.is_some_and(|p| p.retries == 0)
+                && self
+                    .deferred
+                    .iter()
+                    .any(|c| matches!(c, AcqCommand::Shutdown))
+            {
+                self.finish_pulse(bus, relay);
+                used = true;
+            }
             let now = self.clock.now();
             if now >= until {
                 return used;
             }
             self.clock.sleep((until - now).min(IDLE_SLICE));
+        }
+    }
+
+    /// Before the probes or a cycle, which hold the bus for a while: let a
+    /// relay pulse that would end during them end first.
+    fn let_pulse_end(&mut self, session: Session<'_>) -> Flow {
+        match self.pulse.map(|p| p.left()) {
+            Some(left) if left < PULSE_GUARD => self.wait(left, Some(session)),
+            _ => Flow::Elapsed,
         }
     }
 
@@ -890,6 +945,19 @@ impl Worker {
 
         loop {
             if sensors.is_empty() {
+                let session = Session {
+                    bus: &mut *bus,
+                    sensors: &mut sensors,
+                    relay: &mut relay,
+                    nfc: &mut nfc,
+                    gps: &mut gps,
+                    ticking: false,
+                };
+                match self.let_pulse_end(session) {
+                    Flow::Shutdown => return self.close(bus, &sensors, gps.as_ref(), &mut relay),
+                    Flow::Lost(e) => return Exit::Lost(e),
+                    Flow::Elapsed | Flow::Now => {}
+                }
                 if relay.is_none()
                     && let Err(e) = self.probe_relay(bus, &mut relay)
                 {
@@ -963,29 +1031,21 @@ impl Worker {
                 }
             }
 
-            // Let a relay pulse that ends during the probes or the cycle end first.
-            if let Some(p) = self.pulse {
-                let left = p.left();
-                if left < PULSE_GUARD {
-                    let session = Session {
-                        bus: &mut *bus,
-                        sensors: &mut sensors,
-                        relay: &mut relay,
-                        nfc: &mut nfc,
-                        gps: &mut gps,
-                        ticking: false,
-                    };
-                    match self.wait(left, Some(session)) {
-                        Flow::Shutdown => {
-                            return self.close(bus, &sensors, gps.as_ref(), &mut relay);
-                        }
-                        Flow::Lost(e) => return Exit::Lost(e),
-                        Flow::Elapsed | Flow::Now => {}
-                    }
-                    if sensors.is_empty() {
-                        continue;
-                    }
-                }
+            let session = Session {
+                bus: &mut *bus,
+                sensors: &mut sensors,
+                relay: &mut relay,
+                nfc: &mut nfc,
+                gps: &mut gps,
+                ticking: false,
+            };
+            match self.let_pulse_end(session) {
+                Flow::Shutdown => return self.close(bus, &sensors, gps.as_ref(), &mut relay),
+                Flow::Lost(e) => return Exit::Lost(e),
+                Flow::Elapsed | Flow::Now => {}
+            }
+            if sensors.is_empty() {
+                continue;
             }
 
             if self.clock.now() - probed >= PROBE_INTERVAL {
@@ -1085,10 +1145,13 @@ impl Worker {
     ) -> Exit {
         // A pulse ends with the program: a latching relay left switched over
         // would keep a heater or a pump running.
-        if let Some(p) = self.pulse.take() {
+        if self.pulse.is_some() {
             info!("stopping during a relay pulse: switching back");
-            if let Err(e) = self.move_relay(bus, relay, p.back) {
-                warn!("relay pulse could not switch back: {e}");
+            for _ in 0..3 {
+                self.finish_pulse(bus, relay);
+                if self.pulse.is_none() {
+                    break;
+                }
             }
         }
         sensors.stop(bus);
@@ -1911,17 +1974,31 @@ mod tests {
         gone: Arc<std::sync::atomic::AtomicBool>,
         /// How long a transfer takes, in milliseconds.
         pace: Arc<std::sync::atomic::AtomicU64>,
+        /// Which transfer from now on is the first that no module
+        /// acknowledges; 0 for none.
+        nack: Arc<std::sync::atomic::AtomicU64>,
+        /// How many transfers there were.
+        transfers: Arc<std::sync::atomic::AtomicU64>,
     }
 
     impl Unpluggable {
         fn check(&mut self) -> Result<(), BusError> {
             self.inner.log.clear();
+            self.transfers
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let pace = self.pace.load(std::sync::atomic::Ordering::Relaxed);
             std::thread::sleep(Duration::from_millis(pace));
             if self.gone.load(std::sync::atomic::Ordering::Relaxed) {
                 Err(BusError::Hid("unplugged".into()))
             } else {
-                Ok(())
+                match self.nack.load(std::sync::atomic::Ordering::Relaxed) {
+                    0 => Ok(()),
+                    1 => Err(BusError::AddrNack),
+                    n => {
+                        self.nack.store(n - 1, std::sync::atomic::Ordering::Relaxed);
+                        Ok(())
+                    }
+                }
             }
         }
     }
@@ -1980,6 +2057,8 @@ mod tests {
                 inner: bus,
                 gone: g.clone(),
                 pace: Arc::default(),
+                nack: Arc::default(),
+                transfers: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (acq, rx) = spawn_fast(opener, 100);
@@ -1997,6 +2076,239 @@ mod tests {
             started.elapsed() < Duration::from_secs(1),
             "shutdown served"
         );
+    }
+
+    /// A worker with a Relay Module in state `true` on a bus that can fail.
+    fn worker_with_relay() -> (
+        Worker,
+        Unpluggable,
+        Option<RelayModule>,
+        Arc<std::sync::atomic::AtomicU64>,
+    ) {
+        let nack = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let mut inner = MockBus::new();
+        inner.attach(
+            0,
+            crate::relay::ADDR_DEFAULT,
+            Box::new(crate::bus::mock::SimTca9534a::new()),
+        );
+        let mut bus = Unpluggable {
+            inner,
+            gone: Arc::default(),
+            pace: Arc::default(),
+            nack: nack.clone(),
+            transfers: Arc::default(),
+        };
+        // The other ends are gone: nothing is received, events are dropped.
+        let mut worker = Worker {
+            config: AcqConfig::default(),
+            clock: Arc::new(MockClock::new()),
+            rx: unbounded().1,
+            events: unbounded().0,
+            last_state: None,
+            last_relay: None,
+            last_nfc: None,
+            last_gps: None,
+            gps_rejected_until: [None; 2],
+            extras_now: false,
+            unsupported: Vec::new(),
+            pulse: None,
+            deferred: VecDeque::new(),
+            pending_rescan: Vec::new(),
+        };
+        let mut relay = None;
+        assert_eq!(worker.probe_relay(&mut bus, &mut relay), Ok(()));
+        let set = worker.move_relay(&mut bus, &mut relay, true);
+        assert!(set.is_ok(), "{set:?}");
+        (worker, bus, relay, nack)
+    }
+
+    fn state(relay: &Option<RelayModule>) -> Option<bool> {
+        relay.as_ref().and_then(RelayModule::state)
+    }
+
+    #[test]
+    fn a_pulse_that_cannot_switch_back_at_once_does_later() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+        let r = w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE);
+        assert!(r.is_ok(), "{r:?}");
+        // A bad contact at the very end of the pulse.
+        nack.store(1, Relaxed);
+        w.finish_pulse(&mut bus, &mut relay);
+        assert!(w.pulse.is_some_and(|p| p.retries == 1), "{:?}", w.pulse);
+        nack.store(0, Relaxed);
+        w.finish_pulse(&mut bus, &mut relay);
+        assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+
+        // A module that is gone for good is given up after the last attempt.
+        let r = w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE);
+        assert!(r.is_ok(), "{r:?}");
+        nack.store(1, Relaxed);
+        for _ in 0..=PULSE_RETRIES {
+            assert!(relay.is_some());
+            w.finish_pulse(&mut bus, &mut relay);
+        }
+        assert!(relay.is_none() && w.pulse.is_none());
+    }
+
+    #[test]
+    fn a_command_that_fails_keeps_the_running_pulse() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+        let minute = Duration::from_secs(60);
+        let r = w.start_pulse(&mut bus, &mut relay, None, minute);
+        assert!(r.is_ok(), "{r:?}");
+        nack.store(1, Relaxed);
+        for cmd in [
+            AcqCommand::SetRelay(true, None),
+            AcqCommand::PulseRelay {
+                state: Some(true),
+                duration: MIN_PULSE,
+                reply: None,
+            },
+        ] {
+            w.relay_command(&mut bus, &mut relay, cmd);
+            assert!(w.pulse.is_some_and(|p| p.back), "still switches back");
+        }
+        nack.store(0, Relaxed);
+        w.relay_command(&mut bus, &mut relay, AcqCommand::SetRelay(true, None));
+        assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+    }
+
+    #[test]
+    fn a_stop_during_a_cycle_ends_the_pulse_at_once() {
+        let (mut w, mut bus, mut relay, _) = worker_with_relay();
+        let hour = Duration::from_secs(3600);
+        let r = w.start_pulse(&mut bus, &mut relay, None, hour);
+        assert!(r.is_ok(), "{r:?}");
+        w.deferred.push_back(AcqCommand::Shutdown);
+        let until = w.clock.now();
+        assert!(w.measure_idle(&mut bus, &mut relay, until));
+        assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+        assert_eq!(w.deferred.len(), 1, "the stop itself waits");
+    }
+
+    #[test]
+    fn a_bad_contact_during_a_stop_does_not_use_up_the_attempts() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+        let hour = Duration::from_secs(3600);
+        let r = w.start_pulse(&mut bus, &mut relay, None, hour);
+        assert!(r.is_ok(), "{r:?}");
+        w.deferred.push_back(AcqCommand::Shutdown);
+        nack.store(1, Relaxed);
+        let until = w.clock.now() + Duration::from_secs(1);
+        w.measure_idle(&mut bus, &mut relay, until);
+        assert!(w.pulse.is_some_and(|p| p.retries == 1), "{:?}", w.pulse);
+        // The contact is back when the cycle ends and the worker closes.
+        nack.store(0, Relaxed);
+        w.finish_pulse(&mut bus, &mut relay);
+        assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+    }
+
+    #[test]
+    fn a_pulse_that_fails_to_start_switches_back() {
+        use std::sync::atomic::Ordering::Relaxed;
+        // The contact goes bad at every transfer of the start in turn, also
+        // after the one that drives the coil.
+        let mut failed = 0;
+        for n in 1..20 {
+            let (mut w, mut bus, mut relay, nack) = worker_with_relay();
+            nack.store(n, Relaxed);
+            if w.start_pulse(&mut bus, &mut relay, None, MIN_PULSE).is_ok() {
+                break;
+            }
+            failed += 1;
+            assert!(relay.is_some(), "transfer {n}");
+            assert!(w.pulse.is_some_and(|p| p.back && p.left().is_zero()));
+            nack.store(0, Relaxed);
+            w.finish_pulse(&mut bus, &mut relay);
+            assert_eq!((state(&relay), w.pulse.is_none()), (Some(true), true));
+        }
+        assert!((3..19).contains(&failed), "{failed}");
+    }
+
+    #[test]
+    fn a_pulse_without_a_state_follows_the_command_it_replaces() {
+        let pulse = |state| AcqCommand::PulseRelay {
+            state,
+            duration: MIN_PULSE,
+            reply: None,
+        };
+        let state = |cmd| match cmd {
+            AcqCommand::PulseRelay { state, .. } => state,
+            _ => None,
+        };
+        let set = AcqCommand::SetRelay(true, None);
+        assert_eq!(state(pulse(None).replace(&set)), Some(false));
+        assert_eq!(state(pulse(Some(true)).replace(&set)), Some(true));
+        assert_eq!(state(pulse(None).replace(&pulse(Some(true)))), Some(true));
+        assert_eq!(state(pulse(None).replace(&pulse(None))), None);
+    }
+
+    #[test]
+    fn pulses_end_on_time_without_sensors() {
+        use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+        // Looking for sensors every 2 s takes over half a second at the pace
+        // of the FT260, and a pulse that ends during it ends late. Ten bridges
+        // at once, their pulses 250 ms apart: some of them meet it. Counted in
+        // transfers, not in time: a busy computer is slow by itself.
+        let runs: Vec<_> = (0u32..10)
+            .map(|i| {
+                std::thread::spawn(move || {
+                    let transfers = Arc::new(AtomicU64::new(0));
+                    let count = transfers.clone();
+                    let opener: Opener = Box::new(move || {
+                        let mut inner = MockBus::new();
+                        inner.attach(
+                            0,
+                            crate::relay::ADDR_DEFAULT,
+                            Box::new(crate::bus::mock::SimTca9534a::new()),
+                        );
+                        Ok(Box::new(Unpluggable {
+                            inner,
+                            gone: Arc::default(),
+                            pace: Arc::new(AtomicU64::new(20)),
+                            nack: Arc::default(),
+                            transfers: count.clone(),
+                        }) as Box<dyn I2cBus>)
+                    });
+                    let (tx, rx) = unbounded();
+                    let clock = Box::new(SystemClock::new());
+                    let acq = match Acquisition::spawn(AcqConfig::default(), opener, clock, tx) {
+                        Ok(a) => a,
+                        Err(e) => panic!("spawn failed: {e}"),
+                    };
+                    let idle =
+                        |e: &AcqEvent| matches!(e, AcqEvent::Device(DeviceState::NoModule { .. }));
+                    assert!(recv_until(&rx, idle).is_some());
+                    std::thread::sleep(Duration::from_millis(250) * i);
+                    let (reply, done) = crossbeam_channel::bounded(1);
+                    let _ = acq.sender().send(AcqCommand::PulseRelay {
+                        state: Some(false),
+                        duration: MIN_PULSE,
+                        reply: Some(reply),
+                    });
+                    let answer = done.recv_timeout(Duration::from_secs(10));
+                    assert!(matches!(answer, Ok(Ok(_))), "{answer:?}");
+                    let before = transfers.load(Relaxed);
+                    let ended = |e: &AcqEvent| {
+                        matches!(e, AcqEvent::Relay(Some(r)) if r.state == Some(true))
+                    };
+                    assert!(recv_until(&rx, ended).is_some());
+                    let during = transfers.load(Relaxed) - before;
+                    acq.shutdown(Duration::from_secs(5));
+                    during
+                })
+            })
+            .collect();
+        let during: Vec<u64> = runs
+            .into_iter()
+            .map(|r| r.join().unwrap_or(u64::MAX))
+            .collect();
+        // The switch back alone.
+        assert!(during.iter().all(|n| *n <= 10), "{during:?}");
     }
 
     #[test]
@@ -2019,6 +2331,8 @@ mod tests {
                 inner: bus,
                 gone: Arc::default(),
                 pace: transfers.clone(),
+                nack: Arc::default(),
+                transfers: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (tx, rx) = unbounded();

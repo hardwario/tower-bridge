@@ -94,6 +94,9 @@ pub enum ApiError {
     Internal(String),
 }
 
+/// Changes an alert rule, or refuses to.
+pub type RuleChange<'a> = &'a dyn Fn(&mut AlertRule) -> Result<(), ApiError>;
+
 /// Data and actions provided by the application.
 ///
 /// Methods may block (database access); the server calls them from a
@@ -118,8 +121,13 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn alert_rules(&self) -> AlertRules;
     fn active_alerts(&self) -> Vec<ActiveAlert>;
     fn alert_log(&self, limit: usize) -> Result<Vec<AlertLogEntry>, ApiError>;
-    /// Replace the rule for one metric; returns all rules.
-    fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError>;
+    /// Change the rule for one metric, or leave it when `change` fails;
+    /// returns all rules. No other change comes between reading and saving.
+    fn update_alert_rule(
+        &self,
+        metric: Metric,
+        change: RuleChange<'_>,
+    ) -> Result<AlertRules, ApiError>;
     /// Blink the bridge LED.
     fn identify(&self) -> Result<(), ApiError>;
     /// Look for the sensors again.
@@ -378,11 +386,17 @@ pub(crate) mod testing {
                 threshold: 23.0,
             }])
         }
-        fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError> {
+        fn update_alert_rule(
+            &self,
+            metric: Metric,
+            change: RuleChange<'_>,
+        ) -> Result<AlertRules, ApiError> {
             let mut rules = self
                 .rules
                 .lock()
                 .map_err(|_| ApiError::Internal("poisoned".into()))?;
+            let mut rule = rules.get(metric).clone();
+            change(&mut rule)?;
             *rules.get_mut(metric) = rule;
             Ok(rules.clone())
         }

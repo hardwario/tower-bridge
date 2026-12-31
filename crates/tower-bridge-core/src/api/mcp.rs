@@ -896,7 +896,6 @@ impl McpServer {
             .ok_or(
                 "'metric' must be one of temperature, humidity, illuminance, pressure, co2, voc, eco2",
             )?;
-        let mut rule = self.backend.alert_rules().get(metric).clone();
         let number = |key: &str| -> Result<Option<Option<f64>>, String> {
             match args.get(key) {
                 None => Ok(None),
@@ -908,35 +907,42 @@ impl McpServer {
                     .ok_or_else(|| format!("'{key}' must be a number or null")),
             }
         };
-        if let Some(v) = number("below")? {
-            rule.min = v.map(|x| from_friendly(metric, x));
-        }
-        if let Some(v) = number("above")? {
-            rule.max = v.map(|x| from_friendly(metric, x));
-        }
-        if let Some(v) = number("hysteresis")? {
-            let v = v.ok_or("'hysteresis' cannot be null")?;
-            if v < 0.0 {
-                return Err("'hysteresis' must not be negative".into());
+        // Checked inside, where no other change can come between.
+        let change = |rule: &mut AlertRule| -> Result<(), String> {
+            if let Some(v) = number("below")? {
+                rule.min = v.map(|x| from_friendly(metric, x));
             }
-            rule.hysteresis = from_friendly(metric, v);
-        }
-        if let Some(v) = number("repeat_after_ms")? {
-            let v = v.ok_or("'repeat_after_ms' cannot be null")?;
-            rule.cooldown_ms = v.max(1000.0).round() as u64;
-        }
-        if let Some(v) = args.get("enabled") {
-            rule.enabled = v.as_bool().ok_or("'enabled' must be a boolean")?;
-        }
-        if let Some(v) = args.get("notify_recovery") {
-            rule.notify_recovery = v.as_bool().ok_or("'notify_recovery' must be a boolean")?;
-        }
-        if let (Some(lo), Some(hi)) = (rule.min, rule.max)
-            && lo >= hi
-        {
-            return Err("'below' must be lower than 'above'".into());
-        }
-        let rules = self.backend.set_alert_rule(metric, rule).map_err(api_err)?;
+            if let Some(v) = number("above")? {
+                rule.max = v.map(|x| from_friendly(metric, x));
+            }
+            if let Some(v) = number("hysteresis")? {
+                let v = v.ok_or("'hysteresis' cannot be null")?;
+                if v < 0.0 {
+                    return Err("'hysteresis' must not be negative".into());
+                }
+                rule.hysteresis = from_friendly(metric, v);
+            }
+            if let Some(v) = number("repeat_after_ms")? {
+                let v = v.ok_or("'repeat_after_ms' cannot be null")?;
+                rule.cooldown_ms = v.max(1000.0).round() as u64;
+            }
+            if let Some(v) = args.get("enabled") {
+                rule.enabled = v.as_bool().ok_or("'enabled' must be a boolean")?;
+            }
+            if let Some(v) = args.get("notify_recovery") {
+                rule.notify_recovery = v.as_bool().ok_or("'notify_recovery' must be a boolean")?;
+            }
+            if let (Some(lo), Some(hi)) = (rule.min, rule.max)
+                && lo >= hi
+            {
+                return Err("'below' must be lower than 'above'".into());
+            }
+            Ok(())
+        };
+        let rules = self
+            .backend
+            .update_alert_rule(metric, &|rule| change(rule).map_err(ApiError::BadRequest))
+            .map_err(api_err)?;
         Ok(json!({
             "metric": metric.as_str(),
             "limits": Self::friendly_rule(metric, rules.get(metric)),
