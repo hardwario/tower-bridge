@@ -36,8 +36,11 @@ at once, and its open event streams end at their next event.
 
 Requests without a token are accepted only if they come over loopback and their
 `Host` header names `localhost`, `127.0.0.1` or `[::1]`, and their `Origin`, if
-present, is an `http` or `https` page on one of those. That blocks web pages
-from reaching the API through DNS rebinding or cross-site requests.
+present, is an `http` or `https` page on one of those. A request that a
+browser marks as sent by another site's page (`Sec-Fetch-Site: cross-site`)
+without an `Origin` is refused too, except a link followed from there. That
+blocks web pages from reaching the API through DNS rebinding or cross-site
+requests.
 
 Every response carries `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` and a `Content-Security-Policy` that lets a
@@ -59,7 +62,8 @@ The server serves up to 64 connections at once, at most 16 of them from one
 address on the network (local clients are not limited). It closes a
 connection that waited 30 seconds for an answer: idle after its last
 response, or with a request still not complete 30 seconds after its first
-byte.
+byte. It also closes one whose client took nothing of its answer for 30
+seconds.
 
 ### HTTPS
 
@@ -133,7 +137,9 @@ at its address (a Lux Meter Tag next to a Climate Module on one channel) has
 | POST | `/api/v1/nfc/dashboard` | `{"host": "192.168.1.20", "metrics": ["temperature", "humidity"], "token": false}` or an empty body: write the link to the [dashboard for phones](#dashboard-for-phones), `http://<host>:<port>/?metrics=temperature,humidity#t=<read-only token>`, to the NFC Tag. Without `host` the address of the interface this computer reaches the network through is used; without `metrics` the link shows all values; `"token": false` leaves out `#t=…`. 400 when the API server does not allow network access, when `token` is false and *Dashboard without token* is off, when `host` is more than a host name or an IPv4 address, when `token` is false and `host` is not an IP address, a `.local` name or a computer name without a domain, for an unknown value or field, for a `channel` (`tower-bridge-cli` 1.2.0 to 1.2.2 sends one with `--channel`; `null` is accepted since 1.3.1), or when no address is found; otherwise it answers as `PUT /api/v1/nfc` *(changes)* |
 | GET | `/metrics` | Prometheus text format |
 
-Errors are JSON: `{"error": {"code": "…", "message": "…"}}`.
+Errors are JSON: `{"error": {"code": "…", "message": "…"}}`, also for a method
+an endpoint does not accept (405 `method_not_allowed`) and a body over 2 MiB
+(413).
 
 The latest readings:
 

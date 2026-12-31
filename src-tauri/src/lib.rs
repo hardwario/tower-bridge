@@ -188,7 +188,10 @@ fn setup(app: &mut App, simulated: bool, autostarted: bool) -> anyhow::Result<()
     }
     let tray = tray::TrayController::build(&handle)?;
     observer.set_tray(tray.clone());
-    observer.refresh(service.state());
+    // Not on this (the main) thread: the hub may be updating the tray, which
+    // holds a lock while its menu calls wait for the main thread.
+    let state = service.state().clone();
+    std::thread::spawn(move || observer.refresh(&state));
     let first_run = service.first_run;
     app.manage(AppState {
         service,

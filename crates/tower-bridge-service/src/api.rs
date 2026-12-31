@@ -7,12 +7,12 @@ use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use tower_bridge_core::acquisition::{AcqError, RescanOutcome};
-use tower_bridge_core::alerts::{ActiveAlert, AlertRule, AlertRules};
+use tower_bridge_core::alerts::{ActiveAlert, AlertRules};
 use tower_bridge_core::api::{
-    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, broadcast, stdio, tls,
+    ApiBackend, ApiError, ApiEvent, ApiInfo, ApiServer, Policy, RuleChange, broadcast, stdio, tls,
 };
 use tower_bridge_core::model::{DeviceState, Metric, Reading};
-use tower_bridge_core::nfc::{MAX_URL, NfcInfo};
+use tower_bridge_core::nfc::{NfcInfo, ndef_tlv};
 use tower_bridge_core::relay::RelayInfo;
 use tower_bridge_core::store::{self, AlertLogEntry, CsvOptions, History, HistoryQuery};
 use tracing::warn;
@@ -292,10 +292,14 @@ impl ApiBackend for Backend {
         store::alert_log(&conn, limit).map_err(|e| ApiError::Internal(e.to_string()))
     }
 
-    fn set_alert_rule(&self, metric: Metric, rule: AlertRule) -> Result<AlertRules, ApiError> {
+    fn update_alert_rule(
+        &self,
+        metric: Metric,
+        change: RuleChange<'_>,
+    ) -> Result<AlertRules, ApiError> {
         let saved = self
             .state()?
-            .update_settings(|settings| *settings.alerts.get_mut(metric) = rule)
+            .try_update_settings(|settings| change(settings.alerts.get_mut(metric)))?
             .map_err(|e| ApiError::Internal(format!("cannot save settings: {e}")))?;
         Ok(saved.alerts.clone())
     }
@@ -321,11 +325,8 @@ impl ApiBackend for Backend {
     }
 
     fn write_nfc(&self, url: String) -> Result<NfcInfo, ApiError> {
-        if url.len() > MAX_URL {
-            return Err(ApiError::BadRequest(format!(
-                "the URL is longer than {MAX_URL} bytes"
-            )));
-        }
+        // As the tag would hold it: percent-encoding makes it longer.
+        ndef_tlv(&url).map_err(|e| ApiError::BadRequest(e.to_string()))?;
         self.state()?.write_nfc_url(url).map_err(api_error)
     }
 
@@ -406,6 +407,17 @@ mod tests {
     use super::*;
     use crate::observer::Silent;
     use crate::service::{Service, ServiceConfig};
+
+    #[test]
+    fn a_url_too_long_once_encoded_is_a_bad_request() {
+        let backend = Backend { state: Weak::new() };
+        // 200 bytes, but every space takes three on the tag.
+        let url = format!("https://example.com/{}", " a".repeat(90));
+        assert!(matches!(
+            backend.write_nfc(url),
+            Err(ApiError::BadRequest(_))
+        ));
+    }
 
     #[test]
     fn a_week_of_history_loads_quickly() -> Result<(), Box<dyn std::error::Error>> {

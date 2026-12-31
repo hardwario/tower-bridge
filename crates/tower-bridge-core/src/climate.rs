@@ -1249,7 +1249,13 @@ impl Sensors {
 
     /// Switch the CO2 Module's sensor and charging off (the app stops).
     pub fn stop(&self, bus: &mut dyn I2cBus) {
-        for co2 in self.channels.iter().filter_map(|c| c.co2.as_ref()) {
+        let kept = self.spares.iter().filter_map(|c| c.spare_co2.as_ref());
+        for co2 in self
+            .channels
+            .iter()
+            .filter_map(|c| c.co2.as_ref())
+            .chain(kept)
+        {
             let _ = co2.stop(bus);
         }
     }
@@ -1289,8 +1295,8 @@ impl Sensors {
     }
 
     pub fn set_mode(&mut self, mode: ChannelMode) {
-        self.mode = mode;
         self.forget();
+        self.mode = mode;
     }
 
     /// Forget every part found; the next [`detect`](Self::detect) starts
@@ -1300,7 +1306,10 @@ impl Sensors {
         self.channels
             .iter()
             .for_each(ChannelSensors::end_collisions);
-        self.spares = self
+        // Those of a channel the setting leaves out wait for its return.
+        let probed = self.mode.channels();
+        self.spares.retain(|s| !probed.contains(&s.channel));
+        let running = self
             .channels
             .drain(..)
             .filter(|c| c.co2.is_some() || c.voc.is_some())
@@ -1309,8 +1318,8 @@ impl Sensors {
                 spare.spare_co2 = c.co2;
                 spare.spare_voc = c.voc;
                 spare
-            })
-            .collect();
+            });
+        self.spares.extend(running);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -2481,6 +2490,36 @@ mod tests {
         assert_eq!(writes[2].1[0], writes[1].1[0].wrapping_add(1));
         // The barometer on the channel compensates: 98 765 Pa in 0.1 hPa.
         assert_eq!(writes[1].2, 9877);
+        Ok(())
+    }
+
+    #[test]
+    fn a_co2_module_waits_while_its_channel_is_left_out() -> Result<(), BusError> {
+        let mut bus = MockBus::with_climate(ClimateRevision::R2, 0, Arc::default());
+        crate::bus::mock::attach_co2_module(&mut bus, 1);
+        let clock = MockClock::new();
+        let mut sensors = Sensors::new(ChannelMode::Auto);
+        sensors.detect(&mut bus, &clock)?;
+        let interval = Duration::from_secs(20);
+        cycles(
+            &mut sensors,
+            &mut bus,
+            &clock,
+            interval,
+            Duration::from_secs(90),
+        )?;
+        for mode in [ChannelMode::Channel0, ChannelMode::Auto] {
+            sensors.set_mode(mode);
+            sensors.detect(&mut bus, &clock)?;
+        }
+        // It kept its charge: the next cycle measures, not one in a minute.
+        let reports = sensors.measure(&mut bus, &clock)?;
+        assert!(
+            reports
+                .iter()
+                .any(|(c, r)| *c == 1 && r.values.co2.is_some()),
+            "{reports:?}"
+        );
         Ok(())
     }
 

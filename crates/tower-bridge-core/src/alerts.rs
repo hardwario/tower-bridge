@@ -256,7 +256,13 @@ impl AlertEngine {
                     .state
                     .entry((metric, channel, sensor_id.clone(), bound))
                     .or_default();
-                let hyst = rule.hysteresis.max(0.0);
+                let mut hyst = rule.hysteresis.max(0.0);
+                // Only a temperature goes below zero: with a limit smaller
+                // than the hysteresis (5 lx with the default 10 lx) the
+                // alert could never end.
+                if bound == Bound::High && metric != Metric::Temperature {
+                    hyst = hyst.min((limit / 2.0).max(0.0));
+                }
                 let (beyond, back_inside) = match bound {
                     Bound::High => (value > limit, value <= limit - hyst),
                     Bound::Low => (value < limit, value >= limit + hyst),
@@ -265,7 +271,9 @@ impl AlertEngine {
                 let cooldown_ms = i64::try_from(rule.cooldown_ms).unwrap_or(i64::MAX);
                 let cooled_down = st
                     .last_notified
-                    .is_none_or(|t| ts.saturating_sub(t) >= cooldown_ms);
+                    // A clock set back since then would hold notifications
+                    // for as long as it was ahead.
+                    .is_none_or(|t| ts < t || ts.saturating_sub(t) >= cooldown_ms);
                 if st.active && beyond && !st.notified_episode && cooled_down {
                     // An alert that started within the repeat interval was
                     // held back, not dropped: still beyond the limit once the
@@ -400,6 +408,31 @@ mod tests {
         let ev = e.evaluate(3_000, 0, None, &temp(Some(23.9)));
         assert_eq!(kinds(&ev), vec![(Bound::High, AlertKind::Recovered, true)]);
         assert!(e.active().is_empty());
+    }
+
+    #[test]
+    fn a_limit_below_the_hysteresis_still_ends() {
+        let mut rules = AlertRules::default();
+        rules.illuminance.enabled = true;
+        rules.illuminance.max = Some(5.0);
+        assert!(rules.illuminance.hysteresis > 5.0);
+        let mut e = AlertEngine::new(rules);
+        let light = |lx| Values {
+            illuminance: Some(lx),
+            ..Values::default()
+        };
+        assert_eq!(e.evaluate(0, 0, None, &light(300.0)).len(), 1);
+        assert!(e.evaluate(1_000, 0, None, &light(4.0)).is_empty());
+        let ev = e.evaluate(2_000, 0, None, &light(0.0));
+        assert_eq!(kinds(&ev), vec![(Bound::High, AlertKind::Recovered, true)]);
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_hold_notifications() {
+        let mut e = engine();
+        assert!(e.evaluate(7_200_000, 0, None, &temp(Some(26.0)))[0].notify);
+        e.evaluate(7_210_000, 0, None, &temp(Some(23.0)));
+        assert!(e.evaluate(20_000, 0, None, &temp(Some(26.0)))[0].notify);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pruneLatest } from "./live.svelte";
+import { mergeReading, pruneLatest } from "./live.svelte";
 import type { Reading, SensorSource } from "./types";
 
 const reading = (channel: number): Reading => ({
@@ -29,5 +29,13 @@ describe("live state", () => {
     ];
     expect(pruneLatest([reading(0), reading(1)], sources).map((r) => r.channel)).toEqual([0]);
     expect(pruneLatest([reading(1)], [])).toEqual([]);
+  });
+
+  it("takes readings in the order they come, also when the clock was set back", () => {
+    const at = (ts: number, temperature: number): Reading => ({ ...reading(0), ts, temperature });
+    const shown = [at(100, 20)];
+    expect(mergeReading(shown, at(50, 25))[0].temperature).toBe(25);
+    expect(mergeReading(shown, at(50, 25), true), "the start snapshot is older").toBe(shown);
+    expect(mergeReading(shown, at(150, 25), true)[0].temperature).toBe(25);
   });
 });

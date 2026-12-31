@@ -217,11 +217,17 @@ fn set_login_item(app: &AppHandle, enabled: bool) -> Result<(), String> {
             if agent_enabled(app) {
                 set_agent(app, false)?;
             }
-            // Switched off in System Settings: register succeeds, but only
-            // the user can allow it again there.
+            // Switched off in System Settings: only the user can allow it
+            // again there.
             if macos::status() == macos::Status::RequiresApproval {
                 macos::open_settings();
             }
+            Ok(())
+        }
+        // Apple documents an error for that case too. A launch agent would
+        // go around the user's choice, and open the app twice once allowed.
+        Err(_) if macos::status() == macos::Status::RequiresApproval => {
+            macos::open_settings();
             Ok(())
         }
         Err(e) => {

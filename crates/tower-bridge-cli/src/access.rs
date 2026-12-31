@@ -125,8 +125,11 @@ impl Access {
         let paths = ctx.paths()?;
         if let Some(holder) = InstanceLock::holder(&paths.lock_file()) {
             let settings = Settings::read(&paths.settings_file());
+            // Only the app follows it, and serves no API then. Windows does
+            // not say which program holds the lock.
             if let Some(remote) = settings.bridge.selected()
                 && holder.program.as_deref() != Some("tower-bridge-cli")
+                && api_port(&paths).is_none()
             {
                 return Err(crate::failure(
                     exit::BUSY,

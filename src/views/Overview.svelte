@@ -39,7 +39,7 @@
   let loads = 0;
   let lastFetch = 0;
   const group = new ChartGroup("overview");
-  const detail = zoomDetail(group, 240);
+  const detail = zoomDetail(group, 240, () => history);
   const shown = $derived(detail.view(history));
   // What panning must keep in view: the loaded window's data, or the span's.
   $effect(() => {
@@ -58,6 +58,8 @@
       group.home = [h.from / 1000, h.to / 1000];
       group.bounds = panBounds(range, h);
     } catch (e) {
+      // Tried again with the next reading, not only when the span is due.
+      if (mine === loads) lastFetch = 0;
       console.error(e);
     }
   }

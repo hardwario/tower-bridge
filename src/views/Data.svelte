@@ -59,9 +59,11 @@
       history = h;
       error = null;
     } catch (e) {
+      if (mine !== loads) return;
       error = errorMessage(e);
+      lastFetch = 0; // tried again with the next reading
     } finally {
-      loading = false;
+      if (mine === loads) loading = false;
     }
   }
 

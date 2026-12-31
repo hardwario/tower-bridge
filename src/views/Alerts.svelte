@@ -16,15 +16,26 @@
   let tested = $state(false);
   let blocked = $state(false);
 
+  let retry: ReturnType<typeof setTimeout> | undefined;
   async function loadLog() {
+    clearTimeout(retry);
     try {
       log = await api.alertLog(50);
     } catch (e) {
       console.error(e);
+      clearTimeout(retry);
+      if (!destroyed) retry = setTimeout(loadLog, 5000);
     }
   }
 
-  onMount(loadLog);
+  let destroyed = false;
+  onMount(() => {
+    loadLog();
+    return () => {
+      destroyed = true;
+      clearTimeout(retry);
+    };
+  });
   $effect(() => {
     if (live.alertEvents.length) loadLog();
   });

@@ -229,6 +229,67 @@ impl Drop for Running {
     }
 }
 
+/// Wait until the process ends by itself.
+#[cfg(unix)]
+fn ended(child: &mut Child) -> std::process::ExitStatus {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Some(status) = child.try_wait().unwrap_or_else(|e| panic!("{e}")) {
+            return status;
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("still running");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// With SIGPIPE it would end before switching a relay pulse back
+/// (`run 2>&1 | tee log`, where Ctrl+C ends `tee` first).
+#[cfg(unix)]
+#[test]
+fn a_service_whose_log_reader_left_still_stops_cleanly() {
+    let d = data();
+    let bin = assert_cmd::cargo::cargo_bin("tower-bridge-cli");
+    let mut child = Process::new(&bin)
+        .env_remove("TOWER_BRIDGE_DATA_DIR")
+        .env_remove("RUST_LOG")
+        .arg("--data-dir")
+        .arg(d.path())
+        .args(["--simulate", "run"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("{e}"));
+    drop(child.stderr.take());
+    // It says when it found the bridge, into the closed pipe.
+    std::thread::sleep(Duration::from_secs(3));
+    let kill = Process::new("kill").arg(child.id().to_string()).status();
+    assert!(kill.is_ok_and(|s| s.success()), "it ended before");
+    assert_eq!(ended(&mut child).code(), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pulse_ends_also_when_nobody_reads_the_answer() {
+    let d = data();
+    let bin = assert_cmd::cargo::cargo_bin("tower-bridge-cli");
+    let mut child = Process::new(&bin)
+        .env_remove("TOWER_BRIDGE_DATA_DIR")
+        .env_remove("RUST_LOG")
+        .arg("--data-dir")
+        .arg(d.path())
+        .args(["--simulate", "relay", "pulse", "--ms", "700"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("{e}"));
+    drop(child.stdout.take());
+    drop(child.stderr.take());
+    assert_eq!(ended(&mut child).code(), Some(0));
+}
+
 #[test]
 fn a_running_service_holds_the_bridge() {
     let d = data();

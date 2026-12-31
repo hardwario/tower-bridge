@@ -51,6 +51,16 @@ fn is_loopback_origin(origin: &str) -> bool {
                 .is_ok_and(|ip| ip.is_loopback()))
 }
 
+/// Sent by another site's page without `Origin` (an image, a `no-cors`
+/// fetch). It cannot read the answer, but could hold event streams open. A
+/// link followed from there opens a page of its own (`document`) and is fine.
+fn is_cross_site(headers: &HeaderMap) -> bool {
+    let is = |name: &str, value: &str| headers.get(name).is_some_and(|v| v == value);
+    is("sec-fetch-site", "cross-site")
+        && !is("sec-fetch-dest", "document")
+        && !headers.contains_key(header::ORIGIN)
+}
+
 // Never an internet domain, which DNS rebinding needs.
 pub fn is_local_name(host: &str) -> bool {
     let h = strip_port(host.trim()).to_ascii_lowercase();
@@ -92,7 +102,10 @@ pub(crate) fn check(headers: &HeaderMap, policy: &Policy, lan: bool) -> Access {
         };
     }
     if lan {
-        return if policy.public_dashboard && get(header::HOST).is_some_and(is_local_name) {
+        return if policy.public_dashboard
+            && get(header::HOST).is_some_and(is_local_name)
+            && !is_cross_site(headers)
+        {
             Access::ReadOnly
         } else {
             Access::Denied(StatusCode::UNAUTHORIZED, "access token required")
@@ -101,9 +114,7 @@ pub(crate) fn check(headers: &HeaderMap, policy: &Policy, lan: bool) -> Access {
     if !get(header::HOST).is_some_and(is_loopback_host) {
         return Access::Denied(StatusCode::FORBIDDEN, "requests must address localhost");
     }
-    if let Some(origin) = get(header::ORIGIN)
-        && !is_loopback_origin(origin)
-    {
+    if get(header::ORIGIN).is_some_and(|o| !is_loopback_origin(o)) || is_cross_site(headers) {
         return Access::Denied(
             StatusCode::FORBIDDEN,
             "cross-origin requests are not allowed",
@@ -193,6 +204,41 @@ mod tests {
             ),
             Access::Local
         );
+    }
+
+    #[test]
+    fn requests_from_another_site_without_an_origin_are_refused() {
+        let p = policy();
+        let request = |site, dest| {
+            headers(&[
+                (header::HOST, "localhost:8180"),
+                (header::HeaderName::from_static("sec-fetch-site"), site),
+                (header::HeaderName::from_static("sec-fetch-dest"), dest),
+            ])
+        };
+        for (site, dest, ok) in [
+            ("cross-site", "empty", false),
+            ("cross-site", "image", false),
+            ("cross-site", "iframe", false),
+            ("cross-site", "document", true),
+            ("same-origin", "empty", true),
+            ("none", "document", true),
+        ] {
+            let h = request(site, dest);
+            assert_eq!(check(&h, &p, false) == Access::Local, ok, "{site} {dest}");
+            let public = Policy {
+                public_dashboard: true,
+                ..policy()
+            };
+            let read = check(&h, &public, true) == Access::ReadOnly;
+            assert_eq!(read, ok, "public dashboard: {site} {dest}");
+        }
+        let mut with_token = request("cross-site", "empty");
+        with_token.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer secret"),
+        );
+        assert_eq!(check(&with_token, &p, false), Access::Token);
     }
 
     #[test]

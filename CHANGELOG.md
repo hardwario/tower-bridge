@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.3.2 (unreleased)
+
+- Relay pulses:
+  - A pulse switches back also when the TOWER Relay Module does not answer at
+    that moment (a bad contact): it is tried again every second. Until now
+    the relay could stay switched over.
+  - A command that fails while a pulse runs no longer cancels the pulse's
+    switch back.
+  - Stopping the program during a measurement ends a running pulse at once.
+  - Pulses end on time also without any sensor connected.
+  - `tower-bridge-cli run` and `relay pulse` switch the relay back also when
+    the program reading their output ended first (`run 2>&1 | tee log` and
+    Ctrl+C).
+- Relay commands over MQTT: a command for a channel without a relay no longer
+  replaces a valid one sent just before it, and a pulse without a state that
+  follows a switch at once goes the opposite way from it.
+- Alerts:
+  - An alert with a high limit below its hysteresis, such as 5 lx with the
+    default hysteresis of 10 lx, now ends; it used to stay active for good.
+  - Setting the computer's clock back no longer holds notifications.
+  - Two changes of one limit at the same moment over the API or MCP are both
+    kept.
+- CO₂ and VOC values from before the computer slept no longer count as current
+  after it wakes, and a CO2 Module on a channel left out by the I²C channel
+  setting keeps its state.
+- Dashboard: after a failed load the charts are loaded again with the next
+  reading; a zoomed chart shows new readings; a failed save of the settings no
+  longer discards a change made after it; the values go on after the clock was
+  set back.
+- Dashboard for phones: no old values while the bridge is disconnected, and
+  changed alert limits show without reopening the page.
+- Settings: a new interval or I²C channel chosen while switching between
+  bridges is no longer lost. `sudo tower-bridge-cli config set` leaves the
+  file with the service's user, who could not read it afterwards.
+- MQTT: a retained value cleared just as the connection dropped is cleared
+  again after reconnecting.
+- Local API: a client that does not read its answers no longer holds a
+  connection for ever; 64 of them blocked the server. Requests from other web
+  sites' pages are refused also when they carry no `Origin`. Errors are JSON
+  also for a wrong method, a bad path or a body that is too large, and a URL
+  too long for the NFC Tag gives 400 instead of 500.
+- Remote bridge and command line: an alert or a module that a newer version on
+  the other side reports no longer fails `status` or a rescan. On Windows,
+  commands next to `tower-bridge-cli run` are no longer refused when a remote
+  bridge is selected in the app.
+- `tower-bridge-cli` no longer crashes when stderr is closed.
+- macOS: turning on Open at Login after it was switched off in System Settings
+  opens System Settings instead of adding a second login item. The app could
+  hang at the start when the bridge answered at the same moment.
+- Exports: a failed export (the old file open in Excel on Windows) leaves no
+  `.part` file behind.
+- Updated dependencies, among them zbus for three security advisories on Linux
+  (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741).
+
 ## 1.3.1 (2026-12-24)
 
 - Dashboard link on the NFC Tag, with different versions side by side:

@@ -8,7 +8,7 @@ mod status;
 pub mod toolbox;
 mod watch;
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 
 use anyhow::Result;
 use clap::CommandFactory;
@@ -74,9 +74,23 @@ pub fn run(cli: Cli) -> Result<()> {
 
 /// Print a labelled line of the text output: the label in a fixed column.
 fn line(out: Out, label: &str, value: &str) {
-    println!(
+    let _ = writeln!(
+        std::io::stdout(),
         "{}{} {value}",
         out.style.bold(label),
         " ".repeat(20usize.saturating_sub(label.chars().count()))
     );
+}
+
+/// The reader of stdout went away (`watch | head`): done, not failed.
+fn unless_reader_left(result: Result<()>) -> Result<()> {
+    match result {
+        Err(e)
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == std::io::ErrorKind::BrokenPipe) =>
+        {
+            Ok(())
+        }
+        other => other,
+    }
 }

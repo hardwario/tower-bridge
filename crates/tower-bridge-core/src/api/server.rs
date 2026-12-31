@@ -339,7 +339,8 @@ impl Drop for PeerSlot {
     }
 }
 
-/// A connection holding its slot; reading fails once it waited too long.
+/// A connection holding its slot; reading and writing fail once it waited
+/// too long, also for a client that never reads its answer.
 struct GuardedStream {
     stream: Box<dyn Io>,
     idle: Pin<Box<tokio::time::Sleep>>,
@@ -360,6 +361,18 @@ impl GuardedStream {
             _peer: peer,
         }
     }
+
+    /// `r`, or an error when it waits and the idle time is over.
+    fn unless_idle<T>(
+        &mut self,
+        cx: &mut Context<'_>,
+        r: Poll<std::io::Result<T>>,
+    ) -> Poll<std::io::Result<T>> {
+        if r.is_pending() && self.idle.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Err(std::io::ErrorKind::TimedOut.into()));
+        }
+        r
+    }
 }
 
 impl AsyncRead for GuardedStream {
@@ -370,20 +383,13 @@ impl AsyncRead for GuardedStream {
     ) -> Poll<std::io::Result<()>> {
         let this = &mut *self;
         let before = buf.filled().len();
-        match Pin::new(&mut this.stream).poll_read(cx, buf) {
-            Poll::Ready(r) => {
-                if this.answered && buf.filled().len() > before {
-                    this.answered = false;
-                    let deadline = tokio::time::Instant::now() + IDLE_TIMEOUT;
-                    this.idle.as_mut().reset(deadline);
-                }
-                Poll::Ready(r)
-            }
-            Poll::Pending => match this.idle.as_mut().poll(cx) {
-                Poll::Ready(()) => Poll::Ready(Err(std::io::ErrorKind::TimedOut.into())),
-                Poll::Pending => Poll::Pending,
-            },
+        let r = Pin::new(&mut this.stream).poll_read(cx, buf);
+        if r.is_ready() && this.answered && buf.filled().len() > before {
+            this.answered = false;
+            let deadline = tokio::time::Instant::now() + IDLE_TIMEOUT;
+            this.idle.as_mut().reset(deadline);
         }
+        this.unless_idle(cx, r)
     }
 }
 
@@ -401,15 +407,17 @@ impl AsyncWrite for GuardedStream {
             this.idle.as_mut().reset(deadline);
             this.answered = true;
         }
-        r
+        this.unless_idle(cx, r)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_flush(cx)
+        let r = Pin::new(&mut self.stream).poll_flush(cx);
+        self.unless_idle(cx, r)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.stream).poll_shutdown(cx)
+        let r = Pin::new(&mut self.stream).poll_shutdown(cx);
+        self.unless_idle(cx, r)
     }
 }
 
@@ -1125,6 +1133,93 @@ mod tests {
         client.read_to_string(&mut response)?;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         server.stop();
+        Ok(())
+    }
+
+    #[test]
+    fn a_client_that_never_reads_its_answer_does_not_hold_a_connection() -> std::io::Result<()> {
+        use std::io::Write;
+        let (mut server, _) = start(open_policy())?;
+        let mut client = std::net::TcpStream::connect(server.local_addr())?;
+        client.set_write_timeout(Some(Duration::from_secs(1)))?;
+        let one = b"GET /api/v1/openapi.json HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        let batch = one.repeat(100);
+        let started = std::time::Instant::now();
+        // Requests until the answers nobody reads fill the buffers of both
+        // sides, then until the server closes the connection.
+        let error = loop {
+            match client.write_all(&batch) {
+                Err(e)
+                    if !matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    break Some(e);
+                }
+                _ if started.elapsed() > Duration::from_secs(20) => break None,
+                _ => {}
+            }
+        };
+        assert!(error.is_some(), "still open after {:?}", started.elapsed());
+        server.stop();
+        Ok(())
+    }
+
+    #[test]
+    fn refusals_by_the_router_are_json_errors_too() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let send = |method: &str, path: &str, body: &[u8]| {
+            let addr = server.local_addr();
+            request(addr, method, path, &[], body, Duration::from_secs(5))
+        };
+        let r = send("DELETE", "/api/v1/relay", b"")?;
+        assert_eq!(r.status, 405);
+        assert_eq!(json_body(&r)["error"]["code"], "method_not_allowed");
+        assert_eq!(r.header("allow"), Some("GET,HEAD,PUT"));
+        let r = send("GET", "/api/v1/alerts/%FF", b"")?;
+        assert_eq!(r.status, 400);
+        assert_eq!(json_body(&r)["error"]["code"], "bad_request");
+        // A byte over axum's limit of 2 MiB, so all of it is read.
+        let r = send("POST", "/api/v1/relay/pulse", &vec![b' '; 2_097_153])?;
+        assert_eq!(r.status, 413);
+        assert_eq!(json_body(&r)["error"]["code"], "bad_request");
+        Ok(())
+    }
+
+    #[test]
+    fn simultaneous_changes_of_one_rule_are_all_kept() -> std::io::Result<()> {
+        let (server, backend) = start(open_policy())?;
+        if let Ok(mut p) = backend.policy.lock() {
+            p.allow_control = true;
+        }
+        let addr = server.local_addr();
+        for n in 0..20 {
+            let bodies = [
+                format!(r#"{{"max": {}}}"#, 30 + n),
+                format!(r#"{{"cooldown_ms": {}}}"#, 60_000 + n),
+            ];
+            std::thread::scope(|s| {
+                for body in &bodies {
+                    s.spawn(move || {
+                        request(
+                            addr,
+                            "PATCH",
+                            "/api/v1/alerts/temperature",
+                            &[("Content-Type", "application/json")],
+                            body.as_bytes(),
+                            Duration::from_secs(5),
+                        )
+                    });
+                }
+            });
+            let rule = json_body(&get(&server, "/api/v1/alerts/temperature", &[])?);
+            assert_eq!(rule["max"], 30.0 + f64::from(n));
+            assert_eq!(rule["cooldown_ms"], 60_000 + n);
+        }
         Ok(())
     }
 

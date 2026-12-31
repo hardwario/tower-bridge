@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 
 use super::http_client::request;
 use super::mcp::{self, LEGACY_VERSIONS, META_VERSION, McpServer, RpcError};
-use super::{ApiBackend, ApiError, ApiInfo, Policy};
-use crate::alerts::{ActiveAlert, AlertRule, AlertRules};
+use super::{ApiBackend, ApiError, ApiInfo, Policy, RuleChange};
+use crate::alerts::{ActiveAlert, AlertRules};
 use crate::model::{DeviceState, Metric, Reading};
 use crate::relay::RelayInfo;
 use crate::store::{AlertLogEntry, History};
@@ -84,7 +84,7 @@ impl ApiBackend for OfflineBackend {
     fn alert_log(&self, _: usize) -> Result<Vec<AlertLogEntry>, ApiError> {
         Self::unavailable()
     }
-    fn set_alert_rule(&self, _: Metric, _: AlertRule) -> Result<AlertRules, ApiError> {
+    fn update_alert_rule(&self, _: Metric, _: RuleChange<'_>) -> Result<AlertRules, ApiError> {
         Self::unavailable()
     }
     fn identify(&self) -> Result<(), ApiError> {

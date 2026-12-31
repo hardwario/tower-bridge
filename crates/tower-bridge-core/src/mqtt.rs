@@ -78,6 +78,18 @@ impl MqttCommand {
             }
         }
     }
+
+    /// This command in place of `replaced`, which never ran. A pulse without a
+    /// state goes the other way from the state `replaced` would have left.
+    pub fn replace(mut self, replaced: &MqttCommand) -> Self {
+        if let MqttCommand::PulseRelay { state, .. } = &mut self {
+            *state = state.or(match replaced {
+                MqttCommand::SetRelay { state: s, .. } => Some(!s),
+                MqttCommand::PulseRelay { state: s, .. } => *s,
+            });
+        }
+        self
+    }
 }
 
 /// Parse a message on `<prefix>/relay/<channel>/set` or
@@ -239,6 +251,12 @@ const MAX_BACKOFF: Duration = Duration::from_secs(30);
 /// every second, each time logging, republishing and flipping the status.
 const STABLE_LINK: Duration = Duration::from_secs(60);
 
+const KEEP_ALIVE: Duration = Duration::from_secs(30);
+
+/// A connection that lasts this long after a message was alive when it went
+/// out: a dead one is noticed within two keep-alives.
+const CLEAR_SETTLED: Duration = Duration::from_secs(90);
+
 /// How long a dropped link may take to send what is queued (the clears,
 /// `offline`) and its disconnect.
 const STOP_GRACE: Duration = Duration::from_secs(3);
@@ -308,7 +326,7 @@ pub fn connect(
 ) -> Result<Publisher, MqttError> {
     let prefix = sanitize_prefix(prefix);
     let mut options = rumqttc::MqttOptions::new(cfg.client_id.clone(), cfg.host.clone(), cfg.port);
-    options.set_keep_alive(Duration::from_secs(30));
+    options.set_keep_alive(KEEP_ALIVE);
     options.set_clean_session(true);
     options.set_last_will(rumqttc::LastWill::new(
         status_topic(&prefix),
@@ -399,6 +417,10 @@ pub struct Publisher {
     prefix: String,
     /// Topics holding a retained value, to clear them when they go stale.
     published: HashSet<String>,
+    /// Topics cleared lately, and when: a message sent into a dying
+    /// connection is lost without a word, so they are cleared again when it
+    /// comes back.
+    cleared: HashMap<String, Instant>,
     sources: Vec<SensorSource>,
     file: Option<PathBuf>,
 }
@@ -418,19 +440,41 @@ impl Publisher {
             link,
             prefix,
             published,
+            cleared: HashMap::new(),
             sources: Vec::new(),
             file,
         }
     }
 
     fn publish(&mut self, topic: String, payload: String) -> Result<(), MqttError> {
+        self.settle(CLEAR_SETTLED);
         let changed = if payload.is_empty() {
+            self.cleared.insert(topic.clone(), Instant::now());
             self.published.remove(&topic)
         } else {
+            self.cleared.remove(&topic);
             self.published.insert(topic.clone())
         };
-        if changed && let Some(file) = &self.file {
-            let saved = serde_json::to_vec(&self.published)
+        if changed {
+            self.save();
+        }
+        self.link.publish(topic, payload)
+    }
+
+    /// Forget the topics cleared at least `age` ago.
+    fn settle(&mut self, age: Duration) {
+        let before = self.cleared.len();
+        self.cleared.retain(|_, at| at.elapsed() < age);
+        if self.cleared.len() != before {
+            self.save();
+        }
+    }
+
+    /// Keep the topics for the next run, those cleared lately too.
+    fn save(&self) {
+        if let Some(file) = &self.file {
+            let topics: Vec<&String> = self.published.iter().chain(self.cleared.keys()).collect();
+            let saved = serde_json::to_vec(&topics)
                 .map_err(std::io::Error::from)
                 .and_then(|b| {
                     // Written aside and renamed, so a crash leaves the old list.
@@ -442,7 +486,15 @@ impl Publisher {
                 warn!("cannot save the MQTT topics to {}: {e}", file.display());
             }
         }
-        self.link.publish(topic, payload)
+    }
+
+    /// Connected again: repeat the clears the last connection may have lost.
+    pub fn repeat_clears(&mut self) -> Result<(), MqttError> {
+        for (topic, at) in &mut self.cleared {
+            *at = Instant::now();
+            self.link.publish(topic.clone(), String::new())?;
+        }
+        Ok(())
     }
 
     fn clear(&mut self, stale: impl Fn(&str) -> bool) -> Result<(), MqttError> {
@@ -876,8 +928,39 @@ mod tests {
         );
         p.publish_relay(None)?;
         assert_eq!(link.take(), vec!["t/relay/0="]);
+        p.settle(Duration::ZERO);
         let left: Vec<String> = serde_json::from_slice(&std::fs::read(&file)?)?;
         assert!(left.is_empty(), "{left:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_clear_lost_with_the_connection_is_sent_again() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("mqtt-topics.json");
+        let link = FakeLink::default();
+        let publisher = || Publisher::new(Box::new(link.clone()), "t".into(), Some(file.clone()));
+        let mut p = publisher();
+        p.publish_reading(&reading(0))?;
+        p.publish_reading(&reading(1))?;
+        p.clear(|t| t.ends_with("/1"))?;
+        // Measured there again meanwhile: its value must stay.
+        p.publish("t/altitude/1".into(), "110.0".into())?;
+        link.take();
+        p.repeat_clears()?;
+        assert_eq!(link.take(), vec!["t/pressure/1="]);
+
+        // The program ended before it was certain: the next run clears it.
+        let mut next = publisher();
+        next.retain_sources(
+            &[source(Metric::Pressure, 0, ModuleKind::BarometerTag, None)],
+            &[],
+        )?;
+        assert!(link.take().contains(&"t/pressure/1=".to_string()));
+
+        p.settle(Duration::ZERO);
+        p.repeat_clears()?;
+        assert_eq!(link.take(), Vec::<String>::new(), "delivered long ago");
         Ok(())
     }
 

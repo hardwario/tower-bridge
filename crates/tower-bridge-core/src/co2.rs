@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tracing::{debug, info, warn};
 
-use crate::bus::{BusError, Clock, I2cBus};
+use crate::bus::{BusError, Clock, I2cBus, Taken};
 use crate::climate::select_channel;
 use crate::sensors::lp8::{self, Calculation, FrameError, Measurement};
 use crate::sensors::sc16is740;
@@ -102,8 +102,8 @@ pub struct Co2Module {
     /// Clock time of the next measurement.
     next: Duration,
     failures: u8,
-    /// The last good value (ppm) and its clock time.
-    value: Option<(f64, Duration)>,
+    /// The last good value (ppm).
+    value: Option<(f64, Taken)>,
     last: Option<Measurement>,
     store: Option<PathBuf>,
 }
@@ -167,7 +167,7 @@ impl Co2Module {
     /// The last good value, if measured within `max_age`.
     pub fn value(&self, now: Duration, max_age: Duration) -> Option<f64> {
         self.value
-            .filter(|(_, at)| now.saturating_sub(*at) <= max_age)
+            .filter(|(_, at)| at.within(now, max_age))
             .map(|(v, _)| v)
     }
 
@@ -252,7 +252,7 @@ impl Co2Module {
         }
         let ppm = m.ppm();
         if let Some(v) = ppm {
-            self.value = Some((v, clock.now()));
+            self.value = Some((v, Taken::now(clock)));
         }
         self.last = Some(m);
         self.save();
