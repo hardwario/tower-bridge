@@ -28,7 +28,7 @@ jobs:
         with:
           toolchain: stable
       # Ignored advisories, each with its reason: .cargo/audit.toml.
-      - run: cargo install cargo-audit --locked --version 0.22.2
+      - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
