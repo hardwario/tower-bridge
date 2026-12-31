@@ -1977,11 +1977,15 @@ mod tests {
         /// Which transfer from now on is the first that no module
         /// acknowledges; 0 for none.
         nack: Arc<std::sync::atomic::AtomicU64>,
+        /// How many transfers there were.
+        transfers: Arc<std::sync::atomic::AtomicU64>,
     }
 
     impl Unpluggable {
         fn check(&mut self) -> Result<(), BusError> {
             self.inner.log.clear();
+            self.transfers
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let pace = self.pace.load(std::sync::atomic::Ordering::Relaxed);
             std::thread::sleep(Duration::from_millis(pace));
             if self.gone.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2054,6 +2058,7 @@ mod tests {
                 gone: g.clone(),
                 pace: Arc::default(),
                 nack: Arc::default(),
+                transfers: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (acq, rx) = spawn_fast(opener, 100);
@@ -2092,6 +2097,7 @@ mod tests {
             gone: Arc::default(),
             pace: Arc::default(),
             nack: nack.clone(),
+            transfers: Arc::default(),
         };
         // The other ends are gone: nothing is received, events are dropped.
         let mut worker = Worker {
@@ -2243,13 +2249,16 @@ mod tests {
 
     #[test]
     fn pulses_end_on_time_without_sensors() {
+        use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
         // Looking for sensors every 2 s takes over half a second at the pace
-        // of the FT260. Sixteen bridges at once, their pulses 125 ms apart: some
-        // of them would end during it.
-        let runs: Vec<_> = (0u32..16)
+        // of the FT260, and a pulse that ends during it ends late. Ten bridges
+        // at once, their pulses 250 ms apart: some of them meet it. Counted in
+        // transfers, not in time: a busy computer is slow by itself.
+        let runs: Vec<_> = (0u32..10)
             .map(|i| {
                 std::thread::spawn(move || {
-                    let pace = Arc::new(std::sync::atomic::AtomicU64::new(20));
+                    let transfers = Arc::new(AtomicU64::new(0));
+                    let count = transfers.clone();
                     let opener: Opener = Box::new(move || {
                         let mut inner = MockBus::new();
                         inner.attach(
@@ -2260,8 +2269,9 @@ mod tests {
                         Ok(Box::new(Unpluggable {
                             inner,
                             gone: Arc::default(),
-                            pace: pace.clone(),
+                            pace: Arc::new(AtomicU64::new(20)),
                             nack: Arc::default(),
+                            transfers: count.clone(),
                         }) as Box<dyn I2cBus>)
                     });
                     let (tx, rx) = unbounded();
@@ -2273,31 +2283,32 @@ mod tests {
                     let idle =
                         |e: &AcqEvent| matches!(e, AcqEvent::Device(DeviceState::NoModule { .. }));
                     assert!(recv_until(&rx, idle).is_some());
-                    std::thread::sleep(Duration::from_millis(125) * i);
+                    std::thread::sleep(Duration::from_millis(250) * i);
                     let (reply, done) = crossbeam_channel::bounded(1);
                     let _ = acq.sender().send(AcqCommand::PulseRelay {
                         state: Some(false),
                         duration: MIN_PULSE,
                         reply: Some(reply),
                     });
-                    let answer = done.recv_timeout(Duration::from_secs(5));
+                    let answer = done.recv_timeout(Duration::from_secs(10));
                     assert!(matches!(answer, Ok(Ok(_))), "{answer:?}");
-                    let started = Instant::now();
+                    let before = transfers.load(Relaxed);
                     let ended = |e: &AcqEvent| {
                         matches!(e, AcqEvent::Relay(Some(r)) if r.state == Some(true))
                     };
                     assert!(recv_until(&rx, ended).is_some());
-                    let took = started.elapsed();
+                    let during = transfers.load(Relaxed) - before;
                     acq.shutdown(Duration::from_secs(5));
-                    took
+                    during
                 })
             })
             .collect();
-        for run in runs {
-            let took = run.join().unwrap_or(Duration::MAX);
-            // The switch back itself takes five transfers and the coil pulse.
-            assert!(took < MIN_PULSE + Duration::from_millis(450), "{took:?}");
-        }
+        let during: Vec<u64> = runs
+            .into_iter()
+            .map(|r| r.join().unwrap_or(u64::MAX))
+            .collect();
+        // The switch back alone.
+        assert!(during.iter().all(|n| *n <= 10), "{during:?}");
     }
 
     #[test]
@@ -2321,6 +2332,7 @@ mod tests {
                 gone: Arc::default(),
                 pace: transfers.clone(),
                 nack: Arc::default(),
+                transfers: Arc::default(),
             }) as Box<dyn I2cBus>)
         });
         let (tx, rx) = unbounded();
