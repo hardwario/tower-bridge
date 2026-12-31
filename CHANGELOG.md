@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.2 (unreleased)
+## 1.3.2 (2026-12-31)
 
 - Relay pulses:
   - A pulse switches back also when the TOWER Relay Module does not answer at
